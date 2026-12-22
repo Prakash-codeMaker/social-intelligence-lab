@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { validateMonitoringAssignment, latestMonitoringAlertState } from "../../../src/monitoring-engine.js";
 
 const root = new URL("../../../", import.meta.url);
 const read = path => readFile(new URL(path, root), "utf8");
@@ -46,4 +47,49 @@ test("monitor alert events retain deterministic series and period identity", asy
   assert.match(agency, /deterministicMonitoringEventId\(alertKey\)/);
   assert.match(agency, /action:"monitoring\.alert\.detected",target_type:"monitoring_alert"/);
   assert.match(agency, /if\(existing\.length\)continue/);
+});
+
+
+test("monitoring assignments are restricted to exact current-workspace membership", () => {
+  const members = [
+    { user_subject: "user-a", member_role: "workspace_admin" },
+    { user_subject: "user-b", member_role: "analyst" }
+  ];
+  assert.deepEqual(validateMonitoringAssignment({ assignedSubject: "user-b" }, members), {
+    assignedSubject: "user-b", assignedRole: "analyst"
+  });
+  assert.throws(() => validateMonitoringAssignment({ assignedSubject: "user-outside" }, members),
+    /not a member of this workspace/);
+  assert.throws(() => validateMonitoringAssignment({ assignedSubject: "" }, members),
+    /Select a valid workspace analyst/);
+});
+
+test("monitoring alert state derives latest assignment, outcome and review status from append-only events", () => {
+  const detection = { audit_event_id: "d1", target_type: "monitoring_alert", target_id: "alert-1",
+    action: "monitoring.alert.detected", occurred_at: "2026-12-01T00:00:00Z", metadata: { alert: {} } };
+  const olderAssignment = { target_type: "monitoring_alert", target_id: "alert-1",
+    action: "monitoring.alert.assigned", occurred_at: "2026-12-02T00:00:00Z", metadata: { assigned_subject: "user-a" } };
+  const newerAssignment = { target_type: "monitoring_alert", target_id: "alert-1",
+    action: "monitoring.alert.assigned", occurred_at: "2026-12-03T00:00:00Z", metadata: { assigned_subject: "user-b" } };
+  const review = { target_type: "monitoring_alert", target_id: "alert-1",
+    action: "monitoring.alert.reviewed", occurred_at: "2026-12-04T00:00:00Z", metadata: { notes: "Reviewed with source context." } };
+  const outcome = { target_type: "monitoring_alert", target_id: "alert-1",
+    action: "monitoring.alert.outcome_recorded", occurred_at: "2026-12-05T00:00:00Z", metadata: { outcome: "achieved" } };
+  const states = latestMonitoringAlertState([detection, olderAssignment, newerAssignment, review, outcome]);
+  assert.equal(states.length, 1);
+  assert.equal(states[0].status, "reviewed");
+  assert.equal(states[0].assignmentEvent.metadata.assigned_subject, "user-b");
+  assert.equal(states[0].outcomeEvent.metadata.outcome, "achieved");
+  assert.equal(states[0].statusEvent.action, "monitoring.alert.reviewed");
+});
+
+test("Agency Desk exposes assignment and measurement feedback as workspace audit events", async () => {
+  const agency = await read("src/agency.js");
+  assert.match(agency, /neon\.from\("workspace_members"\)\.select\("user_subject,member_role"\)/);
+  assert.match(agency, /validateMonitoringAssignment\(/);
+  assert.match(agency, /action:"monitoring\.alert\.assigned",target_type:"monitoring_alert"/);
+  assert.match(agency, /action:"monitoring\.alert\.outcome_recorded",target_type:"monitoring_alert"/);
+  assert.match(agency, /data-monitoring-form="assignment"/);
+  assert.match(agency, /data-monitoring-form="outcome"/);
+  assert.match(agency, /latestMonitoringAlertState\(state\.monitorEvents\)/);
 });
