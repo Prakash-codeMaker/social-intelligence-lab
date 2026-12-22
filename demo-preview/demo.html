@@ -27,7 +27,8 @@
         <button class="nav-item active" data-view="overview"><span>◫</span> Overview <kbd>01</kbd></button>
         <button class="nav-item" data-view="clients"><span>▦</span> Clients <kbd>02</kbd></button>
         <button class="nav-item" data-view="data"><span>⌘</span> Data Studio <kbd>03</kbd></button>
-        <button class="nav-item" data-view="reports"><span>▤</span> Reports <kbd>04</kbd></button>
+        <button class="nav-item" data-view="signals"><span>⌁</span> Signal Monitor <kbd>04</kbd></button>
+        <button class="nav-item" data-view="reports"><span>▤</span> Reports <kbd>05</kbd></button>
       </nav>
       <div class="sidebar-spacer"></div>
       <div class="sidebar-note">
@@ -53,6 +54,7 @@
         <button class="nav-item active" data-view="overview" type="button">◫ <span>Overview</span></button>
         <button class="nav-item" data-view="clients" type="button">▦ <span>Clients</span></button>
         <button class="nav-item" data-view="data" type="button">⌘ <span>Data</span></button>
+        <button class="nav-item" data-view="signals" type="button">⌁ <span>Signals</span></button>
         <button class="nav-item" data-view="reports" type="button">▤ <span>Reports</span></button>
       </nav>
 
@@ -155,6 +157,41 @@
             <p class="surface-footnote">Every row below is fictional and exists only to demonstrate the product workflow. Do not use it as a benchmark or client evidence.</p>
           </div>
           <div class="surface tip-surface"><span class="tip-icon">✓</span><div><b>Why preflight runs first</b><p>Rows are checked in your browser before confirmation. Unknown or invalid fields can be corrected, duplicates are reported, and raw captions or comments are not part of this sample schema.</p></div></div>
+        </section>
+
+        <section class="view-panel" id="view-signals" hidden aria-labelledby="signalWatchHeading">
+          <div class="section-heading"><div><span class="eyebrow">SIGNAL MONITOR</span><h2 id="signalWatchHeading">Watch the metrics that matter</h2><p>Create a simple threshold rule, run it against accepted observations and review candidate signals.</p></div><span class="tag tag-context">LOCAL SAMPLE CHECK</span></div>
+          <div class="surface watch-intro">
+            <div><span class="answer-label">HOW THIS WORKS</span><h3>Rules, not black-box alerts</h3><p>Choose an entity, metric, direction and threshold. SIL calculates period-to-period movement from the same normalized observations used by the comparison explorer.</p></div>
+            <div class="watch-boundary"><b>Evidence boundary</b><p>Only fictional <code>synthetic_demo_only</code> rows are available here. A triggered rule is a review candidate, not proof of an anomaly, cause or market event. This demo does not poll social platforms or run in the background.</p></div>
+          </div>
+          <section class="surface watch-rule-card" aria-labelledby="watchRuleHeading">
+            <div class="surface-heading"><div><span class="eyebrow">WATCH RULE BUILDER</span><h3 id="watchRuleHeading">Configure a signal rule</h3><p>Run checks manually whenever you change the rule.</p></div><span class="tag tag-context">DEMO ONLY</span></div>
+            <form id="watchRuleForm" class="watch-rule-form">
+              <div><label for="watchEntity">Entity scope</label><select id="watchEntity" name="entityKey"><option value="all">All sample entities</option><option value="meridian-foods">Meridian Foods</option><option value="rival-harvest">Rival Harvest</option><option value="green-table">Green Table</option></select></div>
+              <div><label for="watchMetric">Metric</label><select id="watchMetric" name="metricKey"><option value="post_views">Post views</option><option value="likes">Likes</option><option value="comments">Comments</option></select></div>
+              <div><label for="watchDirection">Alert on</label><select id="watchDirection" name="direction"><option value="either">Increase or decrease</option><option value="increase">Increase only</option><option value="decrease">Decrease only</option></select></div>
+              <div><label for="watchThreshold">Absolute change threshold (%)</label><input id="watchThreshold" name="thresholdPercent" type="number" min="1" max="500" step="0.5" value="12.5" required></div>
+              <div class="watch-rule-actions"><button class="primary-button" type="submit">Run signal check →</button><span>Compares the first and latest available sample periods. At least two complete periods are required.</span></div>
+            </form>
+          </section>
+          <section class="surface watch-results" id="watchOutput" hidden aria-labelledby="watchResultsHeading">
+            <div class="surface-heading"><div><span class="eyebrow">LATEST RULE RUN</span><h3 id="watchResultsHeading">Signal check results</h3><p id="watchRunDescription">Rule results from the current sample rows.</p></div><button class="comparison-export" id="exportWatchCsv" type="button">Export results CSV ↓</button></div>
+            <div class="watch-summary">
+              <div><small>RULES EVALUATED</small><strong id="watchEvaluated">0</strong></div>
+              <div><small>THRESHOLD CROSSED</small><strong id="watchTriggered">0</strong></div>
+              <div><small>NOT EVALUABLE</small><strong id="watchInsufficient">0</strong></div>
+            </div>
+            <div class="table-wrap">
+              <table class="watch-table"><thead><tr><th>Entity</th><th>Baseline</th><th>Latest</th><th>Observed change</th><th>Rule result</th><th>Review</th></tr></thead><tbody id="watchResultRows"></tbody></table>
+            </div>
+            <p class="surface-footnote">“Triggered” means the configured percentage rule was crossed in this sample. It does not establish statistical significance, causality or a real-world event. Missing periods are left unevaluated.</p>
+          </section>
+          <section class="surface watch-alerts" aria-labelledby="watchAlertsHeading">
+            <div class="surface-heading"><div><span class="eyebrow">REVIEW QUEUE</span><h3 id="watchAlertsHeading">Candidate signals</h3><p>Mark a candidate reviewed or open a decision brief for investigation.</p></div><span class="tag tag-warning" id="watchQueueCount">No run yet</span></div>
+            <div id="watchAlertQueue" class="watch-alert-queue"><div class="watch-empty">Run a signal check to populate the review queue.</div></div>
+          </section>
+          <p class="surface-footnote">Review status exists only in this page session. Nothing is saved to an account, assigned to a teammate or written to a database.</p>
         </section>
 
         <section class="view-panel" id="view-reports" hidden>
