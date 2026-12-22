@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
+import { evaluateMonitoringRule, validateMonitoringRule } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
   parseCompetitorNames,
@@ -20,6 +21,7 @@ const neon = createClient({
 const state = {
   user: null, organization: null, workspace: null, sessionToken: "", tab: "overview",
   clients: [], datasets: [], metrics: [], imports: [], reports: [], sources: [],
+  monitorEvents: [],
   recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: ""
 };
 const $ = (id) => document.getElementById(id);
@@ -106,6 +108,7 @@ async function loadWorkspace() {
     query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500))
   ]);
   state.clients=clients; state.datasets=datasets; state.metrics=metrics; state.imports=imports; state.reports=reports; state.sources=sources;
+  state.monitorEvents=[];
   state.recordCount=records.length;
   renderWorkspace();
 }
@@ -163,9 +166,10 @@ function renderWorkspace() {
   $("workspaceCrumb").textContent=state.workspace?.name||"Workspace";
   $("userEmailChip").textContent=state.user?.email||"Signed in";
   document.querySelectorAll(".ag-nav-item").forEach(btn=>btn.classList.toggle("active",btn.dataset.tab===state.tab));
-  const views={overview:renderOverview,clients:renderClients,data:renderDataStudio,reports:renderReports,api:renderApi};
+  const views={overview:renderOverview,clients:renderClients,data:renderDataStudio,reports:renderReports,monitoring:renderMonitoring,api:renderApi};
   $("workspaceContent").innerHTML=(views[state.tab]||renderOverview)();
   if(state.tab==="api") refreshBillingStatus();
+  if(state.tab==="monitoring") refreshMonitoringEvents().catch(error=>toast(error.message||"Could not load monitoring history.",true));
 }
 function renderOverview() {
   const readyImports=state.imports.filter(x=>x.import_status==="completed").length;
@@ -175,7 +179,7 @@ function renderOverview() {
     {title:"Add your first client",copy:"Create the client record that will own the reporting work.",done:state.clients.length>0,action:"go-clients"},
     {title:"Create a dataset",copy:"Give the authorized aggregate export a clear scope and reporting period.",done:state.datasets.length>0,action:"go-data"},
     {title:"Import and validate a CSV",copy:"Review accepted, duplicate and rejected rows before reporting.",done:readyImports>0,action:"go-data"},
-    {title:"Save a report brief",copy:"Choose a dataset and define the client report you want to generate.",done:state.reports.length>0,action:"go-reports"}
+    {title:"Save a report brief",copy:"Choose a dataset and define the client report you want to generate.",done:state.reports.some(r=>!isMonitoringRule(r)),action:"go-reports"}
   ];
   const setupDone=setupSteps.filter(step=>step.done).length;
   const setupPercent=Math.round(setupDone/setupSteps.length*100);
@@ -269,10 +273,19 @@ function renderDataStudio() {
       <div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Metric</th><th>Unit</th><th>Denominator</th><th>Cross-platform comparison</th></tr></thead><tbody>${state.metrics.map(m=>'<tr><td><b>'+esc(m.display_name)+'</b><small>'+esc(m.metric_key)+'</small></td><td>'+esc(m.unit_family)+'</td><td>'+esc(m.denominator||"—")+'</td><td><span class="ag-pill warn">Not assumed</span></td></tr>').join("")}</tbody></table></div>
     </div>`;
 }
+function isMonitoringRule(report) {
+  return report?.report_config?.schema === "sil/monitoring-rule/v1"
+    && report?.report_config?.monitoring_rule
+    && typeof report.report_config.monitoring_rule === "object";
+}
+function getMonitoringRules() {
+  return state.reports.filter(isMonitoringRule);
+}
 function renderReports() {
-  const rows=state.reports.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Client workflow</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate approved report + passport ↓</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
+  const reportRows=state.reports.filter(r=>!isMonitoringRule(r));
+  const rows=reportRows.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Client workflow</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate approved report + passport ↓</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
   return `
-    <div class="ag-view-head"><div><h3>Research reports</h3><p>Generate an Evidence Passport and inspect the private, append-only history of each report version.</p></div><span class="ag-pill">${state.reports.length} REPORTS</span></div>
+    <div class="ag-view-head"><div><h3>Research reports</h3><p>Generate an Evidence Passport and inspect the private, append-only history of each report version.</p></div><span class="ag-pill">${reportRows.length} REPORTS</span></div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>
       ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
     </div>
@@ -281,6 +294,246 @@ function renderReports() {
       ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Report</th><th>Status</th><th>Created</th><th>Dataset</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':empty("No saved reports","Create a report brief to store the scope and dataset for future analysis.")}
     </div>
     <div class="ag-section-card" id="reportHistoryPanel" hidden aria-live="polite"></div>`;
+}
+
+function latestMonitoringAlertEvents() {
+  const detections = new Map();
+  const latestStatus = new Map();
+  const ordered = [...state.monitorEvents].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  for (const event of ordered) {
+    if (event.target_type !== "monitoring_alert" || !event.target_id) continue;
+    if (event.action === "monitoring.alert.detected" && !detections.has(event.target_id)) detections.set(event.target_id,event);
+    if (["monitoring.alert.reviewed","monitoring.alert.resolved"].includes(event.action) && !latestStatus.has(event.target_id)) latestStatus.set(event.target_id,event);
+  }
+  return [...detections.entries()].map(([id,event]) => {
+    const statusEvent=latestStatus.get(id);
+    return { id,event,statusEvent,status:statusEvent?.action==="monitoring.alert.resolved"?"resolved":statusEvent?"reviewed":"open" };
+  }).sort((a,b)=>String(b.event.occurred_at||"").localeCompare(String(a.event.occurred_at||"")));
+}
+async function refreshMonitoringEvents() {
+  if(!state.organization?.org_id||!state.workspace?.workspace_id)return;
+  const select="audit_event_id,actor_subject,action,target_type,target_id,metadata,occurred_at";
+  const [alerts,runs]=await Promise.all([
+    query(neon.from("audit_events").select(select).eq("org_id",state.organization.org_id)
+      .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_alert")
+      .order("occurred_at",{ascending:false}).limit(500)),
+    query(neon.from("audit_events").select(select).eq("org_id",state.organization.org_id)
+      .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_rule")
+      .order("occurred_at",{ascending:false}).limit(500))
+  ]);
+  state.monitorEvents=[...alerts,...runs].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  if(state.tab==="monitoring") $("workspaceContent").innerHTML=renderMonitoring();
+}
+function renderMonitoring() {
+  const rules=getMonitoringRules();
+  const alerts=latestMonitoringAlertEvents();
+  const openAlerts=alerts.filter(item=>item.status==="open");
+  const reviewedAlerts=alerts.filter(item=>item.status==="reviewed");
+  const resolvedAlerts=alerts.filter(item=>item.status==="resolved");
+  const ruleRows=rules.map(rule=>{
+    const config=rule.report_config.monitoring_rule||{};
+    const dataset=state.datasets.find(item=>item.dataset_id===config.dataset_id);
+    const cadence=config.cadence||"manual";
+    const status=rule.report_status==="archived"?"Paused":cadence==="manual"?"Manual":"Cadence saved · runner pending";
+    const statusClass=rule.report_status==="archived"?"warn":"";
+    const cadenceLabel=cadence==="daily"?"Daily · 09:00 workspace time":cadence==="weekly"?"Weekly · Monday 09:00 workspace time":"Manual only";
+    const runButton=rule.report_status==="archived"?"":'<button class="ag-button ag-button-primary" data-action="run-monitoring-rule" data-id="'+esc(rule.report_id)+'" type="button">Run check now</button>';
+    const toggle=rule.report_status==="archived"
+      ?'<button class="ag-button ag-button-quiet" data-action="resume-monitoring-rule" data-id="'+esc(rule.report_id)+'" type="button">Resume</button>'
+      :'<button class="ag-button ag-button-quiet" data-action="pause-monitoring-rule" data-id="'+esc(rule.report_id)+'" type="button">Pause</button>';
+    return '<tr><td><b>'+esc(rule.report_name)+'</b><small>'+esc(config.metric_key||"Metric")+' · '+esc(config.entity_filter||"All entities")+'</small></td>'
+      +'<td>'+esc(dataset?.name||config.dataset_name||"Dataset unavailable")+'</td>'
+      +'<td>'+esc(Number(config.threshold_percent||0))+'% · '+esc(config.direction||"either")+'</td>'
+      +'<td>'+esc(cadenceLabel)+'</td><td><span class="ag-pill '+statusClass+'">'+esc(status)+'</span></td>'
+      +'<td><div class="ag-report-actions">'+runButton+toggle+'</div></td></tr>';
+  }).join("");
+  const alertCard=item=>{
+    const m=item.event.metadata||{}, alert=m.alert||{};
+    const pct=Number(alert.change_percent||0);
+    const statusLabel=item.status==="open"?"Needs review":item.status==="reviewed"?"Reviewed":"Resolved";
+    const statusClass=item.status==="open"?"warn":"";
+    const reviewNote=item.statusEvent?.metadata?.notes||"";
+    const actions=item.status==="resolved"?"":'<button class="ag-button ag-button-secondary" data-action="review-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Mark reviewed</button><button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>';
+    return '<article class="ag-monitor-alert"><div class="ag-monitor-alert-head"><div><span class="ag-kicker">'+esc(alert.platform||"Source")+' · '+esc(alert.metric_key||"Metric")+'</span><h5>'+esc(alert.entity_name||alert.entity_key||"Entity")+'</h5><p>'+esc(alert.latest_period?.start||"")+" to "+esc(alert.latest_period?.end||"")+'</p></div><span class="ag-pill '+statusClass+'">'+statusLabel+'</span></div>'
+      +'<div class="ag-monitor-alert-stats"><div><small>BASELINE</small><b>'+esc(alert.baseline_value??"—")+' '+esc(alert.metric_unit||"")+'</b></div><div><small>LATEST</small><b>'+esc(alert.latest_value??"—")+' '+esc(alert.metric_unit||"")+'</b></div><div><small>MOVEMENT</small><b>'+(pct>0?"+":"")+esc(pct.toFixed(2))+'%</b></div></div>'
+      +'<p class="ag-help">'+esc(alert.reason||"The configured threshold was crossed.")+' '+(alert.confidence==="supported_for_review"?"Sample-size checks passed for the selected periods.":"Review source quality before acting.")+'</p>'
+      +(reviewNote?'<p class="ag-monitor-review-note"><b>Latest review:</b> '+esc(reviewNote)+'</p>':"")
+      +'<div class="ag-report-actions">'+actions+'</div></article>';
+  };
+  const recentRuns=state.monitorEvents.filter(event=>event.target_type==="monitoring_rule"&&event.action==="monitoring.run.completed").slice(0,8);
+  const runRows=recentRuns.map(event=>{
+    const m=event.metadata||{};
+    return '<tr><td>'+formatDate(event.occurred_at)+'</td><td>'+esc(m.rule_name||"Monitoring rule")+'</td><td>'+Number(m.series_evaluated||0)+'</td><td>'+Number(m.new_alerts||0)+'</td><td>'+Number(m.insufficient_series||0)+'</td></tr>';
+  }).join("");
+  const metricOptions=state.metrics.map(metric=>'<option value="'+esc(metric.metric_key)+'">'+esc(metric.display_name||metric.metric_key)+' · '+esc(metric.metric_key)+'</option>').join("");
+  return '<div class="ag-view-head"><div><h3>Intelligence monitoring</h3><p>Persist client-scoped watch rules, evaluate approved aggregate observations and maintain a reviewable alert history.</p></div><span class="ag-pill">WORKSPACE SCOPED</span></div>'
+    +'<div class="ag-monitor-notice"><b>Scheduling status:</b> rules and intended cadence are saved in this workspace. Automatic background execution is not enabled yet; use <b>Run check now</b> until a dedicated staging scheduler and least-privilege database role are configured. No live source collection is performed by this module.</div>'
+    +'<div class="ag-card-grid">'+statCard("WATCH RULES",rules.length,"Saved in this workspace")+statCard("OPEN SIGNALS",openAlerts.length,"Awaiting analyst review")+statCard("REVIEWED",reviewedAlerts.length,"Review event recorded")+statCard("RESOLVED",resolvedAlerts.length,"Resolution event recorded")+'</div>'
+    +'<div class="ag-section-card"><div class="ag-section-title"><h4>Create a monitoring rule</h4><small>Saved privately under this workspace</small></div>'
+    +(state.datasets.length&&state.metrics.length?'<form id="monitorRuleForm" class="ag-inline-form">'
+      +'<label class="ag-field">Rule name<input name="rule_name" required maxlength="100" placeholder="e.g. Meridian engagement watch"></label>'
+      +'<label class="ag-field">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label>'
+      +'<label class="ag-field">Metric<select name="metric_key" class="ag-select" required>'+metricOptions+'</select></label>'
+      +'<label class="ag-field">Entity filter <small>(optional exact entity key or name)</small><input name="entity_filter" maxlength="120" placeholder="e.g. meridian-foods"></label>'
+      +'<label class="ag-field">Threshold (%)<input name="threshold_percent" type="number" min="0.1" max="500" step="0.1" value="20" required></label>'
+      +'<label class="ag-field">Alert direction<select name="direction" class="ag-select"><option value="either">Increase or decrease</option><option value="increase">Increase only</option><option value="decrease">Decrease only</option></select></label>'
+      +'<label class="ag-field">Baseline periods<input name="baseline_periods" type="number" min="2" max="6" step="1" value="3" required></label>'
+      +'<label class="ag-field">Minimum sample size<input name="minimum_sample_size" type="number" min="1" max="1000000" step="1" value="30" required></label>'
+      +'<label class="ag-field">Intended cadence<select name="cadence" class="ag-select"><option value="manual">Manual checks only</option><option value="daily">Daily · 09:00 workspace time</option><option value="weekly">Weekly · Monday 09:00 workspace time</option></select></label>'
+      +'<div class="span-two ag-form-actions"><span class="ag-help">A rule compares the latest period with the median of the preceding periods, while keeping platform, unit, entity, scope, method and dimensions separate.</span><button class="ag-button ag-button-primary" type="submit">Save monitoring rule →</button></div>'
+      +'</form>':empty("No dataset or metric available","Create a dataset and confirm the metric dictionary before configuring monitoring."))
+    +'</div>'
+    +'<div class="ag-section-card"><div class="ag-section-title"><h4>Saved watch rules</h4><small>'+rules.length+' rules</small></div>'
+    +(rules.length?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Rule</th><th>Dataset</th><th>Movement</th><th>Cadence</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+ruleRows+'</tbody></table></div>':empty("No monitoring rules yet","Create a rule to start building a durable, workspace-scoped signal history."))
+    +'</div>'
+    +'<div class="ag-section-card"><div class="ag-section-title"><h4>Open alert queue</h4><small>'+openAlerts.length+' awaiting review</small></div>'
+    +(openAlerts.length?openAlerts.map(alertCard).join(""):empty("No open alerts","Run a monitoring rule. New threshold crossings will appear here; repeated runs for the same rule and period will be deduplicated."))
+    +'</div>'
+    +'<div class="ag-section-card"><div class="ag-section-title"><h4>Reviewed and resolved signals</h4><small>'+(reviewedAlerts.length+resolvedAlerts.length)+' records</small></div>'
+    +([...reviewedAlerts,...resolvedAlerts].length?[...reviewedAlerts,...resolvedAlerts].map(alertCard).join(""):empty("No reviewed alerts","Analyst review and resolution actions are appended to the workspace audit log."))
+    +'</div>'
+    +'<div class="ag-section-card"><div class="ag-section-title"><h4>Recent monitoring runs</h4><small>Append-only run history</small></div>'
+    +(runRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Run date</th><th>Rule</th><th>Series checked</th><th>New alerts</th><th>Insufficient data</th></tr></thead><tbody>'+runRows+'</tbody></table></div>':empty("No runs yet","Run a saved rule to record its evaluation summary and period coverage."))
+    +'</div>';
+}
+async function createMonitoringRule(form) {
+  const fd=new FormData(form);
+  const datasetId=String(fd.get("dataset_id")||"");
+  const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
+  if(!dataset)throw new Error("Select a dataset for this rule.");
+  const name=String(fd.get("rule_name")||"").trim();
+  if(name.length<3||name.length>100)throw new Error("Rule name must be between 3 and 100 characters.");
+  const rule=validateMonitoringRule({
+    dataset_id:datasetId,metric_key:String(fd.get("metric_key")||""),
+    entity_filter:String(fd.get("entity_filter")||""),
+    threshold_percent:fd.get("threshold_percent"),direction:fd.get("direction"),
+    baseline_periods:fd.get("baseline_periods"),minimum_sample_size:fd.get("minimum_sample_size"),
+    cadence:fd.get("cadence"),enabled:true
+  });
+  const timezone=String(state.workspace?.timezone||"UTC");
+  const scheduleSpec=rule.cadence==="daily"?"daily@09:00 "+timezone
+    :rule.cadence==="weekly"?"weekly@Mon-09:00 "+timezone:null;
+  const reportConfig={
+    schema:"sil/monitoring-rule/v1",
+    dataset_id:dataset.dataset_id,dataset_name:dataset.name,
+    created_from:"agency_desk",
+    monitoring_rule:{...rule,timezone,version:1}
+  };
+  await query(neon.from("saved_reports").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,
+    client_id:dataset.client_id||null,report_name:name,report_type:"custom_research",
+    report_config:reportConfig,report_status:rule.cadence==="manual"?"draft":"scheduled",
+    schedule_spec:scheduleSpec,created_by:state.user.id
+  }).select("report_id").single());
+  await loadWorkspace();
+  navTo("monitoring");
+  toast("Monitoring rule saved. Run it now to create the first evaluation record.");
+}
+async function refreshMonitoringRule(reportId) {
+  await loadWorkspace();
+  navTo("monitoring");
+  return state.reports.find(item=>item.report_id===reportId);
+}
+async function setMonitoringRulePaused(reportId,paused) {
+  const report=state.reports.find(item=>item.report_id===reportId);
+  if(!isMonitoringRule(report))throw new Error("Monitoring rule not found.");
+  const nextStatus=paused?"archived":(report.report_config.monitoring_rule.cadence==="manual"?"draft":"scheduled");
+  await query(neon.from("saved_reports").update({report_status:nextStatus})
+    .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+    .eq("report_id",reportId).select("report_id").single());
+  await query(neon.from("audit_events").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    action:paused?"monitoring.rule.paused":"monitoring.rule.resumed",
+    target_type:"monitoring_rule",target_id:reportId,
+    metadata:{schema:"sil/monitoring-event/v1",rule_name:report.report_name,report_status:nextStatus}
+  }).select("audit_event_id").single());
+  await loadWorkspace();navTo("monitoring");
+}
+async function loadMonitoringEvents() {
+  const fields="audit_event_id,actor_subject,action,target_type,target_id,metadata,occurred_at";
+  const [alertEvents,ruleEvents]=await Promise.all([
+    query(neon.from("audit_events").select(fields).eq("org_id",state.organization.org_id)
+      .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_alert")
+      .order("occurred_at",{ascending:false}).limit(500)),
+    query(neon.from("audit_events").select(fields).eq("org_id",state.organization.org_id)
+      .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_rule")
+      .order("occurred_at",{ascending:false}).limit(500))
+  ]);
+  state.monitorEvents=[...alertEvents,...ruleEvents].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+}
+async function runMonitoringRule(reportId) {
+  const report=state.reports.find(item=>item.report_id===reportId);
+  if(!isMonitoringRule(report))throw new Error("Monitoring rule not found.");
+  if(report.report_status==="archived")throw new Error("This monitoring rule is paused.");
+  const config=report.report_config.monitoring_rule;
+  const dataset=state.datasets.find(item=>item.dataset_id===config.dataset_id);
+  if(!dataset)throw new Error("The dataset connected to this rule is no longer available.");
+  const result=await fetchReportRows(dataset.dataset_id,10000);
+  if(result.truncated)throw new Error("This dataset exceeds the 10,000-row evaluation cap. Narrow the dataset before running this rule.");
+  const evaluated=evaluateMonitoringRule({rule:config,rows:result.rows,now:new Date()});
+  await loadMonitoringEvents();
+  let newAlerts=0;
+  for(const alert of evaluated.alerts){
+    const alertIdentity=[
+      report.report_id,alert.entity_type,alert.entity_key,alert.platform,alert.metric_key,
+      alert.metricUnit,alert.dataScope,alert.collectionMethod,alert.latestPeriod.start,alert.latestPeriod.end
+    ].join("|");
+    const alertKey=await sha256(alertIdentity);
+    const existing=await query(neon.from("audit_events").select("audit_event_id")
+      .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+      .eq("target_type","monitoring_alert").eq("target_id",alertKey)
+      .eq("action","monitoring.alert.detected").limit(1));
+    if(existing.length)continue;
+    const payload={
+      alert_key:alertKey,rule_id:report.report_id,rule_name:report.report_name,
+      dataset_id:dataset.dataset_id,entity_type:alert.entity_type,entity_key:alert.entity_key,
+      entity_name:alert.entityName,platform:alert.platform,metric_key:alert.metricKey,
+      metric_unit:alert.metricUnit,data_scope:alert.dataScope,collection_method:alert.collectionMethod,
+      baseline_value:alert.baselineValue,latest_value:alert.latestValue,change_absolute:alert.changeAbsolute,
+      change_percent:alert.changePercent,threshold_percent:config.threshold_percent,
+      direction:config.direction,signal_band:alert.signalBand,confidence:alert.confidence,
+      latest_period:alert.latestPeriod,baseline_periods:alert.baselinePeriods,reason:alert.reason
+    };
+    await query(neon.from("audit_events").insert({
+      org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+      action:"monitoring.alert.detected",target_type:"monitoring_alert",target_id:alertKey,
+      metadata:{schema:"sil/monitoring-alert/v1",alert:payload}
+    }).select("audit_event_id").single());
+    newAlerts+=1;
+  }
+  await query(neon.from("audit_events").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    action:"monitoring.run.completed",target_type:"monitoring_rule",target_id:report.report_id,
+    metadata:{
+      schema:"sil/monitoring-run/v1",rule_name:report.report_name,dataset_id:dataset.dataset_id,
+      evaluated_at:evaluated.evaluatedAt,series_evaluated:evaluated.totalSeries,
+      candidate_alerts:evaluated.triggered,new_alerts:newAlerts,
+      insufficient_series:evaluated.insufficient,excluded_rows:evaluated.excludedRows,
+      invalid_rows:evaluated.invalidRows,periods_required:config.baseline_periods+1,
+      synthetic_rows_included:0,live_collection_performed:false
+    }
+  }).select("audit_event_id").single());
+  await refreshMonitoringRule(reportId);
+  toast("Signal check complete: "+evaluated.totalSeries+" series evaluated; "+newAlerts+" new alert(s).");
+}
+async function recordMonitoringAlertAction(alertId,action) {
+  if(!["reviewed","resolved"].includes(action))throw new Error("Invalid alert action.");
+  const note=window.prompt(action==="resolved"?"Add a resolution note (at least 10 characters):":"Add an analyst review note (at least 10 characters):");
+  if(note===null)return;
+  const notes=String(note).trim();
+  if(notes.length<10||notes.length>1000)throw new Error("Notes must be between 10 and 1,000 characters.");
+  const detection=state.monitorEvents.find(item=>item.target_type==="monitoring_alert"
+    &&item.target_id===alertId&&item.action==="monitoring.alert.detected");
+  if(!detection)throw new Error("The alert could not be found in this workspace.");
+  await query(neon.from("audit_events").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    action:action==="reviewed"?"monitoring.alert.reviewed":"monitoring.alert.resolved",
+    target_type:"monitoring_alert",target_id:alertId,
+    metadata:{schema:"sil/monitoring-alert-review/v1",notes,alert_event_id:detection.audit_event_id,
+      reviewer_label:state.user.email||"Workspace analyst"}
+  }).select("audit_event_id").single());
+  await refreshMonitoringEvents();
+  toast(action==="reviewed"?"Alert review recorded.":"Alert resolution recorded.");
 }
 function renderApi() {
   return `
@@ -1382,6 +1635,11 @@ function handleClick(event) {
   if(name==="go-clients")navTo("clients");
   if(name==="go-data")navTo("data");
   if(name==="go-reports")navTo("reports");
+  if(name==="run-monitoring-rule")runMonitoringRule(action.dataset.id).catch(e=>toast(e.message||"Monitoring check failed.",true));
+  if(name==="pause-monitoring-rule")setMonitoringRulePaused(action.dataset.id,true).catch(e=>toast(e.message||"Could not pause rule.",true));
+  if(name==="resume-monitoring-rule")setMonitoringRulePaused(action.dataset.id,false).catch(e=>toast(e.message||"Could not resume rule.",true));
+  if(name==="review-monitoring-alert")recordMonitoringAlertAction(action.dataset.id,"reviewed").catch(e=>toast(e.message||"Could not record review.",true));
+  if(name==="resolve-monitoring-alert")recordMonitoringAlertAction(action.dataset.id,"resolved").catch(e=>toast(e.message||"Could not resolve alert.",true));
   if(name==="download-template")downloadTemplate();
   if(name==="download-demo-csv")downloadDemoCSV();
   if(name==="export-dataset")exportDataset(action.dataset.id).catch(e=>toast(e.message,true));
@@ -1395,7 +1653,7 @@ function handleClick(event) {
 document.addEventListener("click",handleClick);
 document.addEventListener("submit",async event=>{
   const form=event.target;
-  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","analystReviewForm","outcomeForm"].includes(form.id))return;
+  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","analystReviewForm","outcomeForm"].includes(form.id))return;
   event.preventDefault();
   try {
     if(form.id==="authForm") {
@@ -1438,6 +1696,7 @@ document.addEventListener("submit",async event=>{
       activeCsvPreflight=null;
       setBusy(btn,false);
     } else if(form.id==="reportForm") await createReport(form);
+    else if(form.id==="monitorRuleForm") await createMonitoringRule(form);
     else if(form.id==="analystReviewForm") await recordAnalystReview(form);
     else if(form.id==="outcomeForm") await recordOutcome(form);
   } catch(error) {
