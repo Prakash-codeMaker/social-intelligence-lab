@@ -1,0 +1,34 @@
+name: SIL V1 Intelligence Engine
+
+on:
+  push:
+    branches:
+      - feature/sil-v1-intelligence-engine
+    paths:
+      - "packages/sil-v1-intelligence-engine/**"
+      - ".github/workflows/sil-v1-intelligence-engine.yml"
+  pull_request:
+    paths:
+      - "packages/sil-v1-intelligence-engine/**"
+      - ".github/workflows/sil-v1-intelligence-engine.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests and synthetic demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run unit tests
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npm test
+      - name: Run synthetic demo
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npm run demo
