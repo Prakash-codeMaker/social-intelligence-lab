@@ -26,11 +26,24 @@ for (const entity of sampleEntities) {
         observed_at: week.observed,
         sample_size: 1,
         data_scope: "synthetic_demo_only",
+        collection_method: "customer_upload",
         source_reference: "SYNTHETIC-DEMO-NOT-REAL"
       });
     }
   }
 }
+const duplicateKeys = new Set([
+  "Rival Harvest|comments|2026-11-09",
+  "Green Table|comments|2026-11-09"
+]);
+sampleRows.splice(0, sampleRows.length, ...sampleRows.filter(row =>
+  !duplicateKeys.has([row.entity_name, row.metric_key, row.period_start].join("|"))
+));
+const duplicateSampleRows = [
+  sampleRows.find(row => row.entity_name === "Meridian Foods" && row.metric_key === "likes" && row.period_start === "2026-11-02"),
+  sampleRows.find(row => row.entity_name === "Green Table" && row.metric_key === "post_views" && row.period_start === "2026-11-09")
+].filter(Boolean);
+const sampleCsvRows = [...sampleRows, ...duplicateSampleRows];
 const $ = (id) => document.getElementById(id);
 const titles = {
   overview: ["Make better decisions<br><em>with evidence.</em>", "Bring client data, competitor context and business outcomes into one clear workflow."],
@@ -127,7 +140,7 @@ function downloadSampleCsv() {
     const text = String(value ?? "");
     return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   };
-  const csv = [headers.join(","), ...sampleRows.map(row => headers.map(header => quote(row[header])).join(","))].join("\r\n") + "\r\n";
+  const csv = [headers.join(","), ...sampleCsvRows.map(row => headers.map(header => quote(row[header])).join(","))].join("\r\n") + "\r\n";
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
