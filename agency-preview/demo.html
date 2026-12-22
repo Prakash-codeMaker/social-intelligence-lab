@@ -141,6 +141,13 @@
           <div class="surface">
             <div class="surface-heading"><div><span class="eyebrow">SAMPLE DATASET</span><h3>Meridian · Instagram weekly performance</h3><p>18 fabricated rows · 2 reporting periods · raw post text not included</p></div><span class="tag tag-context">SYNTHETIC ONLY</span></div>
             <div class="data-stats"><div><small>Rows reviewed</small><b>18</b></div><div><small>Valid unique rows</small><b>16</b></div><div><small>Duplicates skipped</small><b>2</b></div><div><small>Rejected rows</small><b>0</b></div></div>
+            <button class="secondary-button preflight-toggle" id="runPreflight" type="button" aria-expanded="false" aria-controls="preflightDetails">View sample preflight details ↓</button>
+            <div class="preflight-preview" id="preflightDetails" hidden>
+              <div class="preflight-result"><span class="result-check">✓</span><div><b>Schema checks passed</b><small>Required columns, supported metric keys and valid reporting dates.</small></div><span class="tag tag-context">PASS</span></div>
+              <div class="preflight-result"><span class="result-check">✓</span><div><b>Duplicate review complete</b><small>2 repeated rows detected and excluded from the import-ready set.</small></div><span class="tag tag-context">2 SKIPPED</span></div>
+              <div class="preflight-result"><span class="result-check">✓</span><div><b>Content minimization</b><small>No captions, raw post text, passwords or access tokens are part of the normalized sample.</small></div><span class="tag tag-context">PASS</span></div>
+              <p class="surface-footnote">Illustrative result only. In a real workspace, the selected CSV is parsed locally and no import happens until an authorized user confirms the reviewed preview.</p>
+            </div>
             <div class="table-wrap"><table><thead><tr><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Period</th><th>Scope</th><th>Source</th></tr></thead><tbody id="sampleRows"></tbody></table></div>
             <p class="surface-footnote">Every row below is fictional and exists only to demonstrate the product workflow. Do not use it as a benchmark or client evidence.</p>
           </div>
@@ -162,6 +169,11 @@
             <div class="surface-heading"><div><span class="eyebrow">SAMPLE CLIENT REPORT</span><h3>Brand pulse · Meridian Foods</h3><p>Illustrative summary, not a market claim.</p></div><button class="close-preview" id="closeReport" type="button" aria-label="Close report preview">×</button></div>
             <div class="report-answer"><span class="answer-label">THE QUESTION</span><b>Which content formats are associated with stronger engagement?</b><p>The current sample contains 18 normalized observations across two weeks. It supports descriptive comparison within matched metric groups, but it is not enough to identify a causal driver.</p></div>
             <div class="answer-grid"><div><small>BEST-SUPPORTED OBSERVATION</small><b>Instagram post views</b><strong>1,250 → 1,410</strong><p>+12.8% observed change in the sample.</p></div><div><small>WHAT IS MISSING</small><b>Source verification</b><strong>Not established</strong><p>References are customer supplied; underlying platform exports have not been independently authenticated.</p></div></div>
+            <div class="comparison-demo">
+              <div class="comparison-heading"><div><span class="answer-label">LIKE-FOR-LIKE COMPARISON</span><b>Instagram · post views · same two weekly periods</b></div><span class="tag tag-context">MATCHED DIMENSIONS</span></div>
+              <div class="table-wrap"><table><thead><tr><th>Period</th><th>Meridian Foods</th><th>Rival Harvest</th><th>Green Table</th></tr></thead><tbody><tr><td>02–08 Nov</td><td>1,250 views</td><td>1,190 views</td><td>1,010 views</td></tr><tr><td>09–15 Nov</td><td>1,410 views</td><td>1,320 views</td><td>1,140 views</td></tr></tbody></table></div>
+              <p class="surface-footnote">All rows share the same platform, metric, unit, scope, collection method and reporting period. Values are fabricated for this demo; differences are descriptive, not market share or causal performance.</p>
+            </div>
             <div class="passport-mini"><span>✳</span><div><b>Evidence Passport attached</b><small>Record manifest, metric definitions, source coverage and interpretation limits.</small></div><span class="tag tag-context">DEMO PASSPORT</span></div>
             <button class="secondary-button" id="reviewFromReport" type="button">Inspect analyst review →</button>
           </div>
