@@ -115,7 +115,36 @@ test("preview mock mode authenticates and stores synthetic aggregates without ca
   assert.ok(calls.some(({ query }) => query.includes("INSERT INTO public.feed_observations")));
 });
 
-test("unauthenticated preview mock requests are rejected before database access", async () => {
+test("Vercel-SSO-authenticated Preview GET can run the same mock without bearer headers", async () => {
+  const { sql, calls } = makeSqlClient();
+  let realCollectorCalls = 0;
+  const handler = createIngestHandler({
+    neonClient: () => sql,
+    env: {
+      VERCEL_ENV: "preview",
+      INGEST_MOCK_MODE: "true",
+      INGEST_CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+    },
+    collectReal: async () => {
+      realCollectorCalls++;
+      throw new Error("real collector must never run in Preview");
+    },
+    now: () => new Date("2026-12-22T13:40:00.000Z"),
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: {}, query: { mode: "mock" } }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.mode, "mock");
+  assert.equal(res.body.succeeded, 1);
+  assert.equal(res.body.runs[0].observations_written, 1);
+  assert.equal(realCollectorCalls, 0);
+  assert.ok(calls.some(({ query }) => query.includes("INSERT INTO public.feed_observations")));
+});
+
+test("unauthenticated preview POST mock requests are rejected before database access", async () => {
   let connected = false;
   const handler = createIngestHandler({
     neonClient: () => { connected = true; throw new Error("must not connect"); },
