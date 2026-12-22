@@ -12,6 +12,7 @@ function validBlueskySource(overrides = {}) {
     terms_url: "https://support.bsky.social/about/support/tos",
     enabled: true,
     policy_acknowledged: true,
+    policy_status: "reviewed_public_api_aggregate_only",
     policy_reviewed_on: "2026-12-20T00:00:00.000Z",
     retention_days: 30,
     config_json: {
@@ -30,6 +31,7 @@ function makeStore() {
   const state = { created: [], completed: [], written: [] };
   return {
     state,
+    async countRunsToday() { return 0; },
     async createRun(run) { state.created.push(run); },
     async completeRun(run) { state.completed.push(run); },
     async writeObservations(source, collected) {
@@ -162,4 +164,50 @@ test("skips disabled sources", async () => {
 
   assert.deepEqual(results, []);
   assert.deepEqual(store.state.created, []);
+});
+
+test("enforces source-specific daily API call limits before creating a run", async () => {
+  const store = makeStore();
+  store.countRunsToday = async () => 1;
+  let called = 0;
+  const source = validBlueskySource({
+    config_json: {
+      ...validBlueskySource().config_json,
+      policy_review: {
+        ...validBlueskySource().config_json.policy_review,
+        limits: { daily_runs: 1 },
+      },
+    },
+  });
+  const result = await processSourceRun({
+    source,
+    store,
+    collect: async () => { called++; return aggregateBatch; },
+    now: new Date("2026-12-22T18:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "daily_limit_reached");
+  assert.equal(called, 0);
+  assert.equal(store.state.created.length, 0);
+});
+
+test("explicit null metric values are rejected before storage", async () => {
+  const store = makeStore();
+  store.writeObservations = async () => {
+    const { createNeonIngestStore } = await import("../../../research-api/src/lib/ingest-runner.js");
+    const fakeSql = async () => [];
+    const neonStore = createNeonIngestStore(fakeSql);
+    await neonStore.writeObservations(validBlueskySource(), {
+      observations: [{ ...aggregateBatch.observations[0], metric_value: null }],
+    }, new Date("2026-12-22T00:00:00.000Z"));
+  };
+  const result = await processSourceRun({
+    source: validBlueskySource(),
+    store,
+    collect: async () => aggregateBatch,
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.error.code, "invalid_observation");
 });
