@@ -6,6 +6,9 @@ on:
       - feature/sil-v1-intelligence-engine
     paths:
       - "packages/sil-v1-intelligence-engine/**"
+      - "src/monitoring-engine.js"
+      - "src/agency.html"
+      - "src/agency-premium.css"
       - "research-api/src/api/**"
       - "research-api/src/lib/**"
       - "src/agency.js"
@@ -29,6 +32,9 @@ on:
   pull_request:
     paths:
       - "packages/sil-v1-intelligence-engine/**"
+      - "src/monitoring-engine.js"
+      - "src/agency.html"
+      - "src/agency-premium.css"
       - "research-api/src/api/**"
       - "research-api/src/lib/**"
       - "src/agency.js"
@@ -64,6 +70,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install engine dependencies
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npm install --no-audit --no-fund
       - name: Run unit tests
         working-directory: packages/sil-v1-intelligence-engine
         run: npm test
@@ -73,6 +82,8 @@ jobs:
           node --check src/client-workflow.js
           node --check src/report-insights.js
           node --check src/monitoring-engine.js
+          node --check packages/sil-v1-intelligence-engine/src/monitoring-schedule.js
+          node --check packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js
           node --check agency-preview/agency.js
           node --check agency-preview/client-workflow.js
           node --check agency-preview/monitoring-engine.js
