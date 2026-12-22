@@ -992,36 +992,18 @@ async function createReport(form) {
 }
 async function refreshBillingStatus() {
   const pill=$("billingStatusPill"),copy=$("billingStatusCopy"),details=$("billingDetails"),start=$("billingStart"),cancel=$("billingCancel");
-  if(!pill||!state.organization?.org_id)return;
-  try {
-    const response=await fetch("/api/billing/status?org_id="+encodeURIComponent(state.organization.org_id),{credentials:"same-origin",headers:await billingAuthHeaders(),cache:"no-store"});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.error||"Could not load billing status.");
-    const sub=data.subscription;
-    if(!sub){
-      pill.textContent=data.checkout_configured?"No subscription":"Setup required";
-      pill.className="ag-pill "+(data.checkout_configured?"muted":"warn");
-      copy.textContent=data.checkout_configured?"No Agency Pilot subscription exists for this organization.":(data.merchant_configured?"Merchant settings are present, but billing remains intentionally disabled until test verification and policy review are complete.":"Your billing service is connected. Razorpay test keys, a monthly plan ID and webhook secret are still required.");
-      details.textContent=data.checkout_configured?"The secure Razorpay checkout is ready. Your organization is upgraded only after the provider confirms activation.":"Checkout is safely disabled. After merchant test setup, enable BILLING_ENABLED only after test verification and customer-policy review.";
-      start.disabled=!data.checkout_configured;
-      start.textContent=data.checkout_configured?"Start subscription →":"Checkout setup pending";
-      cancel.hidden=true;
-      return;
-    }
-    const labels={created:"Created",authenticated:"Authenticated",active:"Active",pending:"Payment pending",halted:"Payment needs attention",paused:"Paused",cancelled:"Cancelled",completed:"Completed",expired:"Expired",failed:"Failed"};
-    pill.textContent=labels[sub.status]||sub.status;
-    pill.className="ag-pill "+(sub.status==="active"?"":"warn");
-    copy.textContent=sub.status==="active"?"Agency Pilot is active for this organization.":("Subscription status: "+(labels[sub.status]||sub.status)+". Plan access follows confirmed provider status.");
-    details.textContent="₹"+(sub.amount_paise/100).toLocaleString("en-IN")+" "+sub.currency+" per month · "+(sub.cancel_at_cycle_end?"Renewal cancellation is scheduled.":(sub.status==="active"?"Managed through Razorpay.":"Waiting for provider confirmation."));
-    const canRestart=["cancelled","completed","expired","failed"].includes(sub.status)&&data.checkout_configured;
-    start.disabled=!canRestart;
-    start.textContent=canRestart?"Start a new subscription →":(sub.status==="active"?"Subscription active":"Subscription in progress");
-    cancel.hidden=!["active","pending","halted","authenticated"].includes(sub.status)||sub.cancel_at_cycle_end;
-  } catch(error) {
-    pill.textContent="Unavailable";pill.className="ag-pill warn";copy.textContent=error.message;
-    details.textContent="Refresh the billing tab to retry.";start.disabled=true;start.textContent="Checkout unavailable";cancel.hidden=true;
-  }
+  if(!pill)return;
+
+  // Billing is deliberately disabled for the current private beta. Keep this
+  // state explicit in the UI and do not call unavailable payment endpoints.
+  pill.textContent="Private beta";
+  pill.className="ag-pill muted";
+  if(copy)copy.textContent="Paid subscriptions and payment checkout are not active. Workspace access is free during the private beta; no charge will be made.";
+  if(details)details.textContent="The proposed ₹4,999/month Agency Pilot price is for planning only, not a live offer. Payment activation remains gated behind merchant verification, test transactions and policy review.";
+  if(start){start.disabled=true;start.textContent="Checkout not active";}
+  if(cancel)cancel.hidden=true;
 }
+
 function loadRazorpayCheckout() {
   if(window.Razorpay)return Promise.resolve();
   if(window.razorpayCheckoutPromise)return window.razorpayCheckoutPromise;
