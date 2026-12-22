@@ -29,12 +29,13 @@ export default async function handler(req, res) {
   if (!authorized(req, secret)) {
     return res.status(401).json({ error: "Unauthorized" });
   }
-  if (!process.env.DATABASE_URL) {
-    return res.status(503).json({ error: "Research database is not configured" });
+  const databaseUrl = process.env.FEED_DATABASE_URL || process.env.DATABASE_WRITE_URL;
+  if (!databaseUrl) {
+    return res.status(503).json({ error: "Feed writer database is not configured" });
   }
 
   try {
-    const sql = neon(process.env.DATABASE_URL);
+    const sql = neon(databaseUrl);
     const sources = await sql`SELECT
         source_id, platform, connector, base_url, terms_url, enabled,
         policy_acknowledged, policy_reviewed_on, policy_status, retention_days,
