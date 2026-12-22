@@ -7,7 +7,9 @@ A source-agnostic, evidence-first analysis module for Social Intelligence Lab. I
 ## Included
 
 - Source-, platform-, segment-, metric-, unit- and scope-isolated trend analysis.
-- Historical median baseline and configurable minimum periods / change thresholds.
+- Historical median baseline and strictly validated minimum periods / change thresholds.
+- Deterministic insight timestamps through an injectable report clock for reproducible builds.
+- Strict numeric input handling: booleans and malformed values are not coerced into metrics or sample sizes.
 - Evidence periods, sample information, source scope and quality flags.
 - Demand-discovery, market-visibility and general market-intelligence guidance.
 - Policy-hold and invalid-source quality flag exclusion.
@@ -22,6 +24,10 @@ Requires Node.js 20 or newer.
 npm test
 npm run demo
 ```
+
+## Reproducible reports
+
+`generateInsights(observations, config, now)` accepts an optional `Date` as its third argument. Supply the same clock when rebuilding a report to keep each insight's `generatedAt` stable. Configuration keys are explicit; period counts and evidence limits must be valid integers, and the minimum series length must cover the full baseline plus the current period.
 
 ## Important limitations
 
