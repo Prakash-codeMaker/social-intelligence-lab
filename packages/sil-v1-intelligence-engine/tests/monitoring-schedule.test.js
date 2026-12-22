@@ -8,6 +8,8 @@ test("daily schedule is due at its configured wall-clock minute in the configure
   assert.equal(monitoringScheduleKey("daily@09:00 Asia/Kolkata", new Date("2026-12-23T03:29:00.000Z")), null);
   assert.equal(monitoringScheduleKey("daily@09:00 Asia/Kolkata", new Date("2026-12-23T03:30:30.000Z")),
     "daily:2026-12-23");
+  assert.equal(monitoringScheduleKey("daily@09:00 Asia/Kolkata", new Date("2026-12-23T03:36:00.000Z")),
+    "daily:2026-12-23");
 });
 
 test("weekly schedules run only on the configured weekday", () => {
