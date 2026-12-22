@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { FeedError } from "../../../research-api/src/lib/feed-engine.js";
+import { processSourceRun, runEnabledSources } from "../../../research-api/src/lib/ingest-runner.js";
+
+function validBlueskySource(overrides = {}) {
+  return {
+    source_id: "bluesky_public_search",
+    platform: "Bluesky",
+    connector: "bluesky_search",
+    base_url: "https://public.api.bsky.app",
+    terms_url: "https://support.bsky.social/about/support/tos",
+    enabled: true,
+    policy_acknowledged: true,
+    policy_reviewed_on: "2026-12-20T00:00:00.000Z",
+    retention_days: 30,
+    config_json: {
+      queries: [{ enabled: true, q: "budget laptop", label: "budget laptop" }],
+      policy_review: {
+        scope: "Cached public AppView search endpoint only; counts only.",
+        reviewed_on: "2026-12-20",
+        terms_url: "https://support.bsky.social/about/support/tos",
+      },
+    },
+    ...overrides,
+  };
+}
+
+function makeStore() {
+  const state = { created: [], completed: [], written: [] };
+  return {
+    state,
+    async createRun(run) { state.created.push(run); },
+    async completeRun(run) { state.completed.push(run); },
+    async writeObservations(source, collected) {
+      state.written.push({ source: source.source_id, count: collected.observations.length });
+      return collected.observations.length;
+    },
+  };
+}
+
+const aggregateBatch = {
+  request_count: 1,
+  records_scanned: 4,
+  observations: [{
+    segment_key: "query:abc",
+    segment_label: "budget laptop",
+    metric_key: "bluesky_search_indexed_hit_sample_count",
+    metric_value: 4,
+    unit: "search hits",
+    period_start: "2026-12-21",
+    period_end: "2026-12-21",
+    observed_at: "2026-12-22T00:00:00.000Z",
+    sample_size: 4,
+    data_scope: "public_search_index_time_window_sample_not_platform_total",
+    quality_flags: { post_text_persisted: false },
+    source_endpoint: "https://public.api.bsky.app/xrpc/app.bsky.feed.searchPosts",
+  }],
+};
+
+test("normalizes PostgreSQL DATE serialization and completes a valid aggregate run", async () => {
+  const store = makeStore();
+  let called = 0;
+  const result = await processSourceRun({
+    source: validBlueskySource(),
+    store,
+    collect: async () => { called++; return aggregateBatch; },
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.equal(called, 1);
+  assert.equal(result.status, "succeeded");
+  assert.equal(result.observations_written, 1);
+  assert.equal(store.state.created.length, 1);
+  assert.equal(store.state.completed[0].status, "succeeded");
+});
+
+test("policy-held sources never call the collector or write observations", async () => {
+  const store = makeStore();
+  const source = validBlueskySource({ policy_acknowledged: false });
+  let called = 0;
+  const result = await processSourceRun({
+    source,
+    store,
+    collect: async () => { called++; return aggregateBatch; },
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.equal(called, 0);
+  assert.equal(result.status, "policy_hold");
+  assert.equal(result.request_count, 0);
+  assert.equal(store.state.written.length, 0);
+  assert.equal(store.state.completed[0].status, "policy_hold");
+});
+
+test("Mastodon nested terms mismatch remains held before any network request", async () => {
+  const store = makeStore();
+  const source = {
+    ...validBlueskySource(),
+    source_id: "mastodon_mastodon_social_trends",
+    platform: "Mastodon",
+    connector: "mastodon_trends",
+    base_url: "https://mastodon.social",
+    terms_url: "https://docs.joinmastodon.org/methods/trends/",
+    config_json: {
+      limit: 20,
+      policy_review: {
+        scope: "Public tag-trends API only; aggregate history.",
+        reviewed_on: "2026-12-20",
+        terms_url: "https://mastodon.social/api/v1/instance/terms_of_service",
+      },
+    },
+  };
+  let called = 0;
+  const result = await processSourceRun({
+    source,
+    store,
+    collect: async () => { called++; return aggregateBatch; },
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.equal(called, 0);
+  assert.equal(result.status, "policy_hold");
+  assert.equal(result.error.code, "terms_url_mismatch");
+});
+
+test("records collector failures without leaking unexpected error details", async () => {
+  const store = makeStore();
+  const result = await processSourceRun({
+    source: validBlueskySource(),
+    store,
+    collect: async () => { throw new Error("private internal detail"); },
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.error.code, "collector_error");
+  assert.doesNotMatch(result.error.message, /private internal detail/);
+});
+
+test("records no-enabled-query runs without treating them as failures", async () => {
+  const store = makeStore();
+  const result = await processSourceRun({
+    source: validBlueskySource(),
+    store,
+    collect: async () => ({ request_count: 0, records_scanned: 0, observations: [], noEnabledQueries: true }),
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "no_enabled_queries");
+  assert.equal(store.state.completed[0].status, "no_enabled_queries");
+});
+
+test("skips disabled sources", async () => {
+  const store = makeStore();
+  const results = await runEnabledSources({
+    sources: [validBlueskySource({ enabled: false })],
+    store,
+    collect: async () => aggregateBatch,
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.deepEqual(results, []);
+  assert.deepEqual(store.state.created, []);
+});
