@@ -78,7 +78,7 @@
         <section class="view-panel active" id="view-overview" aria-labelledby="viewTitle">
           <div class="section-heading"><div><span class="eyebrow">YOUR SIGNAL OVERVIEW</span><h2>A clear view of the work</h2><p>See what is in the workspace and what still needs attention.</p></div><span class="data-context">Sample period · 02–15 Nov 2026</span></div>
           <div class="metric-grid">
-            <article class="metric-card"><div class="metric-top"><span>CLIENTS</span><span class="metric-icon">▦</span></div><strong>03</strong><small>Across 2 industries</small><div class="metric-foot"><span class="tiny-dot green"></span> All workspace-scoped</div></article>
+            <article class="metric-card"><div class="metric-top"><span>CLIENTS</span><span class="metric-icon">▦</span></div><strong>03</strong><small>Across 3 industries</small><div class="metric-foot"><span class="tiny-dot green"></span> All workspace-scoped</div></article>
             <article class="metric-card"><div class="metric-top"><span>DATASETS</span><span class="metric-icon">⌘</span></div><strong>04</strong><small>Customer-owned collections</small><div class="metric-foot"><span class="tiny-dot green"></span> Structured and normalized</div></article>
             <article class="metric-card"><div class="metric-top"><span>OBSERVATIONS</span><span class="metric-icon">⌁</span></div><strong>126</strong><small>Illustrative aggregate records</small><div class="metric-foot"><span class="tiny-dot"></span> Not live platform data</div></article>
             <article class="metric-card"><div class="metric-top"><span>REPORTS</span><span class="metric-icon">▤</span></div><strong>05</strong><small>2 ready for analyst review</small><div class="metric-foot"><span class="tiny-dot amber"></span> Review before delivery</div></article>
@@ -128,7 +128,7 @@
           <div class="client-grid">
             <article class="client-card"><div class="client-avatar purple">M</div><div><b>Meridian Foods</b><small>Food & beverage · India</small><span class="client-site">meridian.example</span></div><span class="client-status">3 datasets</span></article>
             <article class="client-card"><div class="client-avatar gold">A</div><div><b>Altura Active</b><small>Consumer wellness · India</small><span class="client-site">altura.example</span></div><span class="client-status">1 dataset</span></article>
-            <article class="client-card"><div class="client-avatar blue">O</div><div><b>Orbit Mobility</b><small>Mobility · India</small><span class="client-site">orbit.example</span><span class="client-status">2 datasets</span></article>
+            <article class="client-card"><div class="client-avatar blue">O</div><div><b>Orbit Mobility</b><small>Mobility · India</small><span class="client-site">orbit.example</span></div><span class="client-status">2 datasets</span></article>
           </div>
           <div class="surface tip-surface"><span class="tip-icon">i</span><div><b>Why client separation matters</b><p>Client identity, datasets and reports stay grouped so teams can trace which evidence belongs to which engagement. Real access control is provided by the authenticated workspace, not by this public demo.</p></div></div>
         </section>
@@ -175,7 +175,30 @@
               <p class="surface-footnote">All rows shown share the same platform, metric, unit, scope, collection method and reporting period. This table demonstrates the comparison layout only: the live engine excludes synthetic_demo_only rows from actual client comparisons. Values are not market share or causal performance.</p>
             </div>
             <div class="passport-mini"><span>✳</span><div><b>Evidence Passport attached</b><small>Record manifest, metric definitions, source coverage and interpretation limits.</small></div><span class="tag tag-context">DEMO PASSPORT</span></div>
-            <button class="secondary-button" id="reviewFromReport" type="button">Inspect analyst review →</button>
+            
+            <button class="secondary-button" id="reviewFromReport" type="button" aria-expanded="false" aria-controls="reviewGateDetails">Inspect delivery gates →</button>
+            <section class="review-gate-panel" id="reviewGateDetails" hidden aria-labelledby="reviewGateTitle">
+              <div class="review-gate-heading">
+                <div><span class="eyebrow">ANALYST REVIEW · SAMPLE STATE</span><h4 id="reviewGateTitle">Delivery gate: blocked</h4><p>This fictional dataset is useful for exploring the workflow, but it cannot support a real client report.</p></div>
+                <span class="tag tag-warning">NOT ELIGIBLE</span>
+              </div>
+              <div class="review-gate-list">
+                <div class="review-gate-item"><span class="gate-symbol blocked">×</span><div><b>Evidence eligibility</b><small><strong>BLOCKED</strong> · Every sample row is marked <code>synthetic_demo_only</code>; synthetic observations are not client evidence.</small></div></div>
+                <div class="review-gate-item"><span class="gate-symbol pending">!</span><div><b>Source provenance and rights</b><small><strong>NOT VERIFIED</strong> · The source reference is a demo placeholder, not an authenticated export or a verified usage-rights record.</small></div></div>
+                <div class="review-gate-item"><span class="gate-symbol pending">!</span><div><b>Analyst attestation</b><small><strong>NOT RECORDED</strong> · This public tour does not create an approval event, reviewer identity or snapshot digest.</small></div></div>
+                <div class="review-gate-item"><span class="gate-symbol blocked">×</span><div><b>Client delivery</b><small><strong>BLOCKED</strong> · No report can be marked ready for delivery from this synthetic sample.</small></div></div>
+              </div>
+              <div class="review-gate-next">
+                <b>What a real report must pass</b>
+                <ol>
+                  <li>Use authorized, non-synthetic client evidence with traceable source references and usage context.</li>
+                  <li>Confirm metric, unit, platform, scope, collection method and reporting period are comparable.</li>
+                  <li>Resolve missing or invalid metadata, then inspect the complete evidence snapshot.</li>
+                  <li>Record an analyst attestation bound to that exact snapshot; repeat review if the evidence or brief changes.</li>
+                </ol>
+              </div>
+              <p class="surface-footnote">No approval, client record or audit event is written by this public demo. The review panel demonstrates the fail-closed decision path only.</p>
+            </section>
           </div>
         </section>
 

@@ -26,6 +26,20 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(data, /SYNTHETIC-DEMO-NOT-REAL/);
   assert.ok(css.includes(".demo-shell"));
   assert.deepEqual(names.sort(), ["README.md", "demo.css", "demo.html", "demo.js", "demo-data.js", "index.html"].sort());
+  const clientCards = [...index.matchAll(/<article class="client-card">([\\s\\S]*?)<\\/article>/g)];
+  assert.equal(clientCards.length, 3, "all three sample client cards must be present");
+  for (const [indexInList, card] of clientCards.entries()) {
+    assert.equal((card[1].match(/<div\\b/g) || []).length, (card[1].match(/<\\/div>/g) || []).length,
+      `client card ${indexInList + 1} must have balanced div elements`);
+  }
+  assert.match(index, /Across 3 industries/);
+  assert.match(index, /id="reviewGateDetails" hidden/);
+  assert.match(index, /aria-controls="reviewGateDetails"/);
+  assert.match(index, /Delivery gate: blocked/);
+  assert.match(index, /synthetic_demo_only/);
+  assert.match(index, /No approval, client record or audit event is written/);
+  assert.match(script, /const panel = \$\("reviewGateDetails"\)/);
+  assert.match(script, /setAttribute\("aria-expanded", String\(open\)\)/);
   const links = [...index.matchAll(/href=["']([^"']+)["']/g)].map(match => match[1]);
   assert.ok(links.every(link => link.startsWith("/") || link.startsWith("#") || link.startsWith("https://github.com/Prakash-codeMaker/social-intelligence-lab")),
     "public demo links must be local assets or the repository source");

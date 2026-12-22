@@ -213,3 +213,23 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 .comparison-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
 .comparison-heading b{display:block;font-size:9px;color:#50674b}
 .comparison-demo table{min-width:570px}
+
+/* Evidence review panel: make the public sample's delivery block explicit. */
+.review-gate-panel{margin-top:12px;padding:16px;border:1px solid #e8dfc8;border-radius:11px;background:#fffdf8}
+.review-gate-panel[hidden]{display:none}
+.review-gate-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:13px;border-bottom:1px solid #eee8da}
+.review-gate-heading h4{margin:5px 0 4px;color:#4d4938;font:400 18px/1.2 Georgia,serif}
+.review-gate-heading p{margin:0;color:#858273;font-size:9px;line-height:1.5}
+.review-gate-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:13px 0}
+.review-gate-item{display:flex;align-items:flex-start;gap:9px;padding:11px;border:1px solid #ecece5;border-radius:9px;background:#fff}
+.gate-symbol{width:21px;height:21px;display:grid;place-items:center;flex:0 0 auto;border-radius:50%;font-size:12px;font-weight:850}
+.gate-symbol.blocked{background:#f8eae3;color:#a46148}
+.gate-symbol.pending{background:#f7f1e1;color:#9b804c}
+.review-gate-item b{display:block;color:#56634f;font-size:9px;margin:1px 0 4px}
+.review-gate-item small{display:block;color:#899184;font-size:8px;line-height:1.55}
+.review-gate-item small strong{color:#9b7451;font-size:7px;letter-spacing:.06em}
+.review-gate-item code{font-size:8px;color:#5d7455}
+.review-gate-next{padding:12px 14px;border-radius:9px;background:#f5f7f1}
+.review-gate-next>b{color:#52674d;font-size:9px}
+.review-gate-next ol{margin:8px 0 0;padding-left:18px;color:#788574;font-size:8px;line-height:1.8}
+@media(max-width:760px){.review-gate-list{grid-template-columns:1fr}.review-gate-heading{align-items:flex-start}}

@@ -161,7 +161,12 @@ $("reviewSample").addEventListener("click", () => {
   showToast("The report preview shows the review context. No approval is recorded in this public demo.");
 });
 $("reviewFromReport").addEventListener("click", () => {
-  showToast("In a real workspace, approval is saved to the private audit log and bound to this exact evidence snapshot.");
+  const panel = $("reviewGateDetails");
+  const open = panel.hidden;
+  panel.hidden = !open;
+  $("reviewFromReport").setAttribute("aria-expanded", String(open));
+  $("reviewFromReport").textContent = open ? "Hide delivery gates ↑" : "Inspect delivery gates →";
+  if (open) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 $("closeReport").addEventListener("click", () => {
   $("reportPreview").hidden = true;
