@@ -94,7 +94,7 @@ async function verifyStagingConnection(pool, env) {
   if (url.hostname !== expectedHost) throw new Error("Database host does not match the configured staging host.");
   const result = await pool.query("SELECT current_user AS current_user, current_database() AS current_database");
   const identity = result.rows[0];
-  if (identity.current_user !== RUNNER_SUBJECT || identity.current_database !== "neondb") {
+  if (identity.current_user !== RUNNER_SUBJECT || identity.current_database !== required("SIL_STAGING_DB_NAME")) {
     throw new Error("Database identity check failed; staging runner role/database required.");
   }
   return { host: url.hostname, role: identity.current_user, database: identity.current_database };
