@@ -4,6 +4,8 @@ import {
   parseCompetitorNames,
   buildCompetitorComparisons,
   latestWorkflowReview,
+  buildReviewSnapshotManifest,
+  reviewStatusForSnapshot,
   validateOutcomeRecord
 } from "../../../src/client-workflow.js";
 
@@ -92,4 +94,40 @@ test("never uses synthetic demo observations in competitor comparisons", () => {
   assert.deepEqual(buildCompetitorComparisons({
     rows, primaryEntityName: "Client Brand", competitors: ["Rival One"]
   }), []);
+});
+
+
+test("review snapshot manifest is deterministic and covers metric plus provenance fields", () => {
+  const first = [
+    { record_id: "b", metric_value: 12, source_reference: "export-b", permitted_uses: ["client_reporting", "internal_analysis"] },
+    { record_id: "a", metric_value: 7, source_reference: "export-a", permitted_uses: ["internal_analysis"] }
+  ];
+  const second = [...first].reverse();
+  assert.deepEqual(buildReviewSnapshotManifest(first), buildReviewSnapshotManifest(second));
+  const changed = first.map(row => ({ ...row }));
+  changed[0].metric_value = 13;
+  assert.notDeepEqual(buildReviewSnapshotManifest(first), buildReviewSnapshotManifest(changed));
+  const rightsChanged = first.map(row => ({ ...row }));
+  rightsChanged[0].permitted_uses = ["internal_analysis"];
+  assert.notDeepEqual(buildReviewSnapshotManifest(first), buildReviewSnapshotManifest(rightsChanged));
+});
+
+test("an analyst approval is valid only for the exact complete dataset snapshot", () => {
+  const approved = {
+    action: "report.analyst.reviewed",
+    occurred_at: "2026-12-22T12:00:00Z",
+    metadata: { decision: "approved", dataset_snapshot_sha256: "snapshot-a", partial: false }
+  };
+  assert.equal(reviewStatusForSnapshot([approved], "snapshot-a").status, "approved");
+  assert.equal(reviewStatusForSnapshot([approved], "snapshot-b").status, "stale_review");
+  assert.equal(reviewStatusForSnapshot([approved], "snapshot-a", { truncated: true }).status, "incomplete_snapshot");
+  assert.equal(reviewStatusForSnapshot([{ ...approved, metadata: { decision: "approved", partial: true, dataset_snapshot_sha256: "snapshot-a" } }], "snapshot-a").status, "incomplete_snapshot");
+});
+
+test("a later changes-requested review supersedes an earlier approval", () => {
+  const events = [
+    { action: "report.analyst.reviewed", occurred_at: "2026-12-21T12:00:00Z", metadata: { decision: "approved", dataset_snapshot_sha256: "snapshot-a" } },
+    { action: "report.analyst.reviewed", occurred_at: "2026-12-22T12:00:00Z", metadata: { decision: "changes_requested", dataset_snapshot_sha256: "snapshot-a" } }
+  ];
+  assert.equal(reviewStatusForSnapshot(events, "snapshot-a").status, "changes_requested");
 });
