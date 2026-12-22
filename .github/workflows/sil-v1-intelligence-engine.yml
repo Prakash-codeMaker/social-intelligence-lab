@@ -6,11 +6,13 @@ on:
       - feature/sil-v1-intelligence-engine
     paths:
       - "packages/sil-v1-intelligence-engine/**"
+      - "research-api/src/api/**"
       - "research-api/src/lib/**"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
   pull_request:
     paths:
       - "packages/sil-v1-intelligence-engine/**"
+      - "research-api/src/api/**"
       - "research-api/src/lib/**"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
 
