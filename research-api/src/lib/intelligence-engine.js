@@ -9,6 +9,7 @@ const DEFAULTS = Object.freeze({
   minSampleSizeForModerate: 30,
   maxEvidencePoints: 6,
 });
+const CONFIG_KEYS = new Set(Object.keys(DEFAULTS));
 const BLOCKED = new Set([
   "policy_hold", "unverified_source", "source_unavailable",
   "invalid_period", "invalid_metric", "incomplete_record",
@@ -16,13 +17,14 @@ const BLOCKED = new Set([
 const read = (row, camel, snake) => row?.[camel] ?? row?.[snake];
 
 function finiteNumber(value) {
-  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value === "string" && value.trim() === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
 function validDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
@@ -116,7 +118,7 @@ function metricProfile(metricKey) {
 }
 
 function groupKey(row) {
-  return [row.sourceId, row.platform, row.segmentKey, row.metricKey, row.unit, row.dataScope].join("\u001f");
+  return [row.sourceId, row.platform, row.segmentKey, row.metricKey, row.unit, row.dataScope].join("\\u001f");
 }
 
 function deduplicatePeriods(rows) {
@@ -145,7 +147,7 @@ function buildEvidence(row) {
   };
 }
 
-function createInsight(rows, options) {
+function createInsight(rows, options, generatedAt) {
   const latest = rows.at(-1);
   const history = rows.slice(0, -1).slice(-options.baselinePeriods);
   const baseline = median(history.map((row) => row.metricValue));
@@ -215,21 +217,44 @@ function createInsight(rows, options) {
       "Cross-source and first-party corroboration should be obtained before material business decisions.",
     ],
     qualityFlags,
-    generatedAt: new Date().toISOString(),
+    generatedAt,
   };
 }
 
 /**
  * Generate conservative, traceable insight cards.
  * Time series are never pooled across source, platform, segment, metric, unit or data scope.
+ * Pass an explicit clock in tests or reproducible report builds.
  */
-export function generateInsights(inputRows, config = {}) {
+export function generateInsights(inputRows, config = {}, now = new Date()) {
   if (!Array.isArray(inputRows)) throw new TypeError("observations must be an array");
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
+    throw new TypeError("config must be an object");
+  }
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
+    throw new TypeError("now must be a valid Date");
+  }
+  for (const key of Object.keys(config)) {
+    if (!CONFIG_KEYS.has(key)) throw new TypeError("Unknown intelligence option: " + key);
+  }
+
   const options = { ...DEFAULTS, ...config };
-  for (const [key, value] of Object.entries(options)) {
-    if (!Number.isFinite(value) || value <= 0) {
-      throw new TypeError(key + " must be a positive finite number");
+  for (const key of ["minPeriods", "baselinePeriods", "maxEvidencePoints"]) {
+    if (!Number.isSafeInteger(options[key]) || options[key] <= 0) {
+      throw new TypeError(key + " must be a positive integer");
     }
+  }
+  if (options.minPeriods < options.baselinePeriods + 1) {
+    throw new TypeError("minPeriods must be at least baselinePeriods + 1");
+  }
+  if (!Number.isFinite(options.minChangePercent) || options.minChangePercent < 0) {
+    throw new TypeError("minChangePercent must be a non-negative finite number");
+  }
+  if (!Number.isFinite(options.minSampleSizeForModerate) || options.minSampleSizeForModerate < 0) {
+    throw new TypeError("minSampleSizeForModerate must be a non-negative finite number");
+  }
+  if (options.maxEvidencePoints > 100) {
+    throw new TypeError("maxEvidencePoints must not exceed 100");
   }
 
   const groups = new Map();
@@ -241,11 +266,12 @@ export function generateInsights(inputRows, config = {}) {
     groups.get(key).push(row);
   }
 
+  const generatedAt = now.toISOString();
   const insights = [];
   for (const group of groups.values()) {
     const rows = deduplicatePeriods(group);
     if (rows.length < options.minPeriods) continue;
-    const insight = createInsight(rows, options);
+    const insight = createInsight(rows, options, generatedAt);
     if (insight) insights.push(insight);
   }
 
