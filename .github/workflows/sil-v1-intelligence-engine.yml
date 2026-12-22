@@ -12,11 +12,13 @@ on:
       - "src/client-workflow.js"
       - "src/report-insights.js"
       - "src/demo.js"
+      - "src/demo-data.js"
       - "src/demo.html"
       - "src/demo.css"
       - "agency-preview/agency.js"
       - "agency-preview/client-workflow.js"
       - "agency-preview/demo.js"
+      - "agency-preview/demo-data.js"
       - "agency-preview/demo.html"
       - "agency-preview/demo.css"
       - "agency-preview/agency.html"
@@ -32,11 +34,13 @@ on:
       - "src/client-workflow.js"
       - "src/report-insights.js"
       - "src/demo.js"
+      - "src/demo-data.js"
       - "src/demo.html"
       - "src/demo.css"
       - "agency-preview/agency.js"
       - "agency-preview/client-workflow.js"
       - "agency-preview/demo.js"
+      - "agency-preview/demo-data.js"
       - "agency-preview/demo.html"
       - "agency-preview/demo.css"
       - "agency-preview/agency.html"
@@ -70,6 +74,8 @@ jobs:
           node --check agency-preview/client-workflow.js
           node --check src/demo.js
           node --check agency-preview/demo.js
+          node --check src/demo-data.js
+          node --check agency-preview/demo-data.js
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
