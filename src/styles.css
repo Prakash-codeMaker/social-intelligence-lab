@@ -36,3 +36,11 @@ button,input,select{font:inherit}button{cursor:pointer}a{color:inherit;text-deco
 .agency-entry span{font-size:15px;line-height:1}
 .agency-entry:hover{background:rgba(165,220,130,.16);border-color:rgba(165,220,130,.55);transform:translateY(-1px)}
 @media(max-width:720px){.agency-entry{padding:8px 9px;font-size:11px}.agency-entry span{display:none}}
+
+
+/* Keyboard accessibility */
+.skip-link{position:fixed;top:12px;left:12px;z-index:3000;transform:translateY(calc(-100% - 18px));padding:11px 15px;border:2px solid #69d2c6;border-radius:9px;background:#111c2d;color:#eef4fb;font-weight:800;text-decoration:none;box-shadow:0 8px 28px #0005;transition:transform .18s ease}
+.skip-link:focus,.skip-link:focus-visible{transform:translateY(0);outline:3px solid #69d2c6;outline-offset:3px}
+:where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:3px solid #69d2c6;outline-offset:3px}
+#main-content:focus{outline:none}
+@media(prefers-reduced-motion:reduce){.skip-link{transition:none}}
