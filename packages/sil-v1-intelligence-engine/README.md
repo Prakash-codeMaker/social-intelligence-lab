@@ -32,6 +32,14 @@ npm run demo
 
 See [the end-to-end client workflow](./docs/client-workflow.md) for brief definition, evidence coverage, comparison constraints, analyst review, outcome tracking and persistence boundaries. The Agency Desk uses the existing tenant-scoped `saved_reports` and append-only `audit_events` records; no new database role or production collection path is introduced.
 
+## Persistent monitoring
+
+The authenticated Agency Desk includes workspace-scoped monitoring rules, manual rule evaluation, threshold-crossing alert records, analyst review and resolution events. See [monitoring architecture and operational limits](./docs/monitoring.md).
+
+Rules use existing tenant-scoped `saved_reports` rows; rule-run and alert history use append-only `audit_events`. The evaluator keeps entity, platform, metric, unit, scope, method and dimensions separate, excludes synthetic/restricted/expired/policy-held records, and refuses incomplete sample windows.
+
+Daily and weekly cadence preferences can be saved, but automatic background execution is not enabled. Only manual evaluation is active until a separate staging scheduler and least-privilege runner are provisioned and verified. No new database schema, role, production collection switch or production deployment is introduced by this feature.
+
 ## Reproducible reports
 
 `generateInsights(observations, config, now)` accepts an optional `Date` as its third argument. Supply the same clock when rebuilding a report to keep each insight's `generatedAt` stable. Configuration keys are explicit; period counts and evidence limits must be valid integers, and the minimum series length must cover the full baseline plus the current period.
