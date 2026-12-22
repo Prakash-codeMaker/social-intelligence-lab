@@ -14,7 +14,8 @@ function safeError(error) {
   if (error instanceof FeedError) {
     return { code: error.code, message: error.message };
   }
-  return { code: "collector_error", message: "The collector failed. Inspect server logs for the request ID." };
+  const sqlState = typeof error?.code === "string" && /^[0-9A-Z]{5}$/.test(error.code) ? error.code : null;
+  return { code: sqlState || "collector_error", message: "The collector or persistence step failed; detailed error omitted." };
 }
 
 export async function processSourceRun({ source, store, collect, now = new Date() }) {
