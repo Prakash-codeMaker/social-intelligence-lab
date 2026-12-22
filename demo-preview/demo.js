@@ -75,6 +75,65 @@ function renderOverviewSignal() {
   );
 }
 
+function renderActionPlan(result) {
+  let panel = $("decisionActionPlan");
+  if (!panel) {
+    panel = document.createElement("section");
+    panel.id = "decisionActionPlan";
+    panel.setAttribute("aria-labelledby", "decisionActionPlanTitle");
+    panel.style.cssText = "margin-top:20px;padding:20px;border:1px solid #d9dfd2;border-radius:14px;background:#f7f8f3";
+    panel.innerHTML = '<div style="margin-bottom:14px"><span class="answer-label">TURN INSIGHT INTO WORK</span><h4 id="decisionActionPlanTitle" style="margin:6px 0">Create a validation task</h4><p style="margin:0;color:#626b60">Convert the suggested next step into an owned task. This public demo keeps it in your browser and does not create a client record.</p></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"><label style="display:grid;gap:6px;font-size:13px">Task owner<select id="decisionActionOwner" style="padding:10px;border:1px solid #cbd2c5;border-radius:8px;background:white"><option>Agency analyst</option><option>Client lead</option><option>Data owner</option></select></label><label style="display:grid;gap:6px;font-size:13px">Target date<input id="decisionActionDue" type="date" style="padding:10px;border:1px solid #cbd2c5;border-radius:8px;background:white"></label></div><label style="display:grid;gap:6px;margin-top:12px;font-size:13px">Validation task<textarea id="decisionActionTask" rows="3" style="padding:10px;border:1px solid #cbd2c5;border-radius:8px;background:white;font:inherit;resize:vertical"></textarea></label><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px"><button class="secondary-button" id="downloadDecisionAction" type="button">Export action plan (.md) ↓</button><span id="decisionActionStatus" role="status" aria-live="polite" style="font-size:12px;color:#586253"></span></div>';
+    $("decisionBriefOutput").appendChild(panel);
+    $("downloadDecisionAction").addEventListener("click", () => {
+      if (!latestDecisionBrief) return;
+      const owner = $("decisionActionOwner").value;
+      const due = $("decisionActionDue").value || "Not scheduled";
+      const task = $("decisionActionTask").value.trim();
+      if (!task) {
+        $("decisionActionStatus").textContent = "Add a validation task before exporting.";
+        $("decisionActionTask").focus();
+        return;
+      }
+      const safe = value => String(value).replace(/[\\\r\n]+/g, " ").trim();
+      const markdown = [
+        "# SIL — Evidence validation action plan", "",
+        "> SYNTHETIC DEMO CONTEXT — NOT CLIENT EVIDENCE — NOT DELIVERABLE", "",
+        "## Decision context", "",
+        "- Question: " + safe(latestDecisionBrief.question),
+        "- Entity: " + safe(latestDecisionBrief.entityName),
+        "- Metric: " + safe(latestDecisionBrief.metricLabel),
+        "- Observed change: " + (latestDecisionBrief.change === null ? "Unavailable" : String(latestDecisionBrief.change)),
+        "- Completeness: " + (latestDecisionBrief.complete ? "2 / 2 periods" : "1 / 2 periods"),
+        "", "## Action", "",
+        "- Owner: " + safe(owner),
+        "- Target date: " + safe(due),
+        "- Status: Not started",
+        "- Task: " + safe(task),
+        "", "## Acceptance criteria", "",
+        "- Obtain authorized, non-synthetic source evidence.",
+        "- Verify source reference, permitted use, metric unit, scope and reporting period.",
+        "- Resolve missing or invalid observations; never replace missing values with zero.",
+        "- Rebuild the evidence snapshot and obtain analyst review before client delivery.",
+        "", "## Guardrail", "",
+        "This export is a planning aid from fictional demo data. It creates no assignment, approval, audit event or client record."
+      ].join("\n");
+      const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "SIL-evidence-action-plan.md";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      $("decisionActionStatus").textContent = "Action plan exported. No task was saved or assigned.";
+    });
+  }
+  $("decisionActionTask").value = result.nextStep;
+  $("decisionActionOwner").value = "Agency analyst";
+  $("decisionActionDue").value = "";
+  $("decisionActionStatus").textContent = "Generated from the current brief. Export to keep a local task handoff.";
+}
 function renderDecisionBrief() {
   const result = buildDecisionBrief({
     question: $("decisionQuestion").value,
@@ -99,6 +158,7 @@ function renderDecisionBrief() {
   $("decisionBriefFinding").textContent = result.finding;
   $("decisionBriefNextStep").textContent = result.nextStep;
   $("decisionBriefLimitations").textContent = result.limitations;
+  renderActionPlan(result);
   $("decisionBriefOutput").hidden = false;
   $("decisionBriefOutput").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
