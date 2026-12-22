@@ -282,3 +282,24 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
 .ag-import-health-card.warn span{color:#8a6540}
 @media(max-width:900px){.ag-import-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.ag-import-health-heading{display:block}.ag-import-health-grid{grid-template-columns:1fr}}
+
+
+/* Persistent, tenant-scoped Intelligence Monitoring workspace. */
+.ag-monitor-notice{margin:0 0 14px;padding:13px 15px;border:1px solid #d9e5d7;border-left:3px solid var(--ag-accent);border-radius:10px;background:var(--ag-surface-soft);color:var(--ag-muted);font-size:12px;line-height:1.65}
+.ag-monitor-notice b{color:var(--ag-text)}
+.ag-monitor-alert{padding:14px 15px;margin:10px 0;border:1px solid var(--ag-border);border-radius:12px;background:var(--ag-surface)}
+.ag-monitor-alert-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.ag-monitor-alert-head h5{margin:3px 0;color:var(--ag-text);font-size:14px}
+.ag-monitor-alert-head p{margin:0;color:var(--ag-muted);font-size:11px}
+.ag-monitor-alert-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.ag-monitor-alert-stats>div{padding:10px 12px;border:1px solid var(--ag-border);border-radius:9px;background:var(--ag-surface-soft);min-width:0}
+.ag-monitor-alert-stats small,.ag-monitor-alert-stats b{display:block}
+.ag-monitor-alert-stats small{color:var(--ag-muted);font-size:9px;font-weight:800;letter-spacing:.08em}
+.ag-monitor-alert-stats b{margin-top:4px;color:var(--ag-text);font-size:13px;overflow-wrap:anywhere}
+.ag-monitor-alert .ag-help{margin:8px 0;color:var(--ag-muted);font-size:11px;line-height:1.6}
+.ag-monitor-review-note{margin:8px 0;padding:8px 10px;border-left:2px solid var(--ag-accent);background:var(--ag-surface-soft);color:var(--ag-muted);font-size:11px}
+.ag-monitor-review-note b{color:var(--ag-text)}
+.ag-monitor-alert .ag-report-actions{margin-top:10px}
+.ag-inline-form .ag-field small{display:block;color:var(--ag-muted);font-size:10px;font-weight:500;margin-top:2px}
+@media(max-width:760px){.ag-monitor-alert-head{align-items:flex-start;flex-direction:column}.ag-monitor-alert-stats{grid-template-columns:1fr 1fr 1fr}.ag-monitor-alert-stats b{font-size:11px}}
+@media(max-width:480px){.ag-monitor-alert-stats{grid-template-columns:1fr}.ag-monitor-alert-stats>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.ag-monitor-alert-stats b{margin-top:0}}
