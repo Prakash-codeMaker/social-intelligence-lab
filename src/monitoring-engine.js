@@ -261,3 +261,51 @@ export function evaluateMonitoringRule({ rule: rawRule, rows = [], now = new Dat
   };
 }
 
+/**
+ * Resolve an assignment only against members returned for the current workspace.
+ * Callers must obtain this list through the authenticated, tenant-scoped query.
+ */
+export function validateMonitoringAssignment(input = {}, members = []) {
+  const subject = String(input.assignedSubject ?? "").trim();
+  if (!subject || subject.length > 256) throw new TypeError("Select a valid workspace analyst");
+  const member = members.find(item => String(item?.user_subject ?? "") === subject);
+  if (!member) throw new TypeError("The selected analyst is not a member of this workspace");
+  return {
+    assignedSubject: subject,
+    assignedRole: String(member.member_role ?? "member").slice(0, 64)
+  };
+}
+
+/**
+ * Rebuild each alert's latest workflow state from append-only audit events.
+ */
+export function latestMonitoringAlertState(events = []) {
+  if (!Array.isArray(events)) throw new TypeError("monitoring events must be an array");
+  const detections = new Map();
+  const latestStatus = new Map();
+  const latestAssignment = new Map();
+  const latestOutcome = new Map();
+  const ordered = [...events].sort((a, b) =>
+    String(b?.occurred_at ?? "").localeCompare(String(a?.occurred_at ?? "")) ||
+    String(b?.audit_event_id ?? "").localeCompare(String(a?.audit_event_id ?? ""))
+  );
+  for (const event of ordered) {
+    if (event?.target_type !== "monitoring_alert" || !event?.target_id) continue;
+    const id = String(event.target_id);
+    if (event.action === "monitoring.alert.detected" && !detections.has(id)) detections.set(id, event);
+    if (["monitoring.alert.reviewed", "monitoring.alert.resolved"].includes(event.action) && !latestStatus.has(id)) {
+      latestStatus.set(id, event);
+    }
+    if (event.action === "monitoring.alert.assigned" && !latestAssignment.has(id)) latestAssignment.set(id, event);
+    if (event.action === "monitoring.alert.outcome_recorded" && !latestOutcome.has(id)) latestOutcome.set(id, event);
+  }
+  return [...detections.entries()].map(([id, event]) => {
+    const statusEvent = latestStatus.get(id) || null;
+    return {
+      id, event, statusEvent,
+      assignmentEvent: latestAssignment.get(id) || null,
+      outcomeEvent: latestOutcome.get(id) || null,
+      status: statusEvent?.action === "monitoring.alert.resolved" ? "resolved" : statusEvent ? "reviewed" : "open"
+    };
+  }).sort((a, b) => String(b.event?.occurred_at ?? "").localeCompare(String(a.event?.occurred_at ?? "")));
+}
