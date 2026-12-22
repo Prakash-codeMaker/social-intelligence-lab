@@ -26,10 +26,10 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(data, /SYNTHETIC-DEMO-NOT-REAL/);
   assert.ok(css.includes(".demo-shell"));
   assert.deepEqual(names.sort(), ["README.md", "demo.css", "demo.html", "demo.js", "demo-data.js", "index.html"].sort());
-  const clientCards = [...index.matchAll(/<article class="client-card">([\\s\\S]*?)<\\/article>/g)];
+  const clientCards = [...index.matchAll(/<article class="client-card">([\s\S]*?)<\/article>/g)];
   assert.equal(clientCards.length, 3, "all three sample client cards must be present");
   for (const [indexInList, card] of clientCards.entries()) {
-    assert.equal((card[1].match(/<div\\b/g) || []).length, (card[1].match(/<\\/div>/g) || []).length,
+    assert.equal((card[1].match(/<div\b/g) || []).length, (card[1].match(/<\/div>/g) || []).length,
       `client card ${indexInList + 1} must have balanced div elements`);
   }
   assert.match(index, /Across 3 industries/);
