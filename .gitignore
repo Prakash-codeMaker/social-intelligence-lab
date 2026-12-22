@@ -1,0 +1,17 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Vercel local project metadata
+.vercel/
+
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+
+# Local OS / editor files
+.DS_Store
+Thumbs.db
+*.log
