@@ -129,6 +129,102 @@ export function serializeComparisonCsv(metricKey) {
   return [columns.join(","), ...rows.map(row => row.map(quote).join(","))].join("\r\n") + "\r\n";
 }
 
+
+const signalDirections = new Set(["either", "increase", "decrease"]);
+
+export function buildSignalWatch({
+  entityKey = "all",
+  metricKey = "post_views",
+  thresholdPercent = 10,
+  direction = "either"
+} = {}, observations = sampleRows) {
+  const threshold = Number(thresholdPercent);
+  if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 500) {
+    throw new RangeError("Signal threshold must be greater than 0 and no more than 500 percent.");
+  }
+  if (!signalDirections.has(direction)) {
+    throw new RangeError("Choose either, increase or decrease as the signal direction.");
+  }
+  if (entityKey !== "all" && !sampleEntities.some(entity => entity.key === entityKey)) {
+    throw new RangeError("Choose a supported sample entity or all entities.");
+  }
+
+  const comparison = buildComparison(metricKey, observations);
+  const selected = entityKey === "all"
+    ? comparison.series
+    : comparison.series.filter(item => sampleEntities.find(entity => entity.name === item.entityName)?.key === entityKey);
+
+  const results = selected.map(series => {
+    let status = "within-threshold";
+    let reason = "Observed movement did not cross the configured rule threshold.";
+    if (!series.complete) {
+      status = "insufficient-data";
+      reason = "At least one reporting period is missing; no movement alert can be evaluated.";
+    } else if (series.changePercent === null) {
+      status = "not-evaluable";
+      reason = "Percentage movement is undefined for a zero baseline.";
+    } else {
+      const matchesDirection = direction === "either"
+        || (direction === "increase" && series.changePercent > 0)
+        || (direction === "decrease" && series.changePercent < 0);
+      if (matchesDirection && Math.abs(series.changePercent) >= threshold) {
+        status = "triggered";
+        reason = "Observed movement crossed the configured threshold. Verify source and scope before acting.";
+      }
+    }
+    return {
+      entityName: series.entityName,
+      baselineValue: series.baselineValue,
+      latestValue: series.latestValue,
+      change: series.change,
+      changePercent: series.changePercent,
+      complete: series.complete,
+      status,
+      reason
+    };
+  });
+
+  return {
+    metricKey: comparison.metricKey,
+    metricLabel: comparison.metricLabel,
+    unit: comparison.unit,
+    entityKey,
+    thresholdPercent: threshold,
+    direction,
+    periods: comparison.periods,
+    total: results.length,
+    triggered: results.filter(item => item.status === "triggered").length,
+    insufficient: results.filter(item => item.status === "insufficient-data" || item.status === "not-evaluable").length,
+    results
+  };
+}
+
+export function serializeSignalWatchCsv(watch, reviewStates = {}) {
+  if (!watch || !Array.isArray(watch.results) || !Number.isFinite(watch.thresholdPercent)) {
+    throw new TypeError("A completed signal-watch result is required for CSV export.");
+  }
+  const columns = [
+    "entity", "metric", "unit", "baseline_period_start", "baseline_period_end",
+    "baseline_value", "latest_period_start", "latest_period_end", "latest_value",
+    "change", "change_percent", "threshold_percent", "direction", "watch_status",
+    "review_status", "evidence_scope"
+  ];
+  const quote = value => {
+    const text = String(value ?? "");
+    return /[",\\n\\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  const rows = watch.results.map(item => [
+    item.entityName, watch.metricKey, watch.unit,
+    watch.periods[0].start, watch.periods[0].end, item.baselineValue,
+    watch.periods[1].start, watch.periods[1].end, item.latestValue,
+    item.change, item.changePercent === null ? "" : item.changePercent.toFixed(1),
+    watch.thresholdPercent, watch.direction, item.status,
+    reviewStates[item.entityName] ? "reviewed-in-this-session" : "not-reviewed",
+    "synthetic_demo_only"
+  ]);
+  return [columns.join(","), ...rows.map(row => row.map(quote).join(","))].join("\\r\\n") + "\\r\\n";
+}
+
 function escapeMarkdownText(value) {
   const markdownMeta = new Set(["\\", String.fromCharCode(96), "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", "!", "|", ">"]);
   return [...String(value ?? "").replace(/\s+/g, " ").trim()]
