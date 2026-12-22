@@ -352,13 +352,16 @@ function renderMonitoring() {
     const pct=Number(alert.change_percent||0);
     const statusLabel=item.status==="open"?"Needs review":item.status==="reviewed"?"Reviewed":"Resolved";
     const statusClass=item.status==="open"?"warn":"";
+    const severity=String(alert.severity||"low");
+    const severityClass=["low","medium","high"].includes(severity)?severity:"low";
     const reviewNote=item.statusEvent?.metadata?.notes||"";
     const actions=item.status==="resolved"?"":item.status==="reviewed"
       ?'<button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>'
       :'<button class="ag-button ag-button-secondary" data-action="review-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Mark reviewed</button><button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>';
-    return '<article class="ag-monitor-alert"><div class="ag-monitor-alert-head"><div><span class="ag-kicker">'+esc(alert.platform||"Source")+' · '+esc(alert.metric_key||"Metric")+'</span><h5>'+esc(alert.entity_name||alert.entity_key||"Entity")+'</h5><p>'+esc(alert.latest_period?.start||"")+" to "+esc(alert.latest_period?.end||"")+'</p></div><span class="ag-pill '+statusClass+'">'+statusLabel+'</span></div>'
+    return '<article class="ag-monitor-alert"><div class="ag-monitor-alert-head"><div><span class="ag-kicker">'+esc(alert.platform||"Source")+' · '+esc(alert.metric_key||"Metric")+'</span><h5>'+esc(alert.entity_name||alert.entity_key||"Entity")+'</h5><p>'+esc(alert.latest_period?.start||"")+" to "+esc(alert.latest_period?.end||"")+'</p></div><span class="ag-pill '+statusClass+'">'+statusLabel+'</span><span class="ag-monitor-severity '+severityClass+'">'+severity.toUpperCase()+' MOVEMENT</span></div>'
       +'<div class="ag-monitor-alert-stats"><div><small>BASELINE</small><b>'+esc(alert.baseline_value??"—")+' '+esc(alert.metric_unit||"")+'</b></div><div><small>LATEST</small><b>'+esc(alert.latest_value??"—")+' '+esc(alert.metric_unit||"")+'</b></div><div><small>MOVEMENT</small><b>'+(pct>0?"+":"")+esc(pct.toFixed(2))+'%</b></div></div>'
       +'<p class="ag-help">'+esc(alert.reason||"The configured threshold was crossed.")+' '+(alert.confidence==="supported_for_review"?"Sample-size checks passed for the selected periods.":"Review source quality before acting.")+'</p>'
+      +'<p class="ag-help">Severity is relative to the configured threshold; business impact has not been assessed.</p>'
       +(reviewNote?'<p class="ag-monitor-review-note"><b>Latest review:</b> '+esc(reviewNote)+'</p>':"")
       +'<div class="ag-report-actions">'+actions+'</div></article>';
   };
@@ -503,6 +506,8 @@ async function runMonitoringRule(reportId) {
       baseline_value:alert.baselineValue,latest_value:alert.latestValue,change_absolute:alert.changeAbsolute,
       change_percent:alert.changePercent,threshold_percent:config.threshold_percent,
       direction:config.direction,signal_band:alert.signalBand,confidence:alert.confidence,
+      severity:alert.severity,threshold_multiple:alert.thresholdMultiple,
+      impact_assessment:alert.impactAssessment,
       dimensions:alert.dimensions,latest_period:alert.latestPeriod,
       baseline_periods:alert.baselinePeriods,reason:alert.reason
     };
