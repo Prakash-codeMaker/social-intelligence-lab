@@ -244,3 +244,24 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
 .ag-demo-link span{font-size:13px}
 .ag-hero-actions small{font-size:9px;color:#8a9587}
 @media(max-width:760px){.ag-hero-actions{align-items:flex-start;flex-direction:column;gap:7px}.ag-demo-link{font-size:10px}}
+
+
+/* Evidence-led action plan and monthly movement views */
+.ag-action-section,.ag-trend-section{margin-top:14px}
+.ag-action-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ag-action-card{min-width:0;padding:13px;border:1px solid var(--ag-line,#e3e9e7);border-left:3px solid #7892a1;border-radius:10px;background:var(--ag-card,#fff)}
+.ag-action-card.blocker{border-left-color:#bd8051;background:#fffaf5}
+.ag-action-card.review{border-left-color:#9a9861}
+.ag-action-card.investigate{border-left-color:#668b70}
+.ag-action-heading,.ag-trend-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.ag-action-heading b,.ag-trend-heading b{font-size:12px;line-height:1.4}
+.ag-action-card p{margin:8px 0;color:var(--ag-muted,#66756f);font-size:11px;line-height:1.5}
+.ag-action-card>small{display:block;font-size:10px;line-height:1.5;color:var(--ag-text,#34433d)}
+.ag-trend-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ag-trend-card{min-width:0;padding:13px;border:1px solid var(--ag-line,#e3e9e7);border-radius:10px;background:var(--ag-card,#fff)}
+.ag-trend-bars{height:62px;display:flex;align-items:flex-end;gap:4px;padding:5px 0 0;border-bottom:1px solid var(--ag-line,#e3e9e7);margin:10px 0 7px}
+.ag-trend-bar{display:block;flex:1;min-width:3px;max-width:18px;background:linear-gradient(180deg,#8aab8c,#4f7a5d);border-radius:4px 4px 0 0}
+.ag-trend-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:10px;color:var(--ag-muted,#66756f)}
+.ag-trend-meta b{color:var(--ag-text,#34433d);font-weight:700}
+.ag-trend-card>small{display:block;margin-top:6px;color:var(--ag-muted,#66756f);font-size:9px;line-height:1.4}
+@media(max-width:760px){.ag-action-list,.ag-trend-grid{grid-template-columns:1fr}}

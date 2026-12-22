@@ -1,5 +1,11 @@
 const present = value => value !== null && value !== undefined && String(value).trim() !== "";
 const pct = (count, total) => total ? Math.round(count / total * 1000) / 10 : null;
+const validSampleSize = value => {
+  if (typeof value !== "number" && typeof value !== "string") return false;
+  if (typeof value === "string" && !value.trim()) return false;
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0;
+};
 
 export function buildReportInsights({ rows = [], monthBuckets = [], metricDefinitions = [], truncated = false } = {}) {
   const data = Array.isArray(rows) ? rows : [];
@@ -16,9 +22,12 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
     const count = data.filter(row => key === "permitted_uses"
       ? Array.isArray(row[key]) && row[key].length > 0
       : key === "sample_size"
-        ? row[key] !== null && row[key] !== undefined && Number.isFinite(Number(row[key]))
+        ? validSampleSize(row[key])
         : present(row[key])).length;
-    return { key, label, note, present: count, missing: total - count, percent: pct(count, total) };
+    const invalid = key === "sample_size"
+      ? data.filter(row => present(row[key]) && !validSampleSize(row[key])).length
+      : 0;
+    return { key, label, note, present: count, missing: total - count - invalid, invalid, percent: pct(count, total) };
   });
   const definitionCount = data.filter(row => metricKeys.has(String(row.metric_key || ""))).length;
   fields.push({
@@ -48,6 +57,11 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
     const startMean = Number(first.sum) / Number(first.count);
     const latestMean = Number(last.sum) / Number(last.count);
     const delta = latestMean - startMean;
+    const points = items.slice(-12).map(bucket => ({
+      month: String(bucket.month),
+      mean: Number(bucket.sum) / Number(bucket.count),
+      count: Number(bucket.count) || 0
+    })).filter(point => Number.isFinite(point.mean) && point.count > 0);
     return {
       platform: String(last.platform || "Unspecified"),
       metricKey: String(last.metric || "Unspecified"),
@@ -57,10 +71,12 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
       firstMonth: String(first.month),
       latestMonth: String(last.month),
       startMean, latestMean, delta,
+      direction: delta > 0 ? "increase" : delta < 0 ? "decrease" : "unchanged",
       percentChange: Number.isFinite(startMean) && startMean > 0 ? Math.round(delta / startMean * 1000) / 10 : null,
       startCount: Number(first.count) || 0,
       latestCount: Number(last.count) || 0,
-      monthsObserved: items.length
+      monthsObserved: items.length,
+      points
     };
   }).filter(item => Number.isFinite(item.startMean) && Number.isFinite(item.latestMean))
     .sort((a, b) => b.latestMonth.localeCompare(a.latestMonth) || a.platform.localeCompare(b.platform) || a.metricKey.localeCompare(b.metricKey))
@@ -79,12 +95,41 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   if (sourceField.missing) add("review", "Some records have no source reference", sourceField.missing + " of " + total + " records do not carry a source reference. Add export or source references where available.");
   if (definitionField.missing) add("review", "Some metric keys lack a dictionary match", definitionField.missing + " of " + total + " records do not match a metric definition in this workspace. Review their meaning and unit before comparison.");
   if (sampleField.missing) add("context", "Sample-size context is incomplete", sampleField.missing + " of " + total + " records have no sample-size value. Avoid treating the observed values as representative without supporting context.");
+  if (sampleField.invalid) add("review", "Some sample-size values are invalid", sampleField.invalid + " records contain a zero, negative or non-numeric sample-size value. Correct the source metadata before using sample size to qualify comparisons.");
   if (rawContentRetainedRows) add("review", "Some records are marked as retaining raw content", rawContentRetainedRows + " records carry a raw-content-retained flag. Review retention and sharing permissions for these records.");
   if (!warnings.length) add("note", "No metadata gaps were detected in the checks shown", "Completeness checks do not establish source authenticity, rights validity, accuracy or representativeness.");
+
+  const nextSteps = {
+    "Synthetic demo observations are included": "Remove fabricated demo rows from the selected dataset, then rerun the report review.",
+    "The report reached its observation review limit": "Narrow the reporting slice or split the review into complete, clearly scoped datasets before approval.",
+    "Rights and permitted-use labels are incomplete": "Verify the source agreement and record a valid rights status plus the allowed uses for every affected row.",
+    "Some records have no source reference": "Add an export ID, source URL or other durable reference so reviewers can trace the affected observations.",
+    "Some metric keys lack a dictionary match": "Map each unmatched metric key to a documented definition and unit, or exclude it from comparison.",
+    "Sample-size context is incomplete": "Recover the sample-size metadata from the original export or mark the limitation in the report brief.",
+    "Some sample-size values are invalid": "Correct zero, negative or non-numeric sample-size values against the source export; do not estimate them.",
+    "Some records are marked as retaining raw content": "Review retention purpose, access and client-sharing permission for the flagged records."
+  };
+  const actions = warnings.filter(item => item.severity !== "note").map(item => ({
+    priority: item.severity === "hold" ? "blocker" : item.severity === "context" ? "context" : "review",
+    title: item.title,
+    evidence: item.detail,
+    nextStep: nextSteps[item.title] || "Review the affected source records and document the resolution before external sharing."
+  }));
+  for (const item of movements.filter(item => item.delta !== 0).slice(0, 4)) {
+    const change = item.percentChange === null ? "percentage change not calculable from a zero baseline"
+      : (item.percentChange > 0 ? "+" : "") + item.percentChange + "%";
+    actions.push({
+      priority: "investigate",
+      title: item.metricKey + " movement · " + item.platform,
+      evidence: item.firstMonth + " to " + item.latestMonth + ": " + item.startMean + " to " + item.latestMean + " " + item.unit + " (" + change + ").",
+      nextStep: "Trace the first and latest period records, verify sample sizes and collection consistency, and compare another period before changing strategy.",
+      metricGroup: { platform: item.platform, metricKey: item.metricKey, unit: item.unit, scope: item.scope, method: item.method }
+    });
+  }
 
   return {
     total, platformCount: platforms.size, entityCount: entities.size, metricGroupCount: metricGroups.size,
     minDate: starts[0] || "", maxDate: ends[ends.length - 1] || "",
-    syntheticDemoRows, rawContentRetainedRows, truncated, fields, warnings, movements
+    syntheticDemoRows, rawContentRetainedRows, truncated, fields, warnings, movements, actions
   };
 }

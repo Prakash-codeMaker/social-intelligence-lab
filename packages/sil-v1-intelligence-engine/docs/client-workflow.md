@@ -7,12 +7,13 @@ The Agency Desk report workflow connects a customer question to source-aware evi
 ## Workflow
 
 1. **Define the brief.** Save the business question, dataset, primary entity and up to eight competitor names on a report draft.
-2. **Check evidence coverage.** Inspect source references, sample-size fields, rights labels, permitted-use labels and metric-dictionary matches. Coverage is metadata presence, not proof of validity.
-3. **Compare competitors cautiously.** The comparison helper pairs only records sharing the exact platform, metric key, unit, data scope, collection method and reporting period. It computes unweighted descriptive means from supplied records. It will not fill gaps with another platform, a different period, or an inferred zero.
-4. **Review as an analyst.** Record either `approved` or `changes_requested` with required notes. Approval requires an explicit analyst attestation covering source context, usage rights, limitations and comparison eligibility. Empty, truncated or synthetic-demo evidence sets cannot be approved for client delivery.
-5. **Bind approval to a snapshot.** The review event stores a SHA-256 digest of the report brief, dataset configuration and deterministic normalized-record manifest. Any changed record, provenance field or report configuration makes the previous approval stale. The latest review decision always takes precedence.
-6. **Generate the client report.** Generation is blocked unless the latest review approves the exact complete snapshot being exported. The Evidence Passport and append-only version receipt retain the review event ID and snapshot digest. The HTML report includes the business question, evidence coverage, exact-match competitor comparisons where available, observation lineage and Evidence Passport.
-6. **Track the outcome.** Record a client-reported first-party KPI, its baseline, current result, measurement date and notes. The record is before/after context, not causal attribution.
+2. **Check evidence coverage.** Inspect source references, sample-size fields, rights labels, permitted-use labels and metric-dictionary matches. Invalid sample sizes are distinguished from missing values. Coverage is metadata presence, not proof of validity.
+3. **Work the evidence-led action plan.** Resolve synthetic or truncated evidence holds first, then rights/provenance gaps, invalid sample-size values and metric-definition gaps. Monthly movement cards show up to 12 comparable monthly means and prompt source-level investigation; they do not label movement as good or bad.
+4. **Compare competitors cautiously.** The comparison helper pairs only records sharing the exact platform, metric key, unit, data scope, collection method and reporting period. It computes unweighted descriptive means from supplied records. It will not fill gaps with another platform, a different period, or an inferred zero.
+5. **Review as an analyst.** Record either `approved` or `changes_requested` with required notes. Approval requires an explicit analyst attestation covering source context, usage rights, limitations and comparison eligibility. Empty, truncated or synthetic-demo evidence sets cannot be approved for client delivery.
+6. **Bind approval to a snapshot.** The review event stores a SHA-256 digest of the report brief, dataset configuration and deterministic normalized-record manifest. Any changed record, provenance field or report configuration makes the previous approval stale. The latest review decision always takes precedence.
+7. **Generate the client report.** Generation is blocked unless the latest review approves the exact complete snapshot being exported. The Evidence Passport and append-only version receipt retain the review event ID and snapshot digest. The HTML report includes the business question, evidence coverage, exact-match competitor comparisons where available, observation lineage and Evidence Passport.
+8. **Track the outcome.** Record a client-reported first-party KPI, its baseline, current result, measurement date and notes. The record is before/after context, not causal attribution.
 
 ## Persistence and access
 
@@ -35,4 +36,4 @@ The Agency Desk report workflow connects a customer question to source-aware evi
 
 ## Test coverage
 
-The pure helper tests cover competitor-name validation, exact-dimension comparison, no-match behavior, latest review selection, deterministic evidence snapshot manifests, stale/partial approval invalidation and outcome validation. CI also syntax-checks both the source Agency Desk and its isolated static Preview bundle.
+The pure helper tests cover competitor-name validation, exact-dimension comparison, no-match behavior, latest review selection, deterministic evidence snapshot manifests, stale/partial approval invalidation and outcome validation. Report-insight tests cover invalid sample-size values, evidence-led next steps, bounded monthly trend points and conservative interpretation. CI also syntax-checks both the source Agency Desk and its isolated static Preview bundle.

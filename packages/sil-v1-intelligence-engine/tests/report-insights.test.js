@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildReportInsights } from "../../../src/report-insights.js";
+
+const metricDefinitions = [{ metric_key: "post_views" }];
+const baseRow = {
+  platform: "Instagram",
+  metric_key: "post_views",
+  metric_unit: "views",
+  data_scope: "customer_export",
+  collection_method: "native_analytics_export",
+  period_start: "2026-01-01",
+  period_end: "2026-01-31",
+  source_reference: "export-2026-01",
+  rights_status: "",
+  permitted_uses: [],
+  sample_size: 120
+};
+const months = [
+  { month: "2026-01", platform: "Instagram", metric: "post_views", unit: "views", scope: "customer_export", method: "native_analytics_export", sum: 100, count: 1 },
+  { month: "2026-02", platform: "Instagram", metric: "post_views", unit: "views", scope: "customer_export", method: "native_analytics_export", sum: 260, count: 2 },
+  { month: "2026-03", platform: "Instagram", metric: "post_views", unit: "views", scope: "customer_export", method: "native_analytics_export", sum: 320, count: 2 }
+];
+
+test("invalid sample sizes are separate from missing values", () => {
+  const rows = [
+    { ...baseRow, record_id: "valid", sample_size: "120" },
+    { ...baseRow, record_id: "missing", sample_size: null },
+    { ...baseRow, record_id: "zero", sample_size: 0 },
+    { ...baseRow, record_id: "text", sample_size: "unknown" },
+    { ...baseRow, record_id: "boolean", sample_size: true }
+  ];
+  const insights = buildReportInsights({ rows, metricDefinitions });
+  const sample = insights.fields.find(item => item.key === "sample_size");
+  assert.equal(sample.present, 1);
+  assert.equal(sample.missing, 1);
+  assert.equal(sample.invalid, 3);
+  assert.ok(insights.warnings.some(item => item.title === "Some sample-size values are invalid"));
+  assert.equal(insights.actions[0].priority, "review");
+});
+
+test("action plan links metadata gaps to concrete next steps", () => {
+  const insights = buildReportInsights({ rows: [{ ...baseRow, rights_status: "", permitted_uses: [] }], metricDefinitions });
+  const rightsAction = insights.actions.find(item => item.title === "Rights and permitted-use labels are incomplete");
+  assert.ok(rightsAction);
+  assert.match(rightsAction.nextStep, /source agreement/);
+  assert.match(rightsAction.evidence, /permitted client use/);
+});
+
+test("movement exposes a bounded monthly timeline and a neutral investigation action", () => {
+  const insights = buildReportInsights({ rows: [baseRow], monthBuckets: months, metricDefinitions });
+  const [movement] = insights.movements;
+  assert.equal(movement.direction, "increase");
+  assert.deepEqual(movement.points.map(point => point.month), ["2026-01", "2026-02", "2026-03"]);
+  assert.equal(movement.points[1].mean, 130);
+  const action = insights.actions.find(item => item.priority === "investigate");
+  assert.ok(action);
+  assert.match(action.nextStep, /Trace the first and latest period records/);
+  assert.equal(action.metricGroup.platform, "Instagram");
+});
+
+test("movement is not inferred from a single reporting month", () => {
+  const insights = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: months.slice(0, 1),
+    metricDefinitions
+  });
+  assert.deepEqual(insights.movements, []);
+  assert.equal(insights.actions.some(item => item.priority === "investigate"), false);
+});
+
+test("monthly trend points are limited to the latest twelve months", () => {
+  const monthBuckets = Array.from({ length: 15 }, (_, index) => {
+    const month = new Date(Date.UTC(2025, index, 1)).toISOString().slice(0, 7);
+    return { ...months[0], month, sum: index + 1, count: 1 };
+  });
+  const insights = buildReportInsights({ rows: [baseRow], monthBuckets, metricDefinitions });
+  assert.equal(insights.movements[0].points.length, 12);
+  assert.equal(insights.movements[0].points[0].month, monthBuckets[3].month);
+  assert.equal(insights.movements[0].points.at(-1).month, monthBuckets.at(-1).month);
+});
