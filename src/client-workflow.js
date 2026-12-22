@@ -102,6 +102,49 @@ export function latestWorkflowReview(events = []) {
     .sort((a, b) => String(b.occurred_at ?? "").localeCompare(String(a.occurred_at ?? "")))[0] || null;
 }
 
+export function buildReviewSnapshotManifest(rows = []) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  const fields = [
+    "record_id", "record_fingerprint", "import_id", "source_connection_id",
+    "platform", "entity_type", "entity_key", "entity_name", "topic_key",
+    "metric_key", "metric_value", "metric_unit", "period_start", "period_end",
+    "observed_at", "collected_at", "sample_size", "data_scope",
+    "collection_method", "coverage_note", "quality_score", "quality_flags",
+    "rights_status", "permitted_uses", "license_reference", "source_reference",
+    "raw_content_retained", "expires_at", "created_at"
+  ];
+  return rows.map(row => {
+    const manifest = {};
+    for (const field of fields) {
+      const value = row?.[field];
+      manifest[field] = field === "permitted_uses" && Array.isArray(value)
+        ? [...value].map(String).sort()
+        : value ?? null;
+    }
+    return manifest;
+  }).sort((a, b) => {
+    const aKey = String(a.record_fingerprint || a.record_id || "");
+    const bKey = String(b.record_fingerprint || b.record_id || "");
+    return aKey.localeCompare(bKey) || JSON.stringify(a).localeCompare(JSON.stringify(b));
+  });
+}
+
+export function reviewStatusForSnapshot(events = [], snapshotSha256 = "", { truncated = false } = {}) {
+  const review = latestWorkflowReview(events);
+  if (!review) return { status: "pending_review", review: null };
+  if (review.metadata.decision === "changes_requested") {
+    return { status: "changes_requested", review };
+  }
+  if (truncated || review.metadata.partial === true) {
+    return { status: "incomplete_snapshot", review };
+  }
+  const approvedHash = String(review.metadata.dataset_snapshot_sha256 || "");
+  if (!snapshotSha256 || !approvedHash || approvedHash !== snapshotSha256) {
+    return { status: "stale_review", review };
+  }
+  return { status: "approved", review };
+}
+
 export function validateOutcomeRecord(input = {}) {
   const outcome = String(input.outcome ?? "").trim();
   const metric = String(input.metric ?? "").trim();
