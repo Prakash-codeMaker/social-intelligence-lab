@@ -119,6 +119,8 @@ test("an analyst approval is valid only for the exact complete dataset snapshot"
     metadata: { decision: "approved", dataset_snapshot_sha256: "snapshot-a", partial: false }
   };
   assert.equal(reviewStatusForSnapshot([approved], "snapshot-a").status, "approved");
+  assert.equal(reviewStatusForSnapshot([approved], "snapshot-a", { syntheticDemoRows: 1 }).status, "synthetic_data");
+  assert.equal(reviewStatusForSnapshot([], "snapshot-a", { syntheticDemoRows: 1 }).status, "synthetic_data");
   assert.equal(reviewStatusForSnapshot([approved], "snapshot-b").status, "stale_review");
   assert.equal(reviewStatusForSnapshot([approved], "snapshot-a", { truncated: true }).status, "incomplete_snapshot");
   assert.equal(reviewStatusForSnapshot([{ ...approved, metadata: { decision: "approved", partial: true, dataset_snapshot_sha256: "snapshot-a" } }], "snapshot-a").status, "incomplete_snapshot");
