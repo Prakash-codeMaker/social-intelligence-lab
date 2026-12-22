@@ -151,3 +151,17 @@ test("honors increase-only and decrease-only direction filters", () => {
   assert.equal(decreaseOnly.triggered, 0);
   assert.equal(decreaseOnly.series[0].status, "within_threshold");
 });
+
+test("staging fixtures are excluded normally and admitted only by the explicit staging-only override", () => {
+  const staged = fourPeriods.map(item => ({
+    ...item, source_reference: "SIL-STAGING-FIXTURE-NOT-REAL:demo-observation"
+  }));
+  const safeDefault = evaluateMonitoringRule({ rule: baseRule, rows: staged });
+  assert.equal(safeDefault.triggered, 0);
+  assert.equal(safeDefault.excludedRows, 4);
+  const stagingOnly = evaluateMonitoringRule({
+    rule: baseRule, rows: staged, allowStagingFixtures: true
+  });
+  assert.equal(stagingOnly.triggered, 1);
+  assert.equal(stagingOnly.alerts[0].changePercent, 30);
+});
