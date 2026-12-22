@@ -91,7 +91,7 @@ export function createIngestHandler({
       if (wantsMock) {
         const fixtureRows = await sql`SELECT
             source_id, platform, connector, base_url, terms_url, enabled,
-            policy_acknowledged, policy_reviewed_on, policy_status, retention_days,
+            policy_acknowledged, policy_reviewed_on::text AS policy_reviewed_on, policy_status, retention_days,
             config_json
           FROM public.feed_sources
           WHERE source_id = ${MOCK_SOURCE_ID}
@@ -104,7 +104,7 @@ export function createIngestHandler({
       } else {
         sources = await sql`SELECT
             source_id, platform, connector, base_url, terms_url, enabled,
-            policy_acknowledged, policy_reviewed_on, policy_status, retention_days,
+            policy_acknowledged, policy_reviewed_on::text AS policy_reviewed_on, policy_status, retention_days,
             config_json
           FROM public.feed_sources
           WHERE enabled = TRUE
