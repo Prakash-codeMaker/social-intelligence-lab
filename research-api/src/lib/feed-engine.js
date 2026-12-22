@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { canonicalPolicyReviewDate } from "./policy-date.js";
 
 export const MAX_RETENTION_DAYS = 30;
 export const TERMS = Object.freeze({
@@ -32,10 +33,48 @@ function dayFromEpoch(value) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
 }
 
+export function validateSourcePolicy(source) {
+  const rule = SOURCES[source?.connector];
+  if (!rule || source.platform !== rule.platform) {
+    throw new FeedError("unsupported_connector", "Unsupported hosted feed connector.");
+  }
+
+  const reviewedOn = canonicalPolicyReviewDate(source.policy_reviewed_on);
+  if (source.policy_acknowledged !== true || !reviewedOn) {
+    throw new FeedError(
+      "policy_hold",
+      "A recorded operator acknowledgement and valid policy-review date are required."
+    );
+  }
+
+  const review = source.config_json?.policy_review;
+  if (!review || typeof review !== "object" || Array.isArray(review)) {
+    throw new FeedError("policy_review_missing", "The source policy review record is missing.");
+  }
+
+  const nestedReviewedOn = canonicalPolicyReviewDate(review.reviewed_on);
+  if (nestedReviewedOn !== reviewedOn) {
+    throw new FeedError("policy_review_date_mismatch", "The source policy review date does not match the acknowledged review date.");
+  }
+
+  if (typeof review.scope !== "string" || !review.scope.trim()) {
+    throw new FeedError("policy_review_scope_missing", "The reviewed source scope must be recorded.");
+  }
+
+  if (source.terms_url !== TERMS[source.connector] || review.terms_url !== source.terms_url) {
+    throw new FeedError("terms_url_mismatch", "Terms URL must match the connector's reviewed documentation in both policy records.");
+  }
+
+  return { reviewedOn, scope: review.scope.trim() };
+}
+
 export function validateSourceTarget(source) {
   const rule = SOURCES[source?.connector];
-  if (!rule || source.platform !== rule.platform) throw new FeedError("unsupported_connector", "Unsupported hosted feed connector.");
-  if (source.terms_url !== TERMS[source.connector]) throw new FeedError("terms_url_mismatch", "Terms URL does not match this connector's reviewed documentation.");
+  if (!rule || source.platform !== rule.platform) {
+    throw new FeedError("unsupported_connector", "Unsupported hosted feed connector.");
+  }
+  validateSourcePolicy(source);
+
   let base;
   try { base = new URL(source.base_url); } catch { throw new FeedError("invalid_source_url", "Source URL is invalid."); }
   if (base.protocol !== "https:" || base.hostname.toLowerCase() !== rule.host || (base.port && base.port !== "443") ||
