@@ -10,6 +10,7 @@ const bluesky = () => ({
   terms_url: "https://support.bsky.social/about/support/tos",
   enabled: true,
   policy_acknowledged: true,
+  policy_status: "reviewed_public_api_aggregate_only",
   policy_reviewed_on: "2026-12-20T00:00:00.000Z",
   retention_days: 30,
   config_json: {
@@ -88,5 +89,14 @@ test("detects the current Mastodon nested terms mismatch without changing the re
   assert.throws(
     () => validateSourcePolicy(source),
     (error) => error instanceof FeedError && error.code === "terms_url_mismatch"
+  );
+});
+
+test("holds sources without the reviewed aggregate policy status", () => {
+  const source = bluesky();
+  source.policy_status = "hold_for_terms_review_and_acknowledgement";
+  assert.throws(
+    () => validateSourcePolicy(source),
+    (error) => error instanceof FeedError && error.code === "policy_hold"
   );
 });
