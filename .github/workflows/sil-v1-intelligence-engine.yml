@@ -11,6 +11,8 @@ on:
       - "src/agency.js"
       - "src/client-workflow.js"
       - "src/report-insights.js"
+      - "agency-preview/agency.js"
+      - "agency-preview/client-workflow.js"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
   pull_request:
     paths:
@@ -20,6 +22,8 @@ on:
       - "src/agency.js"
       - "src/client-workflow.js"
       - "src/report-insights.js"
+      - "agency-preview/agency.js"
+      - "agency-preview/client-workflow.js"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
 
 permissions:
@@ -44,6 +48,8 @@ jobs:
           node --check src/agency.js
           node --check src/client-workflow.js
           node --check src/report-insights.js
+          node --check agency-preview/agency.js
+          node --check agency-preview/client-workflow.js
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
