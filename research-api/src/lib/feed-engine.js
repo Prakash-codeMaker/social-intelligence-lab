@@ -39,6 +39,10 @@ export function validateSourcePolicy(source) {
     throw new FeedError("unsupported_connector", "Unsupported hosted feed connector.");
   }
 
+  if (source.policy_status !== "reviewed_public_api_aggregate_only") {
+    throw new FeedError("policy_hold", "The source must be marked as reviewed for aggregate public API access.");
+  }
+
   const reviewedOn = canonicalPolicyReviewDate(source.policy_reviewed_on);
   if (source.policy_acknowledged !== true || !reviewedOn) {
     throw new FeedError(
