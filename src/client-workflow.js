@@ -46,6 +46,8 @@ export function buildCompetitorComparisons({ rows = [], primaryEntityName = "", 
   const requested = new Map(competitorNames.map(name => [normalizeName(name), name]));
   const groups = new Map();
   for (const row of rows) {
+    if (row?.data_scope === "synthetic_demo_only" ||
+        String(row?.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) continue;
     const entity = normalizeName(row?.entity_name || row?.entity_key);
     if (entity !== primaryKey && !requested.has(entity)) continue;
     const value = validMetric(row?.metric_value);
