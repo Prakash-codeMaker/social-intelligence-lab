@@ -954,13 +954,17 @@ async function generateReport(reportId) {
     .eq("target_type","saved_report").eq("target_id",report.report_id)
     .eq("action","report.analyst.reviewed").order("occurred_at",{ascending:false}).limit(100));
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,result.rows);
-  const reviewState=reviewStatusForSnapshot(reviewEvents,snapshotHash,{truncated:result.truncated});
+  const reportInsights=buildReportInsights({rows:result.rows,metricDefinitions:state.metrics,truncated:result.truncated});
+  const reviewState=reviewStatusForSnapshot(reviewEvents,snapshotHash,{
+    truncated:result.truncated,syntheticDemoRows:reportInsights.syntheticDemoRows
+  });
   if(reviewState.status!=="approved"){
     const messages={
       pending_review:"Client delivery is locked until an analyst approves this report in Client workflow.",
       changes_requested:"The latest analyst review requested changes. Reopen Client workflow and complete a new review.",
       stale_review:"The dataset or report brief changed after approval. Reopen Client workflow and approve the current evidence snapshot.",
-      incomplete_snapshot:"The current evidence set is incomplete or exceeds the retrieval limit. A complete snapshot is required before client delivery."
+      incomplete_snapshot:"The current evidence set is incomplete or exceeds the retrieval limit. A complete snapshot is required before client delivery.",
+      synthetic_data:"This dataset contains synthetic demonstration rows. Remove all synthetic rows and re-review the complete customer evidence before client delivery."
     };
     throw new Error(messages[reviewState.status]||"A current analyst approval is required before generating this report.");
   }
@@ -1071,12 +1075,16 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
-  const reviewState=reviewStatusForSnapshot(events,snapshotHash,{truncated:records.truncated});
+  const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
+    truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows
+  });
   const reviewLabels={
     pending_review:"pending review",
     changes_requested:"changes requested",
     stale_review:"review stale · evidence changed",
     incomplete_snapshot:"incomplete evidence snapshot",
+    synthetic_data:"synthetic evidence · delivery blocked",
     approved:"approved for current snapshot"
   };
   const workflowStatus=reviewState.status;
@@ -1089,8 +1097,9 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
         ?"The dataset retrieval is incomplete. Client delivery stays locked until the full evidence set can be reviewed."
         :workflowStatus==="changes_requested"
           ?"The latest review requested changes. Record a new approval after addressing them."
-          :"No current approval exists. Review the evidence and record a decision before generating a client report.";
-  const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+          :workflowStatus==="synthetic_data"
+            ?"This dataset contains fabricated sample records. Remove synthetic rows before it can be approved for client delivery."
+            :"No current approval exists. Review the evidence and record a decision before generating a client report.";
   const coverageKeys=["source_reference","sample_size","rights_status","permitted_uses","metric_definition"];
   const coverage=coverageKeys.map(key=>insights.fields.find(item=>item.key===key)).filter(Boolean);
   const coverageHtml=coverage.map(item=>'<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(item.label)+'</strong><small>'+esc(item.present)+' / '+esc(insights.total)+' records · '+esc(item.note)+'</small></div><span class="ag-pill '+(item.percent!==100?"warn":"")+'">'+(item.percent===null?"No rows":esc(item.percent)+"%")+'</span></div>').join("");
@@ -1208,6 +1217,9 @@ async function recordAnalystReview(form) {
     competitors:Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[]
   });
   const evidence=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  if(decision==="approved"&&evidence.syntheticDemoRows>0){
+    throw new Error("Synthetic demo observations cannot be approved for client delivery. Remove the fabricated rows, then rerun the evidence review.");
+  }
   await query(neon.from("audit_events").insert({
     org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
     action:"report.analyst.reviewed",target_type:"saved_report",target_id:reportId,
