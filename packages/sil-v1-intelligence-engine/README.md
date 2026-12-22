@@ -12,6 +12,8 @@ A source-agnostic, evidence-first analysis module for Social Intelligence Lab. I
 - Confidence grading checks the sample-size floor across every period in the comparison, not just the latest point.
 - Strict numeric input handling: booleans and malformed values are not coerced into metrics or sample sizes.
 - Evidence periods, sample information, source scope and quality flags.
+- Agency Desk client briefs with business questions, evidence coverage and exact-dimension competitor comparisons.
+- Internal analyst approval / changes-requested review and append-only client KPI outcome tracking.
 - Demand-discovery, market-visibility and general market-intelligence guidance.
 - Policy-hold and invalid-source quality flag exclusion.
 - PostgreSQL DATE normalization for dates serialized as ISO-midnight timestamps.
@@ -25,6 +27,10 @@ Requires Node.js 20 or newer.
 npm test
 npm run demo
 ```
+
+## Client workflow
+
+See [the end-to-end client workflow](./docs/client-workflow.md) for brief definition, evidence coverage, comparison constraints, analyst review, outcome tracking and persistence boundaries. The Agency Desk uses the existing tenant-scoped `saved_reports` and append-only `audit_events` records; no new database role or production collection path is introduced.
 
 ## Reproducible reports
 
