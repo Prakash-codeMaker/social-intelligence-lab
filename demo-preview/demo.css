@@ -299,3 +299,45 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 .decision-result-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:11px}
 .decision-result-actions>span{color:#7c8a78;font-size:8px}
 @media(max-width:480px){.decision-result-actions{align-items:stretch;flex-direction:column}.decision-result-actions button{width:100%}}
+
+
+/* Rule-based Signal Monitor: explicit thresholds, transparent states and responsive review queue. */
+.watch-intro{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin-bottom:13px}
+.watch-intro h3{margin:5px 0;color:#40583e;font:400 19px Georgia,serif}
+.watch-intro p{margin:5px 0 0;color:#7c8878;font-size:9px;line-height:1.7}
+.watch-boundary{padding:13px 15px;border:1px solid #eadfca;border-radius:10px;background:#fbf7ed}
+.watch-boundary b{font-size:9px;color:#8b7044}
+.watch-boundary p{color:#8b806b}
+.watch-boundary code{font-size:8px}
+.watch-rule-card,.watch-results,.watch-alerts{margin:13px 0}
+.watch-rule-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.watch-rule-form label{display:block;margin-bottom:6px;color:#657460;font-size:9px;font-weight:800}
+.watch-rule-form select,.watch-rule-form input{width:100%;min-height:38px;padding:9px 10px;border:1px solid #dfe6d9;border-radius:8px;background:#fcfdf9;color:#3b503d;font:500 9px inherit}
+.watch-rule-form input{font-family:inherit}
+.watch-rule-actions{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.watch-rule-actions span{color:#929b8f;font-size:8px}
+.watch-results[hidden]{display:none}
+.watch-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.watch-summary>div{padding:11px 13px;border:1px solid #e8ece4;border-radius:9px;background:#fff}
+.watch-summary small,.watch-summary strong{display:block}
+.watch-summary small{color:#9aa494;font-size:7px;font-weight:850;letter-spacing:.1em}
+.watch-summary strong{margin-top:4px;color:#456341;font-size:18px}
+.watch-table{min-width:760px}
+.watch-table td{font-size:8px;vertical-align:middle}
+.watch-status{display:inline-flex;padding:4px 7px;border-radius:99px;font-size:7px;font-weight:850;white-space:nowrap}
+.watch-status.triggered{background:#f8eae3;color:#a46148}
+.watch-status.within-threshold{background:#edf3e8;color:#607d55}
+.watch-status.insufficient-data,.watch-status.not-evaluable{background:#f7f0e2;color:#9b7e4d}
+.watch-review-button{padding:5px 8px;border:1px solid #dfe7d8;border-radius:7px;background:#f7f9f3;color:#55704d;font-size:8px;font-weight:750}
+.watch-review-button:disabled{opacity:.65;cursor:default}
+.watch-alert-queue{display:grid;gap:9px}
+.watch-alert-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;padding:12px 13px;border:1px solid #eadfd5;border-radius:9px;background:#fffdfa}
+.watch-alert-card b{display:block;color:#485b43;font-size:10px}
+.watch-alert-card p{margin:4px 0 0;color:#879181;font-size:8px;line-height:1.55}
+.watch-alert-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.watch-alert-actions button{padding:7px 9px;border:1px solid #dfe7d8;border-radius:7px;background:#f4f7ef;color:#526c4a;font-size:8px;font-weight:750}
+.watch-alert-actions button.primary{background:#35573d;color:#fff;border-color:#35573d}
+.watch-empty{padding:15px;border:1px dashed #dce4d6;border-radius:9px;color:#8a9686;background:#fbfcf8;font-size:9px;text-align:center}
+@media(max-width:980px){.watch-rule-form{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.watch-intro{grid-template-columns:1fr}.watch-rule-form{grid-template-columns:1fr}.watch-rule-actions{align-items:flex-start;flex-direction:column}.watch-summary{grid-template-columns:1fr 1fr 1fr}.watch-summary strong{font-size:14px}.watch-alert-card{grid-template-columns:1fr}.watch-alert-actions{justify-content:flex-start}}
+@media(max-width:420px){.watch-summary{grid-template-columns:1fr}.watch-summary>div{display:flex;align-items:center;justify-content:space-between}.watch-summary strong{margin-top:0}}
