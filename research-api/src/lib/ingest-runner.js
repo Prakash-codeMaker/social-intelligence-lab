@@ -157,8 +157,8 @@ export function createNeonIngestStore(sql) {
           typeof obs.segment_key !== "string" || !obs.segment_key ||
           typeof obs.segment_label !== "string" || !obs.segment_label ||
           typeof obs.metric_key !== "string" || !obs.metric_key ||
-          obs.metric_value === null || obs.metric_value === undefined || obs.metric_value === "" ||
-          !Number.isFinite(Number(obs.metric_value)) || Number(obs.metric_value) < 0 ||
+          typeof obs.metric_value !== "number" ||
+          !Number.isFinite(obs.metric_value) || obs.metric_value < 0 ||
           typeof obs.unit !== "string" || !obs.unit ||
           !canonicalPolicyReviewDate(obs.period_start) ||
           !canonicalPolicyReviewDate(obs.period_end) ||
@@ -180,7 +180,7 @@ export function createNeonIngestStore(sql) {
           segment_key: obs.segment_key,
           segment_label: obs.segment_label,
           metric_key: obs.metric_key,
-          metric_value: Number(obs.metric_value),
+          metric_value: obs.metric_value,
           unit: obs.unit,
           period_start: obs.period_start,
           period_end: obs.period_end,
