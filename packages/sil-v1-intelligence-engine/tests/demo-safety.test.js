@@ -6,15 +6,16 @@ const root = new URL("../../../", import.meta.url);
 const read = path => readFile(new URL(path, root), "utf8");
 
 test("the public product demo is client-side only and cannot write workspace data", async () => {
-  const [html, script] = await Promise.all([
+  const [html, script, data] = await Promise.all([
     read("src/demo.html"),
-    read("src/demo.js")
+    read("src/demo.js"),
+    read("src/demo-data.js")
   ]);
   assert.match(html, /FICTIONAL SAMPLE DATA/);
   assert.match(html, /No account, upload or database write is created/);
-  assert.match(script, /data_scope: "synthetic_demo_only"/);
-  assert.match(script, /SYNTHETIC-DEMO-NOT-REAL/);
   assert.match(script, /from "\.\/demo-data\.js"/);
+  assert.match(data, /data_scope: "synthetic_demo_only"/);
+  assert.match(data, /SYNTHETIC-DEMO-NOT-REAL/);
   assert.doesNotMatch(html, /<form\b/i);
   assert.doesNotMatch(script, /\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|sessionStorage)\b/i);
   assert.doesNotMatch(script, /neon\.from|neon\.auth|\.insert\s*\(/i);
