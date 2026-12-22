@@ -91,10 +91,12 @@ export function validateMonitoringRule(input = {}) {
   };
 }
 
-function isEligibleRecord(row, nowMs) {
+function isEligibleRecord(row, nowMs, { allowStagingFixtures = false } = {}) {
   if (!row || row.raw_content_retained === true) return false;
+  const sourceReference = String(row.source_reference ?? "");
   if (row.data_scope === "synthetic_demo_only" ||
-      String(row.source_reference ?? "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) return false;
+      sourceReference.startsWith("SYNTHETIC-DEMO-NOT-REAL") ||
+      (sourceReference.startsWith("SIL-STAGING-FIXTURE-NOT-REAL") && !allowStagingFixtures)) return false;
   if (!ALLOWED_RIGHTS.has(String(row.rights_status ?? "").toLowerCase())) return false;
   if (parseFlags(row.quality_flags).size && [...parseFlags(row.quality_flags)].some(flag => BLOCKED_FLAGS.has(flag))) return false;
   if (row.expires_at) {
@@ -122,7 +124,7 @@ function makeSeriesKey(row) {
  * Comparisons are partitioned by entity, platform, unit, scope, method and dimensions.
  * Each series uses the median of the immediately preceding N periods as its baseline.
  */
-export function evaluateMonitoringRule({ rule: rawRule, rows = [], now = new Date() } = {}) {
+export function evaluateMonitoringRule({ rule: rawRule, rows = [], now = new Date(), allowStagingFixtures = false } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("Monitoring observations must be an array.");
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
     throw new TypeError("Monitoring evaluation requires a valid clock.");
@@ -135,7 +137,7 @@ export function evaluateMonitoringRule({ rule: rawRule, rows = [], now = new Dat
 
   for (const row of rows) {
     if (String(row?.metric_key ?? "") !== rule.metric_key) continue;
-    if (!isEligibleRecord(row, nowMs)) {
+    if (!isEligibleRecord(row, nowMs, { allowStagingFixtures })) {
       excludedRows += 1;
       continue;
     }
