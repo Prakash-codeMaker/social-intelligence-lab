@@ -27,4 +27,4 @@ npm run demo
 
 A social signal is not automatically representative market demand, positive sentiment, purchase intent or revenue impact. Search-result counts and platform activity are platform-specific measures. Validate business decisions with customer research and authorized first-party search, CRM, support, advertising, product or transaction data.
 
-This package does not collect data, scrape platforms, invoke external APIs or read production credentials. Demo inputs are synthetic. It is not yet wired into the live Vercel deployment or production collection pipeline.
+The engine is shared with `research-api/src/lib/decision-brief.js`, which adds V1 `insights` while retaining the existing `signals` field for compatibility. The `/api/data` route still serves published snapshots; this change does not publish snapshots, trigger collection, or alter the live Vercel deployment. The engine does not collect data, scrape platforms, invoke external APIs or read production credentials. Demo inputs are synthetic.
