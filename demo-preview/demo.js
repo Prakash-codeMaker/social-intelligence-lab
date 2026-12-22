@@ -1,5 +1,5 @@
 import { sampleRows, serializeSampleCsv } from "./demo-data.js";
-import { buildComparison, buildDecisionBrief, serializeComparisonCsv } from "./demo-analytics.js";
+import { buildComparison, buildDecisionBrief, formatDecisionBriefMarkdown, serializeComparisonCsv } from "./demo-analytics.js";
 const $ = (id) => document.getElementById(id);
 const titles = {
   overview: ["Make better decisions<br><em>with evidence.</em>", "Bring client data, competitor context and business outcomes into one clear workflow."],
@@ -16,6 +16,7 @@ const tour = [
 let currentTourStep = 0;
 let tourOpen = false;
 let toastTimer;
+let latestDecisionBrief = null;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -86,6 +87,8 @@ function renderDecisionBrief() {
     const amount = (result.change > 0 ? "+" : "") + result.change.toLocaleString("en-IN") + " " + result.unit;
     return result.changePercent === null ? amount : amount + " (" + (result.changePercent > 0 ? "+" : "") + result.changePercent.toFixed(1) + "%)";
   };
+  latestDecisionBrief = result;
+  $("decisionBriefActionStatus").textContent = "";
   $("decisionBriefQuestion").textContent = result.question;
   $("decisionBriefStatus").textContent = "SYNTHETIC · NOT DELIVERABLE";
   $("decisionBriefScope").textContent = result.entityName + " · Instagram · " + result.metricLabel + " · " + result.periods[0].start + " to " + result.periods[1].end;
@@ -98,6 +101,41 @@ function renderDecisionBrief() {
   $("decisionBriefLimitations").textContent = result.limitations;
   $("decisionBriefOutput").hidden = false;
   $("decisionBriefOutput").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function downloadDecisionBrief() {
+  if (!latestDecisionBrief) {
+    showToast("Generate an evidence brief before downloading.");
+    return;
+  }
+  const markdown = formatDecisionBriefMarkdown(latestDecisionBrief);
+  const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const entitySlug = latestDecisionBrief.entityName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  link.href = url;
+  link.download = "SIL-decision-brief-" + entitySlug + ".md";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  $("decisionBriefActionStatus").textContent = "Markdown brief downloaded.";
+  showToast("Downloaded the brief with its evidence scope and delivery limitations.");
+}
+async function copyDecisionBrief() {
+  if (!latestDecisionBrief) {
+    showToast("Generate an evidence brief before copying.");
+    return;
+  }
+  const markdown = formatDecisionBriefMarkdown(latestDecisionBrief);
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+    await navigator.clipboard.writeText(markdown);
+    $("decisionBriefActionStatus").textContent = "Brief copied to clipboard.";
+    showToast("Evidence brief copied. Its synthetic-data warning is included.");
+  } catch {
+    $("decisionBriefActionStatus").textContent = "Copy unavailable in this browser. Use Download brief instead.";
+    showToast("Clipboard access is unavailable here. Download the Markdown brief instead.");
+  }
 }
 function downloadComparisonCsv() {
   const metricKey = $("comparisonMetric").value;
@@ -241,6 +279,8 @@ $("reviewSample").addEventListener("click", () => {
   openSampleReport();
   showToast("The report preview shows the review context. No approval is recorded in this public demo.");
 });
+$("downloadDecisionBrief").addEventListener("click", downloadDecisionBrief);
+$("copyDecisionBrief").addEventListener("click", copyDecisionBrief);
 $("decisionBriefForm").addEventListener("submit", event => {
   event.preventDefault();
   try {

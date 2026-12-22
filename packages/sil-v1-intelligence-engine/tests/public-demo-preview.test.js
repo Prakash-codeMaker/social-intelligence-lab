@@ -45,6 +45,11 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(index, /id="exportComparison"/);
   assert.match(index, /id="decisionBriefForm"/);
   assert.match(index, /id="decisionBriefOutput" hidden/);
+  assert.match(index, /id="downloadDecisionBrief"/);
+  assert.match(index, /id="copyDecisionBrief"/);
+  assert.match(script, /formatDecisionBriefMarkdown\(latestDecisionBrief\)/);
+  assert.match(script, /downloadDecisionBrief.*addEventListener\("click"/s);
+  assert.match(script, /copyDecisionBrief.*addEventListener\("click"/s);
   assert.match(index, /Generate evidence brief/);
   assert.match(script, /buildDecisionBrief\(/);
   assert.match(script, /decisionBriefForm.*addEventListener\("submit"/s);

@@ -128,3 +128,68 @@ export function serializeComparisonCsv(metricKey) {
   ]);
   return [columns.join(","), ...rows.map(row => row.map(quote).join(","))].join("\r\n") + "\r\n";
 }
+
+function escapeMarkdownText(value) {
+  const markdownMeta = new Set(["\\", String.fromCharCode(96), "*", "_", "{", "}", "[", "]", "(", ")", "#", "+", "!", "|", ">"]);
+  return [...String(value ?? "").replace(/\s+/g, " ").trim()]
+    .map(character => markdownMeta.has(character) ? "\\" + character : character)
+    .join("");
+}
+
+export function formatDecisionBriefMarkdown(result) {
+  if (!result || typeof result !== "object" || typeof result.question !== "string"
+    || typeof result.entityName !== "string" || typeof result.metricLabel !== "string"
+    || !Array.isArray(result.periods) || result.periods.length !== 2) {
+    throw new TypeError("A generated decision brief is required for Markdown export.");
+  }
+  const unit = escapeMarkdownText(result.unit);
+  const value = item => item === null || item === undefined
+    ? "Unavailable"
+    : Number(item).toLocaleString("en-IN") + " " + unit;
+  const change = result.change === null || result.change === undefined
+    ? "Unavailable"
+    : (result.change > 0 ? "+" : "") + Number(result.change).toLocaleString("en-IN") + " " + unit
+      + (result.changePercent === null || result.changePercent === undefined
+        ? ""
+        : " (" + (result.changePercent > 0 ? "+" : "") + Number(result.changePercent).toFixed(1) + "%)");
+  return [
+    "# Social Intelligence Lab — Decision Evidence Brief",
+    "",
+    "> **SYNTHETIC DEMO — NOT CLIENT EVIDENCE — NOT DELIVERABLE**",
+    "",
+    "## Decision question",
+    "",
+    escapeMarkdownText(result.question),
+    "",
+    "## Scope",
+    "",
+    "- Entity: " + escapeMarkdownText(result.entityName),
+    "- Platform: Instagram",
+    "- Metric: " + escapeMarkdownText(result.metricLabel),
+    "- Baseline period: " + escapeMarkdownText(result.periods[0].start) + " to " + escapeMarkdownText(result.periods[0].end),
+    "- Latest period: " + escapeMarkdownText(result.periods[1].start) + " to " + escapeMarkdownText(result.periods[1].end),
+    "- Data scope: synthetic_demo_only",
+    "",
+    "## Observed values",
+    "",
+    "- Baseline: " + value(result.baselineValue),
+    "- Latest: " + value(result.latestValue),
+    "- Observed change: " + change,
+    "- Period completeness: " + (result.complete ? "2 / 2 periods" : "1 / 2 periods"),
+    "",
+    "## What the data says",
+    "",
+    escapeMarkdownText(result.finding),
+    "",
+    "## Suggested next step",
+    "",
+    escapeMarkdownText(result.nextStep),
+    "",
+    "## Limitations and evidence boundary",
+    "",
+    escapeMarkdownText(result.limitations),
+    "",
+    "No analyst approval, reviewer identity, snapshot digest, or client-delivery event is created by this public demo.",
+    ""
+  ].join("\n");
+}

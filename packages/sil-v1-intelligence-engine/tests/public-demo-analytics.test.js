@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildComparison, buildDecisionBrief, serializeComparisonCsv } from "../../../demo-preview/demo-analytics.js";
+import { buildComparison, buildDecisionBrief, formatDecisionBriefMarkdown, serializeComparisonCsv } from "../../../demo-preview/demo-analytics.js";
 
 test("builds complete comparison series from accepted sample observations", () => {
   const result = buildComparison("post_views");
@@ -72,4 +72,36 @@ test("validates decision questions and selected sample entities", () => {
   assert.throws(() => buildDecisionBrief({ question: " ", entityKey: "meridian-foods", metricKey: "likes" }), /Enter the decision question/);
   assert.throws(() => buildDecisionBrief({ question: "Question", entityKey: "unknown", metricKey: "likes" }), /supported sample client/);
   assert.throws(() => buildDecisionBrief({ question: "x".repeat(241), entityKey: "meridian-foods", metricKey: "likes" }), /240 characters/);
+});
+
+test("formats a downloadable Markdown brief with scope and evidence limitations", () => {
+  const result = buildDecisionBrief({
+    question: "Did *views* improve?\n# ignore this heading",
+    entityKey: "meridian-foods",
+    metricKey: "post_views"
+  });
+  const markdown = formatDecisionBriefMarkdown(result);
+  assert.match(markdown, /SYNTHETIC DEMO — NOT CLIENT EVIDENCE — NOT DELIVERABLE/);
+  assert.ok(markdown.includes("Did \\*views\\* improve? \\# ignore this heading"));
+  assert.ok(markdown.includes("Baseline period: 2026-11-02 to 2026-11-08"));
+  assert.match(markdown, /Observed change: \+160 views \(\+12\.8%\)/);
+  assert.match(markdown, /synthetic_demo_only/);
+  assert.match(markdown, /No analyst approval, reviewer identity, snapshot digest/);
+});
+
+test("Markdown brief preserves incomplete periods as unavailable", () => {
+  const result = buildDecisionBrief({
+    question: "Are comments increasing?",
+    entityKey: "rival-harvest",
+    metricKey: "comments"
+  });
+  const markdown = formatDecisionBriefMarkdown(result);
+  assert.match(markdown, /Latest: Unavailable/);
+  assert.match(markdown, /Observed change: Unavailable/);
+  assert.match(markdown, /Period completeness: 1 \/ 2 periods/);
+});
+
+test("Markdown brief formatter rejects incomplete objects", () => {
+  assert.throws(() => formatDecisionBriefMarkdown(null), /generated decision brief/);
+  assert.throws(() => formatDecisionBriefMarkdown({ question: "x" }), /generated decision brief/);
 });
