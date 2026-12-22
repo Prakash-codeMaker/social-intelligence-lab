@@ -4,7 +4,7 @@ This directory is intentionally limited to the fictional, client-side Agency Des
 
 - Root route: `index.html`
 - Direct demo route: `demo.html`
-- Assets: `demo.css`, `demo.js`, `demo-data.js`, `demo-analytics.js` (pure, local sample comparison calculations)
+- Assets: `demo.css`, `demo.js`, `demo-data.js`, `demo-analytics.js` (pure, local sample comparison calculations and CSV export)
 - No sign-up, sign-in, Neon client, API route, credential or persistent workspace write is included.
 - Every sample observation is marked synthetic and must not be used as client evidence.
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildComparison } from "../../../demo-preview/demo-analytics.js";
+import { buildComparison, serializeComparisonCsv } from "../../../demo-preview/demo-analytics.js";
 
 test("builds complete comparison series from accepted sample observations", () => {
   const result = buildComparison("post_views");
@@ -28,4 +28,12 @@ test("preserves missing periods as unavailable instead of inventing zero", () =>
 
 test("rejects unsupported metrics rather than silently returning an empty table", () => {
   assert.throws(() => buildComparison("revenue"), /Unsupported comparison metric/);
+});
+
+test("exports the selected comparison with explicit synthetic scope and blank missing values", () => {
+  const csv = serializeComparisonCsv("comments");
+  assert.match(csv, /entity,metric,unit,baseline_period_start,baseline_period_end,baseline_value,latest_period_start,latest_period_end,latest_value,change,change_percent,coverage_status,data_scope/);
+  assert.match(csv, /Meridian Foods,comments,comments,2026-11-02,2026-11-08,11,2026-11-09,2026-11-15,13,2,18\.2,complete,synthetic_demo_only/);
+  assert.match(csv, /Rival Harvest,comments,comments,2026-11-02,2026-11-08,10,2026-11-09,2026-11-15,,,,incomplete,synthetic_demo_only/);
+  assert.throws(() => serializeComparisonCsv("revenue"), /Unsupported comparison metric/);
 });

@@ -261,3 +261,9 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 .signal-values>span{color:#9ca795;font-size:13px}
 .signal-delta b{display:block;font-size:17px;color:#6f8a60}
 .comparison-controls select{font-family:inherit;font-size:9px;font-weight:700}
+
+.comparison-controls{row-gap:8px}
+.comparison-export{margin-left:auto;padding:8px 10px;border:1px solid #dfe7d8;border-radius:8px;background:#eef3e8;color:#4f6a48;font:750 8px inherit;cursor:pointer}
+.comparison-export:hover{background:#e4ecd9}
+.chart-bars>div{width:25%}
+@media(max-width:760px){.comparison-export{margin-left:0}}

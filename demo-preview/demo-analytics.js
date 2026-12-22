@@ -60,3 +60,33 @@ export function buildComparison(metricKey, observations = sampleRows) {
     series
   };
 }
+
+export function serializeComparisonCsv(metricKey) {
+  const comparison = buildComparison(metricKey);
+  const columns = [
+    "entity", "metric", "unit",
+    "baseline_period_start", "baseline_period_end", "baseline_value",
+    "latest_period_start", "latest_period_end", "latest_value",
+    "change", "change_percent", "coverage_status", "data_scope"
+  ];
+  const quote = value => {
+    const text = String(value ?? "");
+    return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  const rows = comparison.series.map(item => [
+    item.entityName,
+    comparison.metricKey,
+    comparison.unit,
+    comparison.periods[0].start,
+    comparison.periods[0].end,
+    item.baselineValue,
+    comparison.periods[1].start,
+    comparison.periods[1].end,
+    item.latestValue,
+    item.change,
+    item.changePercent === null ? "" : item.changePercent.toFixed(1),
+    item.complete ? "complete" : "incomplete",
+    "synthetic_demo_only"
+  ]);
+  return [columns.join(","), ...rows.map(row => row.map(quote).join(","))].join("\r\n") + "\r\n";
+}

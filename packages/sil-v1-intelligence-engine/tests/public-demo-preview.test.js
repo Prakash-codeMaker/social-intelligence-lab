@@ -42,6 +42,9 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(script, /setAttribute\("aria-expanded", String\(open\)\)/);
   assert.match(index, /id="comparisonMetric"/);
   assert.match(index, /id="comparisonRows"/);
+  assert.match(index, /id="exportComparison"/);
+  assert.match(script, /serializeComparisonCsv\(metricKey\)/);
+  assert.match(script, /exportComparison.*addEventListener\("click"/s);
   assert.match(index, /id="overviewBars"/);
   assert.match(index, /id="overviewChange"/);
   assert.match(script, /function renderOverviewSignal\(\)/);

@@ -1,5 +1,5 @@
 import { sampleRows, serializeSampleCsv } from "./demo-data.js";
-import { buildComparison } from "./demo-analytics.js";
+import { buildComparison, serializeComparisonCsv } from "./demo-analytics.js";
 const $ = (id) => document.getElementById(id);
 const titles = {
   overview: ["Make better decisions<br><em>with evidence.</em>", "Bring client data, competitor context and business outcomes into one clear workflow."],
@@ -74,6 +74,20 @@ function renderOverviewSignal() {
   );
 }
 
+function downloadComparisonCsv() {
+  const metricKey = $("comparisonMetric").value;
+  const csv = serializeComparisonCsv(metricKey);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "SIL-synthetic-comparison-" + metricKey + ".csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast("Downloaded the selected synthetic comparison. Missing periods remain blank; this is not client evidence.");
+}
 function renderComparison(metricKey = $("comparisonMetric").value) {
   const comparison = buildComparison(metricKey);
   const completeLabel = comparison.completeSeries + " of " + comparison.totalSeries;
@@ -217,4 +231,5 @@ renderSampleRows();
 renderOverviewSignal();
 renderComparison();
 $("comparisonMetric").addEventListener("change", event => renderComparison(event.target.value));
+$("exportComparison").addEventListener("click", downloadComparisonCsv);
 setView("overview");
