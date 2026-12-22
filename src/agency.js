@@ -1,6 +1,12 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
+import {
+  buildCompetitorComparisons,
+  parseCompetitorNames,
+  latestWorkflowReview,
+  validateOutcomeRecord
+} from "./client-workflow.js";
 
 const AUTH_URL = "https://ep-billowing-wind-biexk7kx.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const DATA_API_URL = "https://ep-billowing-wind-biexk7kx.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
@@ -262,11 +268,11 @@ function renderDataStudio() {
     </div>`;
 }
 function renderReports() {
-  const rows=state.reports.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate + passport ↓</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
+  const rows=state.reports.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Client workflow</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate + passport ↓</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
   return `
     <div class="ag-view-head"><div><h3>Research reports</h3><p>Generate an Evidence Passport and inspect the private, append-only history of each report version.</p></div><span class="ag-pill">${state.reports.length} REPORTS</span></div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>
-      ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><div class="span-two ag-form-actions"><span class="ag-help">The report is saved as a draft; no automated narrative or unsupported inference is generated.</span><button class="ag-button ag-button-primary" type="submit">Save report brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
+      ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Saved report briefs</h4><small>Configuration and status</small></div>
       ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Report</th><th>Status</th><th>Created</th><th>Dataset</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':empty("No saved reports","Create a report brief to store the scope and dataset for future analysis.")}
@@ -810,7 +816,7 @@ function reportNumber(n) {
 function reportHtmlEscape(value) {
   return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
-function buildReportHtml(report,dataset,client,rows,truncated,passport) {
+function buildReportHtml(report,dataset,client,rows,truncated,passport,competitorComparisons=[]) {
   const groups=new Map(),months=new Map(),platforms=new Set(),entities=new Set(),scopes=new Set(),methods=new Set(),rights=new Map();
   let sampleRows=0,sourceRows=0,syntheticDemoRows=0;
   let minDate="",maxDate="";
@@ -923,7 +929,13 @@ async function generateReport(reportId) {
     passport.report_version={report_id:report.report_id,version_number:null,history_persisted:false,history_storage:"unavailable"};
     passport.verification.history_chain_sha256=null;
   }
-  const html=buildReportHtml(report,dataset,client,result.rows,result.truncated,passport);
+  const workflowConfig=report.report_config||{};
+  const competitorComparisons=buildCompetitorComparisons({
+    rows:result.rows,
+    primaryEntityName:workflowConfig.primary_entity||client?.name||"",
+    competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
+  });
+  const html=buildReportHtml(report,dataset,client,result.rows,result.truncated,passport,competitorComparisons);
   downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
   if(historySaved)toast("Report generated. Passport and version "+passport.report_version.version_number+" recorded in private history.");
   else toast("Report downloaded, but its private version-history entry could not be saved. Try again after checking your workspace connection.",true);
@@ -985,7 +997,7 @@ async function createReport(form) {
   const name=String(fd.get("report_name")||"").trim();
   await query(neon.from("saved_reports").insert({
     org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,client_id:ds.client_id||null,
-    report_name:name,report_type:type,report_config:{dataset_id:ds.dataset_id,dataset_name:ds.name,created_from:"agency_desk",output:"data_export",narrative_generated:false},
+    report_name:name,report_type:type,report_config:{dataset_id:ds.dataset_id,dataset_name:ds.name,created_from:"agency_desk",output:"data_export",narrative_generated:false,workflow_schema:"sil/client-workflow/v1",workflow_status:"draft",business_question:String(fd.get("business_question")||"").trim().slice(0,500),primary_entity:String(fd.get("primary_entity")||"").trim().slice(0,100),competitor_names:parseCompetitorNames(String(fd.get("competitor_names")||""))},
     report_status:"draft",created_by:state.user.id
   }).select("report_id"));
   await loadWorkspace();navTo("reports");toast("Report brief saved as draft.");
@@ -1071,6 +1083,7 @@ function handleClick(event) {
   if(name==="export-dataset")exportDataset(action.dataset.id).catch(e=>toast(e.message,true));
   if(name==="generate-report")generateReport(action.dataset.id).catch(e=>toast(e.message||"Report generation failed.",true));
   if(name==="view-report-history")viewReportHistory(action.dataset.id).catch(e=>toast(e.message||"Could not load report history.",true));
+  if(name==="open-client-workflow")openClientWorkflow(action.dataset.id).catch(e=>toast(e.message||"Could not open client workflow.",true));
   if(name==="close-report-history"){const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;}
   if(name==="billing-start") startAgencySubscription().catch(e=>toast(e.message||"Checkout could not start.",true));
   if(name==="billing-cancel") cancelAgencySubscription().catch(e=>toast(e.message||"Cancellation failed.",true));
@@ -1078,7 +1091,7 @@ function handleClick(event) {
 document.addEventListener("click",handleClick);
 document.addEventListener("submit",async event=>{
   const form=event.target;
-  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm"].includes(form.id))return;
+  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","analystReviewForm","outcomeForm"].includes(form.id))return;
   event.preventDefault();
   try {
     if(form.id==="authForm") {
@@ -1121,6 +1134,8 @@ document.addEventListener("submit",async event=>{
       activeCsvPreflight=null;
       setBusy(btn,false);
     } else if(form.id==="reportForm") await createReport(form);
+    else if(form.id==="analystReviewForm") await recordAnalystReview(form);
+    else if(form.id==="outcomeForm") await recordOutcome(form);
   } catch(error) {
     toast(error.message||"Something went wrong. Please try again.",true);
     const btn=form.querySelector('button[type="submit"]');if(btn)setBusy(btn,false);
