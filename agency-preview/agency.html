@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f4f3ec">
+  <meta name="description" content="A private workspace for agencies to organize social data, manage client research, import aggregate metrics and prepare intelligence reports.">
+  <title>Agency Workspace · Social Intelligence Lab</title>
+  <link rel="stylesheet" href="/agency.css">
+  <link rel="stylesheet" href="/agency-premium.css">
+  <script type="module" src="/agency.js"></script>
+</head>
+<body class="agency-body">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="ag-ambient ag-ambient-one"></div><div class="ag-ambient ag-ambient-two"></div>
+  <header class="ag-header">
+    <a class="ag-brand" href="/" aria-label="Social Intelligence Lab home">
+      <span class="ag-mark"><i></i><i></i><i></i></span>
+      <span><strong>SOCIAL INTELLIGENCE LAB</strong><small>DATA & INTELLIGENCE PLATFORM</small></span>
+    </a>
+    <div class="ag-header-actions">
+      <span class="ag-beta"><span></span> PRIVATE BETA</span>
+      <a class="ag-back-link" href="/workspace.html">Research workspace <span>↗</span></a>
+      <button class="ag-button ag-button-quiet" id="signOutButton" type="button" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main class="ag-main" id="main-content" tabindex="-1">
+    <section class="ag-hero">
+      <div>
+        <div class="ag-eyebrow"><span class="ag-eyebrow-line"></span> THE AGENCY DESK</div>
+        <h1>Client reports,<br><em>built on evidence.</em></h1>
+        <p class="ag-hero-copy">Import authorized aggregate exports, validate the metrics, and create client-ready reports with source context and clear limitations.</p>
+      </div>
+      <div class="ag-hero-side">
+        <div class="ag-hero-orbit"><span class="orbit-core"></span><span class="orbit-ring ring-a"></span><span class="orbit-ring ring-b"></span><span class="orbit-point"></span></div>
+        <div class="ag-hero-note"><strong>One workspace.</strong><br>Every client. Every dataset. Clear provenance.</div>
+      </div>
+    </section>
+
+    <div class="ag-toast" id="agencyToast" role="status" aria-live="polite"></div>
+
+    <section id="authScreen" class="ag-auth-layout">
+      <div class="ag-auth-intro">
+        <div class="ag-kicker">START WITH YOUR OWN DATA</div>
+        <h2>Build a workspace<br>around <span>evidence.</span></h2>
+        <p>Create a private agency account. Your clients, datasets and reports stay scoped to your organization.</p>
+        <div class="ag-value-list">
+          <div><b>01</b><span>Separate client workspaces</span></div>
+          <div><b>02</b><span>Structured aggregate data imports</span></div>
+          <div><b>03</b><span>Metric definitions and source provenance</span></div>
+          <div><b>04</b><span>Reports and data exports</span></div>
+        </div>
+      </div>
+      <div class="ag-panel ag-auth-panel">
+        <div class="ag-panel-heading">
+          <div><span class="ag-kicker">ACCOUNT ACCESS</span><h3 id="authTitle">Create your account</h3></div>
+          <span class="ag-panel-mark">↗</span>
+        </div>
+        <div class="ag-auth-switch" id="authSwitch">
+          <button type="button" class="active" data-auth-mode="signup">Create account</button>
+          <button type="button" data-auth-mode="signin">Sign in</button>
+        </div>
+        <form id="authForm" class="ag-form">
+          <label id="authNameWrap">Full name<input id="authName" name="name" type="text" placeholder="Your name" autocomplete="name"></label>
+          <label>Email address<input id="authEmail" name="email" type="email" placeholder="you@company.com" autocomplete="email" required></label>
+          <label>Password<input id="authPassword" name="password" type="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" required></label>
+          <button class="ag-button ag-button-primary ag-button-full" id="authSubmit" type="submit">Create private workspace <span>→</span></button>
+        </form>
+        <form id="otpForm" class="ag-form" hidden>
+          <div class="ag-otp-copy"><span class="ag-otp-icon">✳</span><strong>Check your inbox</strong><p>Enter the verification code sent to <b id="otpEmailLabel"></b>.</p></div>
+          <label>Verification code<input id="otpCode" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code" maxlength="8" required></label>
+          <button class="ag-button ag-button-primary ag-button-full" type="submit">Verify email <span>→</span></button>
+          <button class="ag-text-button" id="resendOtp" type="button">Send a new code</button>
+        </form>
+        <p class="ag-auth-foot" id="authFoot">By continuing, you agree to use only data you are authorized to provide. We do not retain raw post text in customer imports.</p>
+        <div class="ag-beta-note"><span>i</span><p>Early access uses shared email delivery and may be rate-limited. A dedicated email provider is required before broad public signup.</p></div>
+      </div>
+    </section>
+
+    <section id="setupScreen" class="ag-panel ag-setup-panel" hidden>
+      <div class="ag-panel-heading"><div><span class="ag-kicker">FIRST-RUN SETUP</span><h3>Set up your agency</h3><p class="ag-muted">Create your organization and its first private workspace.</p></div><span class="ag-panel-mark">✳</span></div>
+      <form id="setupForm" class="ag-setup-grid">
+        <label id="orgNameWrap">Organization name<input id="orgName" type="text" placeholder="e.g. Northstar Growth Studio" required></label>
+        <label>Workspace name<input id="workspaceName" type="text" placeholder="e.g. Client Intelligence" required></label>
+        <div class="ag-setup-foot"><span>Workspace timezone: Asia/Kolkata</span><button class="ag-button ag-button-primary" type="submit">Create workspace <span>→</span></button></div>
+      </form>
+    </section>
+
+    <section id="workspaceScreen" hidden>
+      <div class="ag-workspace-bar">
+        <div><div class="ag-breadcrumb">YOUR ORGANIZATION <span>/</span> <b id="workspaceCrumb">Workspace</b></div><h2 id="workspaceHeading">Agency workspace</h2></div>
+        <div class="ag-workspace-meta"><span class="ag-secure"><i></i> Tenant isolated</span><span class="ag-user-chip" id="userEmailChip"></span></div>
+      </div>
+      <div class="ag-workspace-layout">
+        <aside class="ag-sidebar">
+          <div class="ag-side-label">WORKSPACE</div>
+          <button class="ag-nav-item active" data-tab="overview"><span>◫</span> Overview</button>
+          <button class="ag-nav-item" data-tab="clients"><span>▦</span> Clients</button>
+          <button class="ag-nav-item" data-tab="data"><span>⌘</span> Data studio</button>
+          <button class="ag-nav-item" data-tab="reports"><span>▤</span> Reports</button>
+          <div class="ag-side-divider"></div>
+          <div class="ag-side-label">PLATFORM</div>
+          <button class="ag-nav-item" data-tab="api"><span>⌁</span> API & billing</button>
+          <div class="ag-sidebar-foot"><div class="ag-dot"></div><div><b>Evidence before inference</b><small>Source-governed data workspace</small></div></div>
+        </aside>
+        <section class="ag-work-content" id="workspaceContent" aria-live="polite">
+          <div class="ag-loading"><span class="ag-spinner"></span>Loading your workspace…</div>
+        </section>
+      </div>
+    </section>
+
+    <footer class="ag-footer"><span>Social Intelligence Lab <i>·</i> Agency Desk</span><span>Data rights and provenance travel with every dataset.</span></footer>
+  </main>
+</body>
+</html>
