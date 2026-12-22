@@ -1061,12 +1061,31 @@ async function createReport(form) {
 function workflowNumber(value) {
   return Number(value).toLocaleString("en-IN",{maximumFractionDigits:2});
 }
-function renderClientWorkflow(report, dataset, client, records, comparisons, events) {
+function renderClientWorkflow(report, dataset, client, records, comparisons, events, snapshotHash) {
   const panel=$("reportHistoryPanel");
   const config=report.report_config||{};
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
+  const reviewState=reviewStatusForSnapshot(events,snapshotHash,{truncated:records.truncated});
+  const reviewLabels={
+    pending_review:"pending review",
+    changes_requested:"changes requested",
+    stale_review:"review stale · evidence changed",
+    incomplete_snapshot:"incomplete evidence snapshot",
+    approved:"approved for current snapshot"
+  };
+  const workflowStatus=reviewState.status;
+  const workflowLabel=reviewLabels[workflowStatus]||"review required";
+  const reviewGuidance=workflowStatus==="approved"
+    ?"This approval matches the current report brief and complete dataset snapshot."
+    :workflowStatus==="stale_review"
+      ?"The brief or dataset changed after the last approval. Record a new review before generating a client report."
+      :workflowStatus==="incomplete_snapshot"
+        ?"The dataset retrieval is incomplete. Client delivery stays locked until the full evidence set can be reviewed."
+        :workflowStatus==="changes_requested"
+          ?"The latest review requested changes. Record a new approval after addressing them."
+          :"No current approval exists. Review the evidence and record a decision before generating a client report.";
   const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
   const coverageKeys=["source_reference","sample_size","rights_status","permitted_uses","metric_definition"];
   const coverage=coverageKeys.map(key=>insights.fields.find(item=>item.key===key)).filter(Boolean);
@@ -1084,16 +1103,16 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"%";
     return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small></div><span class="ag-pill muted">Client-reported</span></div>';
   }).join("");
-  const workflowStatus=latestReview?.metadata?.decision||"pending_review";
   panel.hidden=false;
   panel.innerHTML=`
-    <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(String(workflowStatus).replaceAll("_"," "))}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
+    <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Brief definition</h4><span class="ag-pill muted">Saved scope</span></div>
         <p class="ag-help"><b>Business question:</b> ${esc(config.business_question||"Not specified")}</p>
         <p class="ag-help"><b>Primary entity:</b> ${esc(config.primary_entity||client?.name||"Not specified")}</p>
         <p class="ag-help"><b>Competitors requested:</b> ${esc((config.competitor_names||[]).join(", ")||"None")}</p>
         <p class="ag-help"><b>Evidence set:</b> ${insights.total} records · ${insights.platformCount} platforms · ${insights.entityCount} entities · ${records.truncated?"Review limit reached":"Complete within current retrieval limit"}</p>
+        <p class="ag-help"><b>Current snapshot:</b> <code>${esc(snapshotHash.slice(0,20))}…</code></p>
       </div>
       <div class="ag-section-card"><div class="ag-section-title"><h4>Evidence coverage</h4><span class="ag-pill">${coverage.length} checks</span></div>
         <div class="ag-activity">${coverageHtml}</div>
@@ -1105,12 +1124,14 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
       ${compareRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Competitor</th><th>Metric group</th><th>Period</th><th>'+esc(config.primary_entity||client?.name||"Primary entity")+'</th><th>Competitor mean</th><th>Difference</th></tr></thead><tbody>'+compareRows+'</tbody></table></div>':empty("No comparable competitor observations","No exact matching entity, metric, platform, unit, scope, method and period pair was found. No substitute estimate was created.")}
     </div>
     <div class="ag-grid-two">
-      <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(String(workflowStatus).replaceAll("_"," "))}</span></div>
+      <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span></div>
+        <div class="ag-preflight-alert ${workflowStatus==="approved"?"info":"review"}"><b>Snapshot-bound approval</b><span>${esc(reviewGuidance)} Approval covers the report configuration and every included normalized record, including its measurement and provenance fields.</span></div>
         <form id="analystReviewForm" class="ag-form">
           <input type="hidden" name="report_id" value="${esc(report.report_id)}">
-          <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="approved">Approve for client delivery</option><option value="changes_requested">Request changes</option></select></label>
+          <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="changes_requested">Request changes</option><option value="approved">Approve for client delivery</option></select></label>
           <label class="ag-field">Reviewer notes<textarea name="notes" required minlength="10" maxlength="2000" placeholder="Explain why the evidence is ready, or what must be corrected."></textarea></label>
-          <div class="ag-form-actions"><span class="ag-help">Approval is internal only; it does not publish or email the report.</span><button class="ag-button ag-button-primary" type="submit">Record review →</button></div>
+          <label class="ag-preflight-confirm"><input type="checkbox" name="approval_acknowledged" value="yes"><span><b>I checked the source context, usage rights, limitations and comparison eligibility.</b><small>Required only when approving. This is an analyst attestation, not an independent verification by SIL.</small></span></label>
+          <div class="ag-form-actions"><span class="ag-help">Approval is internal only; it does not publish or email the report. New imports or changes invalidate it.</span><button class="ag-button ag-button-primary" type="submit">Record review →</button></div>
         </form>
         <div class="ag-activity">${reviewHistory||empty("No review recorded","An analyst must review evidence limitations and comparison eligibility before client delivery.")}</div>
       </div>
@@ -1153,7 +1174,8 @@ async function openClientWorkflow(reportId) {
     primaryEntityName:config.primary_entity||client?.name||"",
     competitors:Array.isArray(config.competitor_names)?config.competitor_names:[]
   });
-  renderClientWorkflow(report,dataset,client,records,comparisons,events);
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  renderClientWorkflow(report,dataset,client,records,comparisons,events,snapshotHash);
 }
 
 async function recordAnalystReview(form) {
@@ -1165,7 +1187,17 @@ async function recordAnalystReview(form) {
   if(!report||!["approved","changes_requested"].includes(decision))throw new Error("Select a valid report decision.");
   if(notes.length<10||notes.length>2000)throw new Error("Reviewer notes must be between 10 and 2,000 characters.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
-  const records=dataset?await fetchReportRows(dataset.dataset_id,10000):{rows:[],truncated:false};
+  if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  const records=await fetchReportRows(dataset.dataset_id,10000);
+  if(decision==="approved"&&(records.truncated||records.rows.length===0)){
+    throw new Error(records.truncated
+      ?"A report with an incomplete retrieval snapshot cannot be approved. Reduce the dataset size or use a complete reporting slice."
+      :"A report with no observations cannot be approved for client delivery.");
+  }
+  if(decision==="approved"&&fd.get("approval_acknowledged")!=="yes"){
+    throw new Error("Confirm that you checked the source context, usage rights, limitations and comparison eligibility before approving.");
+  }
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
   const client=state.clients.find(item=>item.client_id===dataset?.client_id)||null;
   const comparisons=buildCompetitorComparisons({
     rows:records.rows,primaryEntityName:report.report_config?.primary_entity||client?.name||"",
@@ -1178,7 +1210,11 @@ async function recordAnalystReview(form) {
     metadata:{
       review_schema:"sil/analyst-review/v1",decision,notes,
       reviewer_label:state.user.email||"Workspace analyst",
-      dataset_id:dataset?.dataset_id||null,
+      dataset_id:dataset.dataset_id,
+      dataset_snapshot_sha256:snapshotHash,
+      snapshot_schema:"sil/report-review-snapshot/v1",
+      snapshot_record_count:records.rows.length,
+      approval_acknowledged:decision==="approved",
       record_count:records.rows.length,partial:records.truncated,
       matched_comparison_groups:comparisons.length,
       evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
