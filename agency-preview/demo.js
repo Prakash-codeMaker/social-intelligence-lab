@@ -180,6 +180,14 @@ $("tourPrev").addEventListener("click", () => {
   renderTour();
 });
 $("tourClose").addEventListener("click", closeTour);
+$("runPreflight").addEventListener("click", () => {
+  const panel = $("preflightDetails");
+  const open = panel.hidden;
+  panel.hidden = !open;
+  $("runPreflight").setAttribute("aria-expanded", String(open));
+  $("runPreflight").textContent = open ? "Hide sample preflight ↑" : "View sample preflight details ↓";
+  if (open) showToast("Sample checks are illustrative. Your own CSV is checked locally before import.");
+});
 $("downloadCsv").addEventListener("click", downloadSampleCsv);
 $("openReport").addEventListener("click", () => {
   openSampleReport();
