@@ -50,16 +50,27 @@ export function createIngestHandler({
       return res.status(405).json({ error: "Method not allowed" });
     }
 
+    const isPreview = env.VERCEL_ENV === "preview";
+    const wantsMock = (
+      (req.method === "POST" && req.body?.mode === "mock") ||
+      (req.method === "GET" && req.query?.mode === "mock")
+    );
+    // Vercel's project-level SSO protects the Preview deployment. This GET path
+    // exists only so an authenticated Vercel operator can trigger a synthetic run
+    // through the protected preview-fetch interface, which cannot send headers.
+    const ssoProtectedPreviewMock = isPreview &&
+      req.method === "GET" &&
+      req.query?.mode === "mock" &&
+      env.INGEST_MOCK_MODE === "true";
+
     const secret = env.INGEST_CRON_SECRET || env.CRON_SECRET;
     if (!secret) {
       return res.status(503).json({ error: "Ingestion authentication is not configured" });
     }
-    if (!isAuthorizedIngestRequest(req, secret)) {
+    if (!isAuthorizedIngestRequest(req, secret) && !ssoProtectedPreviewMock) {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    const isPreview = env.VERCEL_ENV === "preview";
-    const wantsMock = req.method === "POST" && req.body?.mode === "mock";
     if (isPreview && !wantsMock) {
       return res.status(403).json({ error: "Preview ingestion is restricted to authenticated mock mode." });
     }
