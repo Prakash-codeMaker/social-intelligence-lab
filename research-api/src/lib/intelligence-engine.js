@@ -166,11 +166,13 @@ function createInsight(rows, options, generatedAt) {
   const percentChange = baseline > 0 ? ((latest.metricValue - baseline) / baseline) * 100 : null;
   const profile = metricProfile(latest.metricKey);
   const qualityFlags = [...new Set(rows.flatMap((row) => row.qualityFlags))];
+  const insufficientSampleCoverage = rows.some(
+    (row) => row.sampleSize === null || row.sampleSize < options.minSampleSizeForModerate
+  );
   const limited =
     qualityFlags.length > 0 ||
     /sample|partial|estimate|unknown/.test(latest.dataScope) ||
-    latest.sampleSize === null ||
-    latest.sampleSize < options.minSampleSizeForModerate;
+    insufficientSampleCoverage;
 
   const direction = change === "falling" ? "decreased" : "increased";
   const comparison = percentChange === null
@@ -189,8 +191,8 @@ function createInsight(rows, options, generatedAt) {
     measurementPlan: profile.validation,
     confidence: limited ? "limited" : "moderate",
     confidenceReason: limited
-      ? "Sampled, partial, flagged or insufficiently described evidence."
-      : "Consistent source-specific series with adequate reported sample size; this is not market-wide proof.",
+      ? "Sampled, partial, flagged or at least one analyzed period lacks the configured sample-size floor."
+      : "Every analyzed period meets the configured sample-size floor with no quality flags; this is not market-wide proof.",
     sourceScope: {
       sourceId: latest.sourceId,
       sourceName: latest.sourceName,
