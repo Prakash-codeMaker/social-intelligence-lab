@@ -4,20 +4,27 @@
   const nav = document.getElementById("site-nav");
 
   if (menuButton && nav) {
-    const closeMenu = () => {
+    const closeMenu = ({ restoreFocus = false } = {}) => {
       menuButton.setAttribute("aria-expanded", "false");
       menuButton.setAttribute("aria-label", "Open navigation");
       nav.classList.remove("is-open");
+      if (restoreFocus) menuButton.focus();
     };
     menuButton.addEventListener("click", () => {
       const isOpen = menuButton.getAttribute("aria-expanded") === "true";
-      menuButton.setAttribute("aria-expanded", String(!isOpen));
-      menuButton.setAttribute("aria-label", isOpen ? "Open navigation" : "Close navigation");
-      nav.classList.toggle("is-open", !isOpen);
+      if (isOpen) {
+        closeMenu();
+        return;
+      }
+      menuButton.setAttribute("aria-expanded", "true");
+      menuButton.setAttribute("aria-label", "Close navigation");
+      nav.classList.add("is-open");
     });
-    nav.querySelectorAll("a").forEach(link => link.addEventListener("click", closeMenu));
+    nav.querySelectorAll("a").forEach(link => link.addEventListener("click", () => closeMenu()));
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape") closeMenu();
+      if (event.key === "Escape" && menuButton.getAttribute("aria-expanded") === "true") {
+        closeMenu({ restoreFocus: true });
+      }
     });
     document.addEventListener("click", event => {
       if (!nav.contains(event.target) && !menuButton.contains(event.target)) closeMenu();
