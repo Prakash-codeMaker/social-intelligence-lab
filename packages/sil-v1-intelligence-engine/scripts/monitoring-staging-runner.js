@@ -77,11 +77,12 @@ function serializeAlert(alert, rule, report, datasetId) {
 
 function getRunOptions(argv, env) {
   const forceDue = argv.includes("--force-due");
+  const forceDueOnce = argv.includes("--force-due-once");
   const dryRun = argv.includes("--dry-run");
-  if (forceDue && env.SIL_MONITORING_STAGING_MODE !== "true") {
-    throw new Error("--force-due is only permitted in explicit staging mode.");
+  if ((forceDue || forceDueOnce) && env.SIL_MONITORING_STAGING_MODE !== "true") {
+    throw new Error("Forced evaluation is only permitted in explicit staging mode.");
   }
-  return { forceDue, dryRun };
+  return { forceDue, forceDueOnce, dryRun };
 }
 
 async function verifyStagingConnection(pool, env) {
@@ -130,10 +131,25 @@ async function run() {
       [orgId, workspaceId]
     );
 
+    let bootstrapAlreadyRun = false;
+    if (options.forceDueOnce) {
+      const bootstrap = await pool.query(
+        `SELECT audit_event_id FROM ${SCHEMA}.audit_events
+         WHERE org_id = $1::uuid AND workspace_id = $2::uuid
+           AND target_type = 'monitoring_runner'
+           AND action = 'monitoring.runner.bootstrap.completed'
+         LIMIT 1`,
+        [orgId, workspaceId]
+      );
+      bootstrapAlreadyRun = bootstrap.rowCount > 0;
+    }
+    const forceDueNow = options.forceDue || (options.forceDueOnce && !bootstrapAlreadyRun);
+
     const summary = {
       environment: "isolated-staging",
       databaseHost: identity.host,
       databaseRole: identity.role,
+      bootstrapForced: forceDueNow,
       rulesFound: reports.rowCount,
       rulesDue: 0,
       rulesSkipped: 0,
@@ -157,7 +173,7 @@ async function run() {
         throw new Error("Rule " + report.report_id + " uses a timezone outside the staging allowlist.");
       }
       const scheduleKey = monitoringScheduleKey(report.schedule_spec, now)
-        || (options.forceDue ? "forced:" + dateKeyForTimezone(schedule.timezone, now) : null);
+        || (forceDueNow ? "forced:" + dateKeyForTimezone(schedule.timezone, now) : null);
       if (!scheduleKey) {
         summary.rulesSkipped += 1;
         continue;
@@ -274,6 +290,20 @@ async function run() {
 
       summary.alertsWritten += newAlerts;
       summary.alertsDeduplicated += deduplicatedAlerts;
+    }
+
+    if (options.forceDueOnce && !bootstrapAlreadyRun && !options.dryRun) {
+      await pool.query(
+        `INSERT INTO ${SCHEMA}.audit_events
+           (org_id, workspace_id, actor_subject, action, target_type, target_id, metadata)
+         VALUES ($1::uuid, $2::uuid, $3, 'monitoring.runner.bootstrap.completed',
+                 'monitoring_runner', 'sil-monitor-runner-bootstrap', $4::jsonb)`,
+        [orgId, workspaceId, RUNNER_SUBJECT, JSON.stringify({
+          schema: "sil/staging-runner-bootstrap/v1",
+          completed_at: now.toISOString(),
+          purpose: "one-time staging scheduler smoke test"
+        })]
+      );
     }
 
     console.log(JSON.stringify(summary));
