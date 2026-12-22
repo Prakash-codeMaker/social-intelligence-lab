@@ -53,11 +53,32 @@ function renderSampleRows() {
     '<tr><td>' + escapeHtml(row.platform.charAt(0).toUpperCase() + row.platform.slice(1)) + '</td><td><b>' + escapeHtml(row.entity_name) + '</b></td><td>' + escapeHtml(row.metric_key.replaceAll("_", " ")) + '</td><td>' + Number(row.metric_value).toLocaleString("en-IN") + ' ' + escapeHtml(row.metric_unit) + '</td><td>' + escapeHtml(row.period_start) + ' – ' + escapeHtml(row.period_end) + '</td><td><span class="scope-pill">Synthetic demo</span></td><td>Fictional sample</td></tr>'
   ).join("");
 }
+function renderOverviewSignal() {
+  const comparison = buildComparison("post_views");
+  const primary = comparison.series[0];
+  const values = [primary.baselineValue, primary.latestValue];
+  $("overviewBaseline").textContent = values[0].toLocaleString("en-IN");
+  $("overviewLatest").textContent = values[1].toLocaleString("en-IN");
+  $("overviewChange").textContent = primary.changePercent === null
+    ? "—"
+    : (primary.changePercent > 0 ? "+" : "") + primary.changePercent.toFixed(1) + "%";
+  const maxValue = Math.max(...values, 1);
+  $("overviewBars").innerHTML = values.map((value, index) => {
+    const height = Math.max(8, Math.round((value / maxValue) * 84));
+    const label = index === 0 ? "02–08 Nov" : "09–15 Nov";
+    return '<div><i style="height:' + height + '%"></i><small>' + label + '</small></div>';
+  }).join("");
+  $("overviewBars").setAttribute(
+    "aria-label",
+    "Fictional Instagram post views: " + values[0].toLocaleString("en-IN") + " in the first week and " + values[1].toLocaleString("en-IN") + " in the second week."
+  );
+}
+
 function renderComparison(metricKey = $("comparisonMetric").value) {
   const comparison = buildComparison(metricKey);
   const completeLabel = comparison.completeSeries + " of " + comparison.totalSeries;
   $("comparisonComplete").textContent = completeLabel;
-  $("comparisonWindow").textContent = comparison.periods[0].label + "–" + comparison.periods[1].label + " 2026";
+  $("comparisonWindow").textContent = comparison.periods[0].label.split("–")[0] + "–" + comparison.periods[1].label.split("–")[1] + " 2026";
   $("comparisonUnit").textContent = comparison.unit.charAt(0).toUpperCase() + comparison.unit.slice(1);
   $("comparisonRows").innerHTML = comparison.series.map(item => {
     const baseline = item.baselineValue === null ? "Unavailable" : item.baselineValue.toLocaleString("en-IN") + " " + comparison.unit;
@@ -193,6 +214,7 @@ $("closeReport").addEventListener("click", () => {
   $("reportPreview").hidden = true;
 });
 renderSampleRows();
+renderOverviewSignal();
 renderComparison();
 $("comparisonMetric").addEventListener("change", event => renderComparison(event.target.value));
 setView("overview");

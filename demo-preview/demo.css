@@ -255,3 +255,9 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 .comparison-interpretation{margin:10px 0 0;padding:9px 11px;border-left:3px solid #a8b998;background:#f1f5ec;color:#63765d;font-size:8px;line-height:1.55}
 @media(max-width:760px){.comparison-controls{align-items:flex-start;flex-direction:column}.comparison-dimensions{margin-left:0}.comparison-summary{grid-template-columns:1fr 1fr 1fr}.comparison-summary strong{font-size:12px}}
 @media(max-width:420px){.comparison-summary{grid-template-columns:1fr}.comparison-summary>div{display:flex;justify-content:space-between;align-items:center}.comparison-summary strong{margin-top:0}}
+
+.signal-values{display:flex;align-items:center;gap:9px;margin-top:4px}
+.signal-values b{display:block;margin:0;color:#2f4934;font-size:22px;letter-spacing:-.04em}
+.signal-values>span{color:#9ca795;font-size:13px}
+.signal-delta b{display:block;font-size:17px;color:#6f8a60}
+.comparison-controls select{font-family:inherit;font-size:9px;font-weight:700}

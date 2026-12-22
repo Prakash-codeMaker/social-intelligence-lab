@@ -42,10 +42,14 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(script, /setAttribute\("aria-expanded", String\(open\)\)/);
   assert.match(index, /id="comparisonMetric"/);
   assert.match(index, /id="comparisonRows"/);
+  assert.match(index, /id="overviewBars"/);
+  assert.match(index, /id="overviewChange"/);
+  assert.match(script, /function renderOverviewSignal\(\)/);
+  assert.match(script, /overviewBars.*innerHTML/s);
+  assert.doesNotMatch(analytics, /\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|sessionStorage)\b/i);
   assert.match(script, /buildComparison\(metricKey\)/);
   assert.match(script, /comparisonMetric.*addEventListener\("change"/s);
   const analytics = await read("demo-preview/demo-analytics.js");
-  assert.doesNotMatch(analytics, /\\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|sessionStorage)\\b/i);
   const links = [...index.matchAll(/href=["']([^"']+)["']/g)].map(match => match[1]);
   assert.ok(links.every(link => link.startsWith("/") || link.startsWith("#") || link.startsWith("https://github.com/Prakash-codeMaker/social-intelligence-lab")),
     "public demo links must be local assets or the repository source");

@@ -87,10 +87,13 @@
           <div class="overview-grid">
             <article class="surface signal-card">
               <div class="surface-heading"><div><span class="eyebrow">SIGNAL WATCH</span><h3>What changed in the sample?</h3></div><span class="tag tag-context">Illustrative only</span></div>
-              <div class="signal-main"><div><small>INSTAGRAM · POST VIEWS</small><b>1,250 <span>→</span> 1,410</b><p>Two supplied weekly periods · same unit and scope</p></div><div class="signal-delta">+12.8%<small>descriptive change</small></div></div>
-              <div class="mini-chart" role="img" aria-label="Illustrative weekly post views increasing from 1,250 to 1,410">
+              <div class="signal-main">
+                <div><small>INSTAGRAM · POST VIEWS</small><div class="signal-values"><b id="overviewBaseline">1,250</b><span>→</span><b id="overviewLatest">1,410</b></div><p>Two supplied weekly periods · same unit and scope</p></div>
+                <div class="signal-delta"><b id="overviewChange">+12.8%</b><small>descriptive change</small></div>
+              </div>
+              <div class="mini-chart" role="img" aria-label="Illustrative weekly post views from 1,250 to 1,410">
                 <div class="chart-y"><span>1.5k</span><span>1.0k</span><span>0.5k</span></div>
-                <div class="chart-bars"><div><i style="height:66%"></i><small>Week 1</small></div><div><i style="height:74%"></i><small>Week 2</small></div><div><i style="height:70%"></i><small>Week 3</small></div><div><i style="height:82%"></i><small>Week 4</small></div></div>
+                <div class="chart-bars" id="overviewBars"></div>
               </div>
               <p class="surface-footnote">This is a change in customer-supplied sample rows, not market demand, revenue impact or causation.</p>
             </article>
