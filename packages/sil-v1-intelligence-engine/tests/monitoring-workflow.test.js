@@ -41,7 +41,7 @@ test("monitor rules are hidden from the report-delivery list", async () => {
 
 test("monitor alert events retain deterministic series and period identity", async () => {
   const agency = await read("src/agency.js");
-  assert.match(agency, /report\.report_id,alert\.entity_type,alert\.entity_key,alert\.platform,alert\.metric_key/);
+  assert.match(agency, /report\.report_id,alert\.entityType,alert\.entityKey,alert\.platform,alert\.metricKey/);
   assert.match(agency, /alert\.latestPeriod\.start,alert\.latestPeriod\.end/);
   assert.match(agency, /audit_event_id:alertEventId/);
   assert.match(agency, /deterministicMonitoringEventId\(alertKey\)/);
