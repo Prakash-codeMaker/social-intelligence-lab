@@ -160,8 +160,8 @@ export function createNeonIngestStore(sql) {
           obs.metric_value === null || obs.metric_value === undefined || obs.metric_value === "" ||
           !Number.isFinite(Number(obs.metric_value)) || Number(obs.metric_value) < 0 ||
           typeof obs.unit !== "string" || !obs.unit ||
-          typeof obs.period_start !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(obs.period_start) ||
-          typeof obs.period_end !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(obs.period_end) ||
+          !canonicalPolicyReviewDate(obs.period_start) ||
+          !canonicalPolicyReviewDate(obs.period_end) ||
           obs.period_end < obs.period_start ||
           typeof obs.observed_at !== "string" || Number.isNaN(Date.parse(obs.observed_at)) ||
           typeof obs.data_scope !== "string" || !obs.data_scope ||
