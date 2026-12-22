@@ -111,8 +111,11 @@ export function validateOutcomeRecord(input = {}) {
   }
   if (!metric || metric.length > 120) throw new TypeError("Enter an outcome metric (up to 120 characters)");
   if (baseline === null || current === null) throw new TypeError("Baseline and current values must be non-negative numbers");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(measuredOn) ||
-      new Date(measuredOn + "T00:00:00.000Z").toISOString().slice(0, 10) !== measuredOn) {
+  const measuredDate = /^\d{4}-\d{2}-\d{2}$/.test(measuredOn)
+    ? new Date(measuredOn + "T00:00:00.000Z")
+    : null;
+  if (!measuredDate || Number.isNaN(measuredDate.getTime()) ||
+      measuredDate.toISOString().slice(0, 10) !== measuredOn) {
     throw new TypeError("Enter a valid measurement date");
   }
   if (notes.length > 2000) throw new TypeError("Outcome notes must be 2,000 characters or fewer");
