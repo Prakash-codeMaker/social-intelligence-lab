@@ -1,0 +1,53 @@
+{
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/site.pack",
+      "destination": "https://social-intelligence-lvdpmpis5-im-prakashs-projects.vercel.app/site.pack"
+    },
+    {
+      "source": "/api/data",
+      "destination": "https://social-intelligence-lvdpmpis5-im-prakashs-projects.vercel.app/api/data"
+    },
+    {
+      "source": "/api/decision-brief",
+      "destination": "https://social-intelligence-lvdpmpis5-im-prakashs-projects.vercel.app/api/decision-brief"
+    },
+    {
+      "source": "/api/feeds-status",
+      "destination": "https://social-intelligence-lvdpmpis5-im-prakashs-projects.vercel.app/api/feeds-status"
+    },
+    {
+      "source": "/api/ingest",
+      "destination": "https://social-intelligence-lvdpmpis5-im-prakashs-projects.vercel.app/api/ingest"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/ingest",
+      "schedule": "30 3 * * *"
+    }
+  ]
+}

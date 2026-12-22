@@ -1,0 +1,41 @@
+# Source recovery status
+
+Updated: 2026-12-22
+
+## Deployments used as sources
+
+- Production web application: `social-intelligence-2cfla08mf-im-prakashs-projects.vercel.app` (deployment `dpl_EB8nxGKmiRUgNo7PMvqchkb9kQpf`).
+- Research API deployment: `social-intelligence-lvdpmpis5-im-prakashs-projects.vercel.app` (deployment `dpl_GphRM6JDbpsKGfU4fHYhTRRonV5q`).
+- Agency Desk review/approval preview: `social-intelligence-mj0jj5wi7-im-prakashs-projects.vercel.app` (deployment `dpl_aSwrb6gcAReMJSUy7tVwncAEpH85`).
+- Later staging role-sync patch: `social-intelligence-hpr8srt80-im-prakashs-projects.vercel.app` (deployment `dpl_8WNwxm4aRKTXwY3cqiJgGt3D9YQi`).
+
+## Recovered in this repository
+
+- Production front-end HTML, CSS and JavaScript fetched from the deployed public assets.
+- Production package manifest.
+- One complete billing cancel handler.
+- Research API `data.js`, `lib/feed-engine.js`, `lib/decision-brief.js`, package manifest and index page.
+- A separate copy of the Agency Desk preview overlay JavaScript, plus its matching HTML/CSS references.
+- The staging role-sync patch.
+- Vercel routing/cron configuration reconstructed from the deployment configuration response and verified rewrite destinations.
+
+## Known gaps — not falsely marked complete
+
+The Vercel source-file contents action truncates larger source files at roughly 1.5 KB of decoded content. The following deployed sources were identified but could not be retrieved in full through that endpoint:
+
+- Production billing: `src/api/billing/_lib.js`, `checkout.js`, `status.js`, `verify.js`, `webhook.js`.
+- Research API routes: `src/api/decision-brief.js`, `feeds-status.js`, and `ingest.js`.
+- Research data payload: `src/site.pack` (opaque binary response).
+- Image assets: `src/assets/evidence-review.webp`, `review-detail.webp`, and `team-collab.webp` (binary bytes were not returned losslessly by the available fetch path).
+- Compressed research modules from the separate module deployment: `analyst-audit.js.gz`, `analyst-insights.js.gz`, `research-dossier.js.gz`, and `research-workflow.js.gz`.
+
+These files remain on the original Vercel deployments. Do not delete those deployments or change production routing until these gaps are recovered from the original local source or a lossless Vercel deployment export.
+
+## Deployment and safety notes
+
+- The repository is currently public, as requested. Do not add secrets, credentials, private datasets or customer exports while it remains public.
+- No environment variable values, database credentials, cron secrets or payment secrets were copied into Git.
+- The preview Agency Desk overlay is stored separately and must not be assumed to be production code.
+- The main Vercel project has not been connected to this repository and no new production deployment has been triggered.
+- Before Vercel is linked, recover the missing files, reconcile the multi-deployment rewrites, add a root build/verification script, and test in a preview deployment.
+- Billing and social feed ingestion remain gated; deployment alone must not switch them on.

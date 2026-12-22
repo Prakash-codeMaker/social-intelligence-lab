@@ -1,0 +1,159 @@
+function parseCSV(text) {
+  const rows=[]; let row=[],field="",quoted=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){
+      if(c==='"'&&text[i+1]==='"'){field+='"';i++;}
+      else if(c==='"') quoted=false;
+      else field+=c;
+    } else if(c==='"') quoted=true;
+    else if(c===","){row.push(field);field="";}
+    else if(c==="\n"){row.push(field);rows.push(row);row=[];field="";}
+    else if(c!=="\r") field+=c;
+  }
+  if(quoted) throw new Error("The CSV contains an unclosed quote.");
+  if(field.length||row.length){row.push(field);rows.push(row);}
+  const headers=(rows.shift()||[]).map(h=>h.replace(/^\uFEFF/,"").trim().toLowerCase());
+  if(!headers.length||headers.some(h=>!h)) throw new Error("CSV header row is missing or contains an empty column name.");
+  if(new Set(headers).size!==headers.length) throw new Error("CSV contains duplicate column names. Keep each header unique.");
+  const records=rows.filter(r=>r.some(v=>String(v).trim()!=="")).map((r,index)=>{
+    if(r.length>headers.length) throw new Error("CSV row "+(index+2)+" contains more values than the header.");
+    const item=Object.create(null);
+    headers.forEach((h,i)=>{item[h]=String(r[i]??"").trim();});
+    return item;
+  });
+  Object.defineProperty(records,"headers",{value:headers,enumerable:false});
+  return records;
+}
+function val(row,...keys) { for(const key of keys){if(row[key]!==undefined&&row[key]!=="")return row[key];} return ""; }
+function validDate(s) {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d=new Date(s+"T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0,10)===s;
+}
+async function sha256(value) {
+  const bytes=new TextEncoder().encode(value);
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function quantile(values, fraction) {
+  if (!values.length) return 0;
+  const position=(values.length-1)*fraction;
+  const lower=Math.floor(position), upper=Math.ceil(position);
+  if(lower===upper) return values[lower];
+  return values[lower]+(values[upper]-values[lower])*(position-lower);
+}
+export function parseCsvText(text) { return parseCSV(text); }
+
+export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,workspace}={}) {
+  const rawRows=parseCSV(csvText);
+  if(!rawRows.length) throw new Error("The CSV has no data rows.");
+  if(rawRows.length>2000) throw new Error("This beta supports up to 2,000 rows per import.");
+  if(!dataset?.dataset_id||!organization?.org_id||!workspace?.workspace_id) throw new Error("Select a valid dataset and workspace.");
+  const metricKeys=new Set(metrics.map(m=>m.metric_key));
+  const knownColumns=new Set(["platform","platform_name","entity_type","entity_name","brand","creator","topic","entity_key","topic_key","metric_key","metric_value","value","metric_unit","unit","period_start","date","period_end","observed_at","sample_size","data_scope","scope","source_reference"]);
+  const unknownColumns=(rawRows.headers||[]).filter(header=>!knownColumns.has(header));
+  const rawContentColumns=unknownColumns.filter(header=>/(caption|comment|post.?text|raw.?text|message|password|access.?token|email)/i.test(header));
+  const entityTypes=new Set(["brand","product","creator","topic","campaign","content_group","audience_segment","other"]);
+  const prepared=[],errors=[],seenFingerprints=new Set(),reviewRows=[],rejectedRows=[],metadataRows=[];
+  let duplicateRowsInFile=0,missingSourceReference=0,missingSampleSize=0,defaultedObservedAt=0;
+  let longReportingPeriods=0,futureReportingPeriods=0,observationBeforePeriod=0,syntheticDemoRows=0;
+  const today=new Date().toISOString().slice(0,10);
+  for(let i=0;i<rawRows.length;i++){
+    const row=rawRows[i],line=i+2;
+    const platform=val(row,"platform","platform_name").toLowerCase();
+    const entityType=(val(row,"entity_type")||"other").toLowerCase();
+    const entityName=val(row,"entity_name","brand","creator","topic");
+    const metricKey=val(row,"metric_key");
+    const metricRaw=val(row,"metric_value","value");
+    const metricValue=metricRaw===""?Number.NaN:Number(metricRaw);
+    const metricUnit=val(row,"metric_unit","unit");
+    const start=val(row,"period_start","date"),end=val(row,"period_end","date");
+    const dataScope=val(row,"data_scope","scope");
+    const problems=[],problemFields=[];
+    if(!platform){problems.push("platform is required");problemFields.push("platform");}
+    if(!entityName){problems.push("entity_name is required");problemFields.push("entity_name");}
+    if(!entityTypes.has(entityType)){problems.push("entity_type must be a supported value");problemFields.push("entity_type");}
+    if(!metricKeys.has(metricKey)){problems.push("metric_key must match a known workspace definition");problemFields.push("metric_key");}
+    if(!Number.isFinite(metricValue)){problems.push("metric_value must be numeric");problemFields.push("metric_value");}
+    if(!metricUnit){problems.push("metric_unit is required");problemFields.push("metric_unit");}
+    if(!validDate(start)){problems.push("period_start must be a real YYYY-MM-DD date");problemFields.push("period_start");}
+    if(!validDate(end)){problems.push("period_end must be a real YYYY-MM-DD date");problemFields.push("period_end");}
+    if(validDate(start)&&validDate(end)&&end<start){problems.push("period_end cannot precede period_start");problemFields.push("period_start","period_end");}
+    if(!dataScope){problems.push("data_scope is required");problemFields.push("data_scope");}
+    const metricDefinition=metrics.find(m=>m.metric_key===metricKey);
+    if(metricDefinition?.unit_family==="count"&&(!Number.isSafeInteger(metricValue)||metricValue<0)){problems.push("metric_value must be a non-negative whole number for this metric");problemFields.push("metric_value");}
+    if(metricDefinition?.unit_family==="ratio"&&metricValue<0){problems.push("metric_value must be non-negative for this metric");problemFields.push("metric_value");}
+    if(problems.length){errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:Array.from(new Set(problemFields)),problems});continue;}
+    const observed=val(row,"observed_at")||end+"T23:59:59Z";
+    const observedDate=new Date(observed);
+    if(Number.isNaN(observedDate.getTime())){const problems=["observed_at must be a valid date-time"];errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:["observed_at"],problems});continue;}
+    const sampleRaw=val(row,"sample_size"),sample=sampleRaw?Number(sampleRaw):null;
+    if(sample!==null&&(!Number.isInteger(sample)||sample<0)){const problems=["sample_size must be a non-negative whole number"];errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:["sample_size"],problems});continue;}
+    if(dataScope==="synthetic_demo_only"||String(val(row,"source_reference")||"").startsWith("SYNTHETIC-DEMO-NOT-REAL"))syntheticDemoRows++;
+    const metadataFields=[],metadataProblems=[];
+    if(!val(row,"source_reference")){missingSourceReference++;metadataFields.push("source_reference");metadataProblems.push("source_reference is missing");}
+    if(sample===null){missingSampleSize++;metadataFields.push("sample_size");metadataProblems.push("sample_size is missing");}
+    if(metadataFields.length)metadataRows.push({rowIndex:i,line,row,fields:metadataFields,problems:metadataProblems});
+    if(!val(row,"observed_at"))defaultedObservedAt++;
+    const periodDays=(Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000;
+    if(periodDays>366)longReportingPeriods++;
+    if(end>today)futureReportingPeriods++;
+    if(observedDate.toISOString().slice(0,10)<start)observationBeforePeriod++;
+    const normalized={
+      org_id:organization.org_id,workspace_id:workspace.workspace_id,dataset_id:dataset.dataset_id,
+      client_id:dataset.client_id||null,import_id:null,source_connection_id:null,
+      platform,entity_type:entityType,entity_key:val(row,"entity_key")||null,
+      entity_name:entityName.slice(0,180),topic_key:val(row,"topic_key")||null,
+      metric_key:metricKey,metric_value:metricValue,metric_unit:metricUnit.slice(0,48),
+      period_start:start,period_end:end,observed_at:observedDate.toISOString(),
+      sample_size:sample,data_scope:dataScope.slice(0,220),collection_method:"customer_upload",
+      coverage_note:"Customer-supplied aggregate metric; source coverage is not independently verified.",
+      quality_score:null,rights_status:"customer_owned",permitted_uses:["workspace_analysis"],
+      license_reference:null,source_reference:(val(row,"source_reference")||"").slice(0,500)||null,
+      raw_content_retained:false,expires_at:null,
+      dimensions:{},quality_flags:{origin:"customer_upload",source_claims_unverified:true}
+    };
+    normalized.record_fingerprint=await sha256(JSON.stringify(normalized));
+    if(seenFingerprints.has(normalized.record_fingerprint)){duplicateRowsInFile++;continue;}
+    seenFingerprints.add(normalized.record_fingerprint);
+    prepared.push(normalized);
+    reviewRows.push({line,record:normalized});
+  }
+  const byGroup=new Map();
+  for(const item of reviewRows){
+    const r=item.record,key=[r.platform,r.metric_key,r.metric_unit,r.data_scope,r.collection_method].join("|");
+    if(!byGroup.has(key))byGroup.set(key,[]);
+    byGroup.get(key).push({line:item.line,value:r.metric_value});
+  }
+  const outlierLines=new Set();
+  for(const group of byGroup.values()){
+    if(group.length<8)continue;
+    const values=group.map(item=>item.value).sort((a,b)=>a-b);
+    const q1=quantile(values,.25),q3=quantile(values,.75),spread=q3-q1;
+    if(spread<=0)continue;
+    const lower=q1-1.5*spread,upper=q3+1.5*spread;
+    for(const item of group)if(item.value<lower||item.value>upper)outlierLines.add(item.line);
+  }
+  const alerts=[];
+  const add=(severity,title,detail)=>alerts.push({severity,title,detail});
+  if(unknownColumns.length)add("info","Unrecognized columns will be ignored",unknownColumns.length+" column(s) are not part of the import schema: "+unknownColumns.join(", ")+". Their values are not sent to the database.");
+  if(rawContentColumns.length)add("review","The file contains non-metric content columns",rawContentColumns.join(", ")+" will be ignored. Remove raw post text, captions, comments, credentials or personal information from the source file before sharing it.");
+  if(syntheticDemoRows)add("review","Synthetic demonstration rows detected",syntheticDemoRows+" rows are explicitly marked as fabricated demo data. Use them only for workflow testing, never as client results or real performance evidence.");
+  if(duplicateRowsInFile)add("info","Repeated rows inside this file",duplicateRowsInFile+" repeated rows will be skipped.");
+  if(missingSourceReference)add("review","Source references are missing",missingSourceReference+" valid rows have no source reference. Add export references where available.");
+  if(missingSampleSize)add("review","Sample-size context is missing",missingSampleSize+" valid rows have no sample_size. Their representativeness cannot be assessed from the import.");
+  if(defaultedObservedAt)add("info","Observation timestamps will be defaulted",defaultedObservedAt+" valid rows omit observed_at and will use the end of their reporting period.");
+  if(longReportingPeriods)add("review","Long reporting periods detected",longReportingPeriods+" valid rows span more than 366 days. Confirm this is intentional.");
+  if(futureReportingPeriods)add("review","Future reporting periods detected",futureReportingPeriods+" valid rows end after today's date. Check the selected reporting window.");
+  if(observationBeforePeriod)add("review","Observation timestamps precede their period",observationBeforePeriod+" valid rows have observed_at earlier than period_start.");
+  if(outlierLines.size)add("review","Potential numeric outliers detected",outlierLines.size+" rows fall outside a 1.5 x IQR range within a comparable metric group of at least eight rows. This is a review hint, not an automatic rejection.");
+  if(errors.length)add("hold","Rows will be rejected",errors.length+" rows fail the required schema or value checks. The remaining valid rows can still be imported after review.");
+  return {
+    rawRows,prepared,errors,duplicateRowsInFile,rejectedRows,metadataRows,
+    stats:{totalRows:rawRows.length,validUniqueRows:prepared.length,duplicateRowsInFile,rejectedRows:errors.length,
+      missingSourceReference,missingSampleSize,defaultedObservedAt,longReportingPeriods,futureReportingPeriods,
+      observationBeforePeriod,potentialOutliers:outlierLines.size,syntheticDemoRows,unknownColumns,rawContentColumns,alerts,
+      previewRows:reviewRows.slice(0,8).map(({line,record})=>({line,platform:record.platform,entity:record.entity_name,metric:record.metric_key,value:record.metric_value,unit:record.metric_unit,period:record.period_start+" to "+record.period_end,source:record.source_reference||"Not supplied"}))}
+  };
+}
