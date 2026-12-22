@@ -58,3 +58,10 @@ test("decision brief does not surface policy-held observations as V1 insights", 
 
   assert.deepEqual(brief.insights, []);
 });
+
+test("decision brief propagates its clock to generated insight provenance", () => {
+  const now = new Date("2026-12-22T20:30:00.000Z");
+  const brief = buildDecisionBrief({ observations, now });
+  assert.equal(brief.generated_at, "2026-12-22T20:30:00.000Z");
+  assert.equal(brief.insights[0].generatedAt, "2026-12-22T20:30:00.000Z");
+});
