@@ -192,3 +192,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 @media(max-width:760px){.demo-shell{display:block}.demo-sidebar{display:none}.demo-topbar{height:60px;padding:0 16px}.mobile-brand{display:flex;align-items:center;gap:8px;color:#34513a;font-size:12px}.mobile-brand .brand-mark{width:24px;height:24px}.breadcrumb{display:none}.topbar-actions{gap:9px}.sample-badge{font-size:7px;padding:6px 7px}.tour-button{font-size:9px}.topbar-cta{font-size:8px;padding:8px}.demo-content{padding:25px 16px 20px}.demo-welcome{align-items:flex-start;flex-direction:column;gap:14px}.welcome-meta{width:100%}.tour-callout{align-items:flex-start;flex-direction:column}.tour-controls{width:100%;justify-content:flex-end}.section-heading{align-items:flex-start;flex-direction:column}.client-grid{grid-template-columns:1fr}.report-brief{align-items:stretch;flex-direction:column}.brief-progress{width:100%;flex:auto}.report-row{flex-wrap:wrap}.report-row>div{min-width:calc(100% - 55px)}.report-row .tag{margin-left:39px}.data-flow{flex-wrap:wrap;justify-content:flex-start}.data-flow>div{width:40%}.data-flow>i{display:none}.demo-footer{flex-direction:column}.answer-grid{grid-template-columns:1fr}}
 @media(max-width:420px){.topbar-cta{display:none}.metric-grid{gap:8px}.metric-card{padding:12px}.metric-card>strong{font-size:24px}.sample-badge{letter-spacing:.03em}.demo-welcome h1{font-size:35px}.data-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+.mobile-nav{display:none}
+@media(max-width:760px){
+ .mobile-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:8px 12px;background:#fbfcf8;border-bottom:1px solid var(--line)}
+ .mobile-nav .nav-item{justify-content:center;gap:6px;padding:9px 4px;font-size:9px;border-radius:8px}
+ .mobile-nav .nav-item>span{width:auto;font-size:9px}
+ .mobile-nav .nav-item kbd{display:none}
+}
