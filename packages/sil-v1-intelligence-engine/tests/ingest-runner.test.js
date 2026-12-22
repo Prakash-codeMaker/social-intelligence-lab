@@ -191,14 +191,14 @@ test("enforces source-specific daily API call limits before creating a run", asy
   assert.equal(store.state.created.length, 0);
 });
 
-test("explicit null metric values are rejected before storage", async () => {
+test("non-numeric metric values are rejected before storage", async () => {
   const store = makeStore();
   store.writeObservations = async () => {
     const { createNeonIngestStore } = await import("../../../research-api/src/lib/ingest-runner.js");
     const fakeSql = async () => [];
     const neonStore = createNeonIngestStore(fakeSql);
     await neonStore.writeObservations(validBlueskySource(), {
-      observations: [{ ...aggregateBatch.observations[0], metric_value: null }],
+      observations: [{ ...aggregateBatch.observations[0], metric_value: "4" }],
     }, new Date("2026-12-22T00:00:00.000Z"));
   };
   const result = await processSourceRun({
@@ -210,4 +210,16 @@ test("explicit null metric values are rejected before storage", async () => {
 
   assert.equal(result.status, "failed");
   assert.equal(result.error.code, "invalid_observation");
+});
+
+test("invalid calendar dates are rejected before database insertion", async () => {
+  const { createNeonIngestStore } = await import("../../../research-api/src/lib/ingest-runner.js");
+  const fakeSql = async () => [];
+  const neonStore = createNeonIngestStore(fakeSql);
+  await assert.rejects(
+    () => neonStore.writeObservations(validBlueskySource(), {
+      observations: [{ ...aggregateBatch.observations[0], period_start: "2026-02-30" }],
+    }, new Date("2026-12-22T00:00:00.000Z")),
+    (error) => error.code === "invalid_observation"
+  );
 });
