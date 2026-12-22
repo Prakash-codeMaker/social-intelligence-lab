@@ -1011,6 +1011,162 @@ async function createReport(form) {
   }).select("report_id"));
   await loadWorkspace();navTo("reports");toast("Report brief saved as draft.");
 }
+
+function workflowNumber(value) {
+  return Number(value).toLocaleString("en-IN",{maximumFractionDigits:2});
+}
+function renderClientWorkflow(report, dataset, client, records, comparisons, events) {
+  const panel=$("reportHistoryPanel");
+  const config=report.report_config||{};
+  const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
+  const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
+  const latestReview=latestWorkflowReview(events);
+  const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const coverageKeys=["source_reference","sample_size","rights_status","permitted_uses","metric_definition"];
+  const coverage=coverageKeys.map(key=>insights.fields.find(item=>item.key===key)).filter(Boolean);
+  const coverageHtml=coverage.map(item=>'<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(item.label)+'</strong><small>'+esc(item.present)+' / '+esc(insights.total)+' records · '+esc(item.note)+'</small></div><span class="ag-pill '+(item.percent!==100?"warn":"")+'">'+(item.percent===null?"No rows":esc(item.percent)+"%")+'</span></div>').join("");
+  const compareRows=comparisons.map(item=>{
+    const delta=item.percentDifference===null?"Not calculable":(item.percentDifference>0?"+":"")+workflowNumber(item.percentDifference)+"%";
+    return '<tr><td>'+esc(item.competitor)+'</td><td>'+esc(item.platform)+' · '+esc(item.metricKey)+' ('+esc(item.unit)+')</td><td>'+esc(item.periodStart)+' → '+esc(item.periodEnd)+'</td><td>'+workflowNumber(item.primaryMean)+' <small>'+item.primaryRecordCount+' rows</small></td><td>'+workflowNumber(item.competitorMean)+' <small>'+item.competitorRecordCount+' rows</small></td><td><b>'+esc(delta)+'</b></td></tr>';
+  }).join("");
+  const reviewHistory=reviewEvents.map(event=>{
+    const meta=event.metadata||{};
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(String(meta.decision||"review").replaceAll("_"," "))+'</strong><small>'+formatDate(event.occurred_at)+' · '+esc(meta.notes||"No reviewer note")+'</small></div><span class="ag-pill">'+esc(meta.reviewer_label||"Analyst")+'</span></div>';
+  }).join("");
+  const outcomeHistory=outcomeEvents.map(event=>{
+    const meta=event.metadata||{};
+    const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"%";
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small></div><span class="ag-pill muted">Client-reported</span></div>';
+  }).join("");
+  const workflowStatus=latestReview?.metadata?.decision||"pending_review";
+  panel.hidden=false;
+  panel.innerHTML=`
+    <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(String(workflowStatus).replaceAll("_"," "))}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
+    <div class="ag-grid-two">
+      <div class="ag-section-card"><div class="ag-section-title"><h4>Brief definition</h4><span class="ag-pill muted">Saved scope</span></div>
+        <p class="ag-help"><b>Business question:</b> ${esc(config.business_question||"Not specified")}</p>
+        <p class="ag-help"><b>Primary entity:</b> ${esc(config.primary_entity||client?.name||"Not specified")}</p>
+        <p class="ag-help"><b>Competitors requested:</b> ${esc((config.competitor_names||[]).join(", ")||"None")}</p>
+        <p class="ag-help"><b>Evidence set:</b> ${insights.total} records · ${insights.platformCount} platforms · ${insights.entityCount} entities · ${records.truncated?"Review limit reached":"Complete within current retrieval limit"}</p>
+      </div>
+      <div class="ag-section-card"><div class="ag-section-title"><h4>Evidence coverage</h4><span class="ag-pill">${coverage.length} checks</span></div>
+        <div class="ag-activity">${coverageHtml}</div>
+        <p class="ag-help">Coverage measures whether metadata is present. It does not certify data authenticity, rights, quality or representativeness.</p>
+      </div>
+    </div>
+    <div class="ag-section-card"><div class="ag-section-title"><h4>Competitor comparison</h4><span class="ag-pill">${comparisons.length} matched comparisons</span></div>
+      <p class="ag-help">Only exact matches for platform, metric, unit, scope, collection method and reporting period are compared. Means are descriptive of supplied rows, not market share or causal performance.</p>
+      ${compareRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Competitor</th><th>Metric group</th><th>Period</th><th>'+esc(config.primary_entity||client?.name||"Primary entity")+'</th><th>Competitor mean</th><th>Difference</th></tr></thead><tbody>'+compareRows+'</tbody></table></div>':empty("No comparable competitor observations","No exact matching entity, metric, platform, unit, scope, method and period pair was found. No substitute estimate was created.")}
+    </div>
+    <div class="ag-grid-two">
+      <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(String(workflowStatus).replaceAll("_"," "))}</span></div>
+        <form id="analystReviewForm" class="ag-form">
+          <input type="hidden" name="report_id" value="${esc(report.report_id)}">
+          <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="approved">Approve for client delivery</option><option value="changes_requested">Request changes</option></select></label>
+          <label class="ag-field">Reviewer notes<textarea name="notes" required minlength="10" maxlength="2000" placeholder="Explain why the evidence is ready, or what must be corrected."></textarea></label>
+          <div class="ag-form-actions"><span class="ag-help">Approval is internal only; it does not publish or email the report.</span><button class="ag-button ag-button-primary" type="submit">Record review →</button></div>
+        </form>
+        <div class="ag-activity">${reviewHistory||empty("No review recorded","An analyst must review evidence limitations and comparison eligibility before client delivery.")}</div>
+      </div>
+      <div class="ag-section-card"><div class="ag-section-title"><h4>Track business outcome</h4><span class="ag-pill muted">Post-delivery</span></div>
+        <form id="outcomeForm" class="ag-form">
+          <input type="hidden" name="report_id" value="${esc(report.report_id)}">
+          <label class="ag-field">Outcome<select name="outcome" class="ag-select" required><option value="achieved">Achieved</option><option value="partially_achieved">Partially achieved</option><option value="not_achieved">Not achieved</option><option value="inconclusive">Inconclusive</option></select></label>
+          <label class="ag-field">First-party KPI<input name="metric" required maxlength="120" placeholder="e.g. Qualified enquiries"></label>
+          <div class="ag-form-row"><label class="ag-field">Baseline<input name="baseline" type="number" min="0" step="any" required></label><label class="ag-field">Current result<input name="current" type="number" min="0" step="any" required></label></div>
+          <label class="ag-field">Measurement date<input name="measured_on" type="date" required value="${new Date().toISOString().slice(0,10)}"></label>
+          <label class="ag-field">Outcome notes<textarea name="notes" maxlength="2000" placeholder="Source of measurement, context and caveats."></textarea></label>
+          <div class="ag-form-actions"><span class="ag-help">Client-reported measurement; association does not prove causation.</span><button class="ag-button ag-button-primary" type="submit">Record outcome →</button></div>
+        </form>
+        <div class="ag-activity">${outcomeHistory||empty("No outcome tracked yet","Record a first-party KPI after the client acts on the report. Keep attribution claims conservative.")}</div>
+      </div>
+    </div>
+    <p class="ag-help">Reviews and outcome entries are appended to the private workspace audit log. This workflow does not send client communications or grant external sharing access.</p>
+  `;
+}
+
+async function openClientWorkflow(reportId) {
+  const panel=$("reportHistoryPanel");
+  const report=state.reports.find(item=>item.report_id===reportId);
+  if(!report)throw new Error("Saved report not found.");
+  const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
+  if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  const client=state.clients.find(item=>item.client_id===dataset.client_id)||null;
+  panel.hidden=false;
+  panel.innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading evidence, comparisons and review history…</div>';
+  const [records,events]=await Promise.all([
+    fetchReportRows(dataset.dataset_id,10000),
+    query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at,actor_subject")
+      .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+      .eq("target_type","saved_report").eq("target_id",reportId)
+      .order("occurred_at",{ascending:false}).limit(100))
+  ]);
+  const config=report.report_config||{};
+  const comparisons=buildCompetitorComparisons({
+    rows:records.rows,
+    primaryEntityName:config.primary_entity||client?.name||"",
+    competitors:Array.isArray(config.competitor_names)?config.competitor_names:[]
+  });
+  renderClientWorkflow(report,dataset,client,records,comparisons,events);
+}
+
+async function recordAnalystReview(form) {
+  const fd=new FormData(form);
+  const reportId=String(fd.get("report_id")||"");
+  const report=state.reports.find(item=>item.report_id===reportId);
+  const decision=String(fd.get("decision")||"");
+  const notes=String(fd.get("notes")||"").trim();
+  if(!report||!["approved","changes_requested"].includes(decision))throw new Error("Select a valid report decision.");
+  if(notes.length<10||notes.length>2000)throw new Error("Reviewer notes must be between 10 and 2,000 characters.");
+  const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
+  const records=dataset?await fetchReportRows(dataset.dataset_id,10000):{rows:[],truncated:false};
+  const client=state.clients.find(item=>item.client_id===dataset?.client_id)||null;
+  const comparisons=buildCompetitorComparisons({
+    rows:records.rows,primaryEntityName:report.report_config?.primary_entity||client?.name||"",
+    competitors:Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[]
+  });
+  const evidence=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  await query(neon.from("audit_events").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    action:"report.analyst.reviewed",target_type:"saved_report",target_id:reportId,
+    metadata:{
+      review_schema:"sil/analyst-review/v1",decision,notes,
+      reviewer_label:state.user.email||"Workspace analyst",
+      dataset_id:dataset?.dataset_id||null,
+      record_count:records.rows.length,partial:records.truncated,
+      matched_comparison_groups:comparisons.length,
+      evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
+    }
+  }).select("audit_event_id").single());
+  await openClientWorkflow(reportId);
+  toast(decision==="approved"?"Internal analyst approval recorded.":"Changes requested and recorded.");
+}
+
+async function recordOutcome(form) {
+  const fd=new FormData(form);
+  const reportId=String(fd.get("report_id")||"");
+  const report=state.reports.find(item=>item.report_id===reportId);
+  if(!report)throw new Error("Saved report not found.");
+  const outcome=validateOutcomeRecord({
+    outcome:fd.get("outcome"),metric:fd.get("metric"),baseline:fd.get("baseline"),
+    current:fd.get("current"),measuredOn:fd.get("measured_on"),notes:fd.get("notes")
+  });
+  const difference=outcome.current-outcome.baseline;
+  const percent=outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null;
+  await query(neon.from("audit_events").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    action:"report.outcome.recorded",target_type:"saved_report",target_id:reportId,
+    metadata:{
+      outcome_schema:"sil/client-outcome/v1",...outcome,measured_on:outcome.measuredOn,
+      absolute_change:Number(difference.toFixed(4)),percent_change:percent,
+      evidence_type:"client_reported_first_party_kpi",
+      attribution_note:"This is a reported before/after measurement. It does not establish that the report or action caused the change."
+    }
+  }).select("audit_event_id").single());
+  await openClientWorkflow(reportId);
+  toast("Client outcome recorded in the private audit history.");
+}
+
 async function refreshBillingStatus() {
   const pill=$("billingStatusPill"),copy=$("billingStatusCopy"),details=$("billingDetails"),start=$("billingStart"),cancel=$("billingCancel");
   if(!pill)return;
