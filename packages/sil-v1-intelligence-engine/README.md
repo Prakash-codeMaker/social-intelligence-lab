@@ -9,6 +9,7 @@ A source-agnostic, evidence-first analysis module for Social Intelligence Lab. I
 - Source-, platform-, segment-, metric-, unit- and scope-isolated trend analysis.
 - Historical median baseline and strictly validated minimum periods / change thresholds.
 - Deterministic insight timestamps through an injectable report clock for reproducible builds.
+- Confidence grading checks the sample-size floor across every period in the comparison, not just the latest point.
 - Strict numeric input handling: booleans and malformed values are not coerced into metrics or sample sizes.
 - Evidence periods, sample information, source scope and quality flags.
 - Demand-discovery, market-visibility and general market-intelligence guidance.
