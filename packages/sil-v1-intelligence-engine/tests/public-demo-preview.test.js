@@ -25,7 +25,7 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(data, /data_scope: "synthetic_demo_only"/);
   assert.match(data, /SYNTHETIC-DEMO-NOT-REAL/);
   assert.ok(css.includes(".demo-shell"));
-  assert.deepEqual(names.sort(), ["README.md", "demo.css", "demo.html", "demo.js", "demo-data.js", "index.html"].sort());
+  assert.deepEqual(names.sort(), ["README.md", "demo-analytics.js", "demo.css", "demo.html", "demo.js", "demo-data.js", "index.html"].sort());
   const clientCards = [...index.matchAll(/<article class="client-card">([\s\S]*?)<\/article>/g)];
   assert.equal(clientCards.length, 3, "all three sample client cards must be present");
   for (const [indexInList, card] of clientCards.entries()) {
@@ -40,6 +40,12 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(index, /No approval, client record or audit event is written/);
   assert.match(script, /const panel = \$\("reviewGateDetails"\)/);
   assert.match(script, /setAttribute\("aria-expanded", String\(open\)\)/);
+  assert.match(index, /id="comparisonMetric"/);
+  assert.match(index, /id="comparisonRows"/);
+  assert.match(script, /buildComparison\(metricKey\)/);
+  assert.match(script, /comparisonMetric.*addEventListener\("change"/s);
+  const analytics = await read("demo-preview/demo-analytics.js");
+  assert.doesNotMatch(analytics, /\\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|sessionStorage)\\b/i);
   const links = [...index.matchAll(/href=["']([^"']+)["']/g)].map(match => match[1]);
   assert.ok(links.every(link => link.startsWith("/") || link.startsWith("#") || link.startsWith("https://github.com/Prakash-codeMaker/social-intelligence-lab")),
     "public demo links must be local assets or the repository source");

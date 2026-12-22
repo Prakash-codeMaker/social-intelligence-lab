@@ -233,3 +233,25 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 .review-gate-next>b{color:#52674d;font-size:9px}
 .review-gate-next ol{margin:8px 0 0;padding-left:18px;color:#788574;font-size:8px;line-height:1.8}
 @media(max-width:760px){.review-gate-list{grid-template-columns:1fr}.review-gate-heading{align-items:flex-start}}
+
+/* Interactive, completeness-aware comparison explorer. */
+.comparison-explorer{padding:15px;border:1px solid #e4eadf;border-radius:11px;background:#fafbf7;margin:10px 0}
+.comparison-heading p{margin:4px 0 0;color:#8b9688;font-size:8px;line-height:1.5}
+.comparison-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 12px;border:1px solid #e8ece3;border-radius:9px;background:#fff}
+.comparison-controls label{font-size:8px;color:#758273;font-weight:800}
+.comparison-controls select{min-width:155px;padding:8px 29px 8px 10px;border:1px solid #dfe6d9;border-radius:8px;background:#fbfcf8;color:#405a40;font:700 9px inherit}
+.comparison-dimensions{margin-left:auto;color:#96a092;font-size:8px}
+.comparison-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.comparison-summary>div{padding:10px 12px;border:1px solid #e8ece4;border-radius:8px;background:#fff}
+.comparison-summary small,.comparison-summary strong{display:block}
+.comparison-summary small{font-size:7px;letter-spacing:.1em;color:#9aa494;font-weight:850}
+.comparison-summary strong{margin-top:4px;color:#456341;font-size:15px;letter-spacing:-.03em}
+.comparison-explorer table{min-width:640px}
+.comparison-explorer td{font-size:8px}
+.comparison-explorer td b{color:#50664b}
+.coverage-pill{display:inline-flex;padding:4px 7px;border-radius:99px;white-space:nowrap;font-size:7px;font-weight:800}
+.coverage-pill.complete{background:#edf3e8;color:#607d55}
+.coverage-pill.incomplete{background:#f7f0e2;color:#9b7e4d}
+.comparison-interpretation{margin:10px 0 0;padding:9px 11px;border-left:3px solid #a8b998;background:#f1f5ec;color:#63765d;font-size:8px;line-height:1.55}
+@media(max-width:760px){.comparison-controls{align-items:flex-start;flex-direction:column}.comparison-dimensions{margin-left:0}.comparison-summary{grid-template-columns:1fr 1fr 1fr}.comparison-summary strong{font-size:12px}}
+@media(max-width:420px){.comparison-summary{grid-template-columns:1fr}.comparison-summary>div{display:flex;justify-content:space-between;align-items:center}.comparison-summary strong{margin-top:0}}

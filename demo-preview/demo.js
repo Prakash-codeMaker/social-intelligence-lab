@@ -1,4 +1,5 @@
 import { sampleRows, serializeSampleCsv } from "./demo-data.js";
+import { buildComparison } from "./demo-analytics.js";
 const $ = (id) => document.getElementById(id);
 const titles = {
   overview: ["Make better decisions<br><em>with evidence.</em>", "Bring client data, competitor context and business outcomes into one clear workflow."],
@@ -51,6 +52,26 @@ function renderSampleRows() {
   body.innerHTML = sampleRows.slice(0, 9).map(row =>
     '<tr><td>' + escapeHtml(row.platform.charAt(0).toUpperCase() + row.platform.slice(1)) + '</td><td><b>' + escapeHtml(row.entity_name) + '</b></td><td>' + escapeHtml(row.metric_key.replaceAll("_", " ")) + '</td><td>' + Number(row.metric_value).toLocaleString("en-IN") + ' ' + escapeHtml(row.metric_unit) + '</td><td>' + escapeHtml(row.period_start) + ' – ' + escapeHtml(row.period_end) + '</td><td><span class="scope-pill">Synthetic demo</span></td><td>Fictional sample</td></tr>'
   ).join("");
+}
+function renderComparison(metricKey = $("comparisonMetric").value) {
+  const comparison = buildComparison(metricKey);
+  const completeLabel = comparison.completeSeries + " of " + comparison.totalSeries;
+  $("comparisonComplete").textContent = completeLabel;
+  $("comparisonWindow").textContent = comparison.periods[0].label + "–" + comparison.periods[1].label + " 2026";
+  $("comparisonUnit").textContent = comparison.unit.charAt(0).toUpperCase() + comparison.unit.slice(1);
+  $("comparisonRows").innerHTML = comparison.series.map(item => {
+    const baseline = item.baselineValue === null ? "Unavailable" : item.baselineValue.toLocaleString("en-IN") + " " + comparison.unit;
+    const latest = item.latestValue === null ? "Unavailable" : item.latestValue.toLocaleString("en-IN") + " " + comparison.unit;
+    const change = item.change === null
+      ? "—"
+      : (item.change > 0 ? "+" : "") + item.change.toLocaleString("en-IN") + " " + comparison.unit
+        + (item.changePercent === null ? "" : " (" + (item.changePercent > 0 ? "+" : "") + item.changePercent.toFixed(1) + "%)");
+    const coverage = item.complete ? '<span class="coverage-pill complete">2 / 2 periods</span>' : '<span class="coverage-pill incomplete">1 / 2 periods</span>';
+    return '<tr><td><b>' + escapeHtml(item.entityName) + '</b></td><td>' + baseline + '</td><td>' + latest + '</td><td>' + change + '</td><td>' + coverage + '</td></tr>';
+  }).join("");
+  $("comparisonInterpretation").textContent = comparison.completeSeries === comparison.totalSeries
+    ? "All " + comparison.totalSeries + " entities have both accepted weekly observations. Change is descriptive only; the sample is not statistically representative."
+    : comparison.completeSeries + " of " + comparison.totalSeries + " entities have a complete two-period series. Incomplete entities are excluded from movement calculations rather than filled with zero.";
 }
 function renderTour() {
   const step = tour[currentTourStep];
@@ -172,4 +193,6 @@ $("closeReport").addEventListener("click", () => {
   $("reportPreview").hidden = true;
 });
 renderSampleRows();
+renderComparison();
+$("comparisonMetric").addEventListener("change", event => renderComparison(event.target.value));
 setView("overview");

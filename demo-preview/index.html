@@ -169,11 +169,34 @@
             <div class="surface-heading"><div><span class="eyebrow">SAMPLE CLIENT REPORT</span><h3>Brand pulse · Meridian Foods</h3><p>Illustrative summary, not a market claim.</p></div><button class="close-preview" id="closeReport" type="button" aria-label="Close report preview">×</button></div>
             <div class="report-answer"><span class="answer-label">THE QUESTION</span><b>Which content formats are associated with stronger engagement?</b><p>The sample CSV contains 18 rows, which normalize to 16 unique observations across two weeks after duplicate removal. The sample supports a workflow walkthrough, not a causal conclusion.</p></div>
             <div class="answer-grid"><div><small>BEST-SUPPORTED OBSERVATION</small><b>Instagram post views</b><strong>1,250 → 1,410</strong><p>+12.8% observed change in the sample.</p></div><div><small>WHAT IS MISSING</small><b>Source verification</b><strong>Not established</strong><p>References are customer supplied; underlying platform exports have not been independently authenticated.</p></div></div>
-            <div class="comparison-demo">
-              <div class="comparison-heading"><div><span class="answer-label">LIKE-FOR-LIKE COMPARISON</span><b>Instagram · post views · same two weekly periods</b></div><span class="tag tag-context">MATCHED DIMENSIONS</span></div>
-              <div class="table-wrap"><table><thead><tr><th>Period</th><th>Meridian Foods</th><th>Rival Harvest</th><th>Green Table</th></tr></thead><tbody><tr><td>02–08 Nov</td><td>1,250 views</td><td>1,190 views</td><td>1,010 views</td></tr><tr><td>09–15 Nov</td><td>1,410 views</td><td>1,320 views</td><td>1,140 views</td></tr></tbody></table></div>
-              <p class="surface-footnote">All rows shown share the same platform, metric, unit, scope, collection method and reporting period. This table demonstrates the comparison layout only: the live engine excludes synthetic_demo_only rows from actual client comparisons. Values are not market share or causal performance.</p>
-            </div>
+            <section class="comparison-explorer" aria-labelledby="comparisonExplorerTitle">
+              <div class="comparison-heading">
+                <div><span class="answer-label">INTERACTIVE EVIDENCE EXPLORER</span><b id="comparisonExplorerTitle">Inspect one normalized metric at a time</b><p>Switch metrics to see accepted observations, period movement and missing coverage.</p></div>
+                <span class="tag tag-context">SAMPLE ONLY</span>
+              </div>
+              <div class="comparison-controls">
+                <label for="comparisonMetric">Metric to compare</label>
+                <select id="comparisonMetric" name="comparisonMetric">
+                  <option value="post_views">Post views</option>
+                  <option value="likes">Likes</option>
+                  <option value="comments">Comments</option>
+                </select>
+                <span class="comparison-dimensions">Instagram · aggregate counts · weekly periods</span>
+              </div>
+              <div class="comparison-summary" aria-live="polite">
+                <div><small>COMPLETE SERIES</small><strong id="comparisonComplete">3 of 3</strong></div>
+                <div><small>PERIOD WINDOW</small><strong id="comparisonWindow">02–15 Nov 2026</strong></div>
+                <div><small>METRIC UNIT</small><strong id="comparisonUnit">Views</strong></div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Entity</th><th>02–08 Nov</th><th>09–15 Nov</th><th>Observed change</th><th>Coverage</th></tr></thead>
+                  <tbody id="comparisonRows"></tbody>
+                </table>
+              </div>
+              <p class="comparison-interpretation" id="comparisonInterpretation" aria-live="polite">All three entities have both accepted weekly observations for this metric.</p>
+              <p class="surface-footnote">The explorer reads the accepted sample rows after duplicate exclusion. Missing observations are shown as unavailable, never converted to zero. All values are synthetic and cannot support real competitor claims, market rankings or client decisions.</p>
+            </section>
             <div class="passport-mini"><span>✳</span><div><b>Evidence Passport attached</b><small>Record manifest, metric definitions, source coverage and interpretation limits.</small></div><span class="tag tag-context">DEMO PASSPORT</span></div>
             
             <button class="secondary-button" id="reviewFromReport" type="button" aria-expanded="false" aria-controls="reviewGateDetails">Inspect delivery gates →</button>
