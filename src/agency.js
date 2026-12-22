@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
-import { evaluateMonitoringRule, validateMonitoringRule } from "./monitoring-engine.js";
+import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
   parseCompetitorNames,
@@ -21,7 +21,7 @@ const neon = createClient({
 const state = {
   user: null, organization: null, workspace: null, sessionToken: "", tab: "overview",
   clients: [], datasets: [], metrics: [], imports: [], reports: [], sources: [],
-  monitorEvents: [],
+  monitorEvents: [], monitorMembers: [],
   recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: ""
 };
 const $ = (id) => document.getElementById(id);
@@ -108,7 +108,7 @@ async function loadWorkspace() {
     query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500))
   ]);
   state.clients=clients; state.datasets=datasets; state.metrics=metrics; state.imports=imports; state.reports=reports; state.sources=sources;
-  state.monitorEvents=[];
+  state.monitorEvents=[]; state.monitorMembers=[];
   state.recordCount=records.length;
   renderWorkspace();
 }
@@ -297,31 +297,24 @@ function renderReports() {
 }
 
 function latestMonitoringAlertEvents() {
-  const detections = new Map();
-  const latestStatus = new Map();
-  const ordered = [...state.monitorEvents].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
-  for (const event of ordered) {
-    if (event.target_type !== "monitoring_alert" || !event.target_id) continue;
-    if (event.action === "monitoring.alert.detected" && !detections.has(event.target_id)) detections.set(event.target_id,event);
-    if (["monitoring.alert.reviewed","monitoring.alert.resolved"].includes(event.action) && !latestStatus.has(event.target_id)) latestStatus.set(event.target_id,event);
-  }
-  return [...detections.entries()].map(([id,event]) => {
-    const statusEvent=latestStatus.get(id);
-    return { id,event,statusEvent,status:statusEvent?.action==="monitoring.alert.resolved"?"resolved":statusEvent?"reviewed":"open" };
-  }).sort((a,b)=>String(b.event.occurred_at||"").localeCompare(String(a.event.occurred_at||"")));
+  return latestMonitoringAlertState(state.monitorEvents);
 }
 async function refreshMonitoringEvents() {
   if(!state.organization?.org_id||!state.workspace?.workspace_id)return;
   const select="audit_event_id,actor_subject,action,target_type,target_id,metadata,occurred_at";
-  const [alerts,runs]=await Promise.all([
+  const [alerts,runs,members]=await Promise.all([
     query(neon.from("audit_events").select(select).eq("org_id",state.organization.org_id)
       .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_alert")
       .order("occurred_at",{ascending:false}).limit(500)),
     query(neon.from("audit_events").select(select).eq("org_id",state.organization.org_id)
       .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_rule")
-      .order("occurred_at",{ascending:false}).limit(500))
+      .order("occurred_at",{ascending:false}).limit(500)),
+    query(neon.from("workspace_members").select("user_subject,member_role")
+      .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+      .order("member_role",{ascending:true}).limit(200))
   ]);
   state.monitorEvents=[...alerts,...runs].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  state.monitorMembers=members;
   if(state.tab==="monitoring") $("workspaceContent").innerHTML=renderMonitoring();
 }
 function renderMonitoring() {
@@ -347,6 +340,14 @@ function renderMonitoring() {
       +'<td>'+esc(cadenceLabel)+'</td><td><span class="ag-pill '+statusClass+'">'+esc(status)+'</span></td>'
       +'<td><div class="ag-report-actions">'+runButton+toggle+'</div></td></tr>';
   }).join("");
+  const memberOptions=state.monitorMembers.map(member=>{
+    const subject=String(member.user_subject||"");
+    const role=String(member.member_role||"member");
+    const label=subject===String(state.user?.id||"")
+      ?(state.user?.email||"Current user")+" · "+role
+      :"Member "+subject.slice(0,8)+"… · "+role;
+    return '<option value="'+esc(subject)+'">'+esc(label)+'</option>';
+  }).join("");
   const alertCard=item=>{
     const m=item.event.metadata||{}, alert=m.alert||{};
     const pct=Number(alert.change_percent||0);
@@ -355,6 +356,24 @@ function renderMonitoring() {
     const severity=String(alert.severity||"low");
     const severityClass=["low","medium","high"].includes(severity)?severity:"low";
     const reviewNote=item.statusEvent?.metadata?.notes||"";
+    const assignment=item.assignmentEvent?.metadata||{};
+    const outcome=item.outcomeEvent?.metadata||{};
+    const assignedLabel=assignment.assigned_label||assignment.assigned_subject||"Not assigned";
+    const assignmentForm=state.monitorMembers.length
+      ?'<form data-monitoring-form="assignment" data-alert-id="'+esc(item.id)+'" class="ag-inline-form"><label class="ag-field">Assign analyst<select class="ag-select" name="assigned_subject" required><option value="">Select workspace member</option>'+memberOptions+'</select></label><button class="ag-button ag-button-secondary" type="submit">Save assignment</button></form>'
+      :'<p class="ag-help">No workspace members are available for assignment.</p>';
+    const outcomeForm='<form data-monitoring-form="outcome" data-alert-id="'+esc(item.id)+'" class="ag-inline-form">'
+      +'<label class="ag-field">Outcome status<select class="ag-select" name="outcome" required><option value="">Select outcome</option><option value="achieved">Achieved</option><option value="partially_achieved">Partially achieved</option><option value="not_achieved">Not achieved</option><option value="inconclusive">Inconclusive</option></select></label>'
+      +'<label class="ag-field">Measured metric<input name="metric" maxlength="120" required placeholder="e.g. Weekly qualified enquiries"></label>'
+      +'<label class="ag-field">Baseline value<input name="baseline" type="number" min="0" step="any" required></label>'
+      +'<label class="ag-field">Current value<input name="current" type="number" min="0" step="any" required></label>'
+      +'<label class="ag-field">Measured on<input name="measured_on" type="date" required></label>'
+      +'<label class="ag-field">Analyst notes<textarea name="notes" maxlength="2000" placeholder="Context, source and limitations"></textarea></label>'
+      +'<div class="span-two ag-form-actions"><span class="ag-help">A before/after result is recorded as reported feedback; it does not prove causation.</span><button class="ag-button ag-button-secondary" type="submit">Record outcome</button></div>'
+      +'</form>';
+    const outcomeSummary=item.outcomeEvent
+      ?'<p class="ag-monitor-review-note"><b>Latest outcome:</b> '+esc(outcome.outcome||"—")+' · '+esc(outcome.metric||"Metric")+' · '+esc(outcome.baseline??"—")+' → '+esc(outcome.current??"—")+' · '+esc(outcome.measured_on||"")+'</p>'
+      :"";
     const actions=item.status==="resolved"?"":item.status==="reviewed"
       ?'<button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>'
       :'<button class="ag-button ag-button-secondary" data-action="review-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Mark reviewed</button><button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>';
@@ -363,7 +382,10 @@ function renderMonitoring() {
       +'<p class="ag-help">'+esc(alert.reason||"The configured threshold was crossed.")+' '+(alert.confidence==="supported_for_review"?"Sample-size checks passed for the selected periods.":"Review source quality before acting.")+'</p>'
       +'<p class="ag-help">Severity is relative to the configured threshold; business impact has not been assessed.</p>'
       +(reviewNote?'<p class="ag-monitor-review-note"><b>Latest review:</b> '+esc(reviewNote)+'</p>':"")
-      +'<div class="ag-report-actions">'+actions+'</div></article>';
+      +'<p class="ag-help"><b>Assigned analyst:</b> '+esc(assignedLabel)+(assignment.assigned_role?" · "+esc(assignment.assigned_role):"")+'</p>'
+      +(outcomeSummary||"")+'<div class="ag-report-actions">'+actions+'</div>'
+      +'<div class="ag-section-card"><div class="ag-section-title"><h4>Ownership</h4><small>Workspace members only</small></div>'+assignmentForm+'</div>'
+      +'<div class="ag-section-card"><div class="ag-section-title"><h4>Outcome feedback</h4><small>Append-only measurement history</small></div>'+outcomeForm+'</div></article>';
   };
   const recentRuns=state.monitorEvents.filter(event=>event.target_type==="monitoring_rule"&&event.action==="monitoring.run.completed").slice(0,8);
   const runRows=recentRuns.map(event=>{
@@ -456,15 +478,19 @@ async function setMonitoringRulePaused(reportId,paused) {
 }
 async function loadMonitoringEvents() {
   const fields="audit_event_id,actor_subject,action,target_type,target_id,metadata,occurred_at";
-  const [alertEvents,ruleEvents]=await Promise.all([
+  const [alertEvents,ruleEvents,members]=await Promise.all([
     query(neon.from("audit_events").select(fields).eq("org_id",state.organization.org_id)
       .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_alert")
       .order("occurred_at",{ascending:false}).limit(500)),
     query(neon.from("audit_events").select(fields).eq("org_id",state.organization.org_id)
       .eq("workspace_id",state.workspace.workspace_id).eq("target_type","monitoring_rule")
-      .order("occurred_at",{ascending:false}).limit(500))
+      .order("occurred_at",{ascending:false}).limit(500)),
+    query(neon.from("workspace_members").select("user_subject,member_role")
+      .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+      .order("member_role",{ascending:true}).limit(200))
   ]);
   state.monitorEvents=[...alertEvents,...ruleEvents].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  state.monitorMembers=members;
 }
 function deterministicMonitoringEventId(digest) {
   const hex=String(digest).slice(0,32).split("");
@@ -558,6 +584,58 @@ async function recordMonitoringAlertAction(alertId,action) {
   }).select("audit_event_id").single());
   await refreshMonitoringEvents();
   toast(action==="reviewed"?"Alert review recorded.":"Alert resolution recorded.");
+}
+
+async function recordMonitoringAssignment(form) {
+  const alertId=String(form.dataset.alertId||"");
+  const detection=state.monitorEvents.find(item=>item.target_type==="monitoring_alert"
+    &&item.target_id===alertId&&item.action==="monitoring.alert.detected");
+  if(!detection)throw new Error("The alert could not be found in this workspace.");
+  const fd=new FormData(form);
+  const members=await query(neon.from("workspace_members").select("user_subject,member_role")
+    .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(200));
+  const assignment=validateMonitoringAssignment({assignedSubject:fd.get("assigned_subject")},members);
+  const assignedMember=members.find(member=>String(member.user_subject)===assignment.assignedSubject);
+  const assignedLabel=assignment.assignedSubject===String(state.user?.id||"")
+    ?(state.user?.email||"Current user")
+    :"Member "+assignment.assignedSubject.slice(0,8)+"…";
+  await query(neon.from("audit_events").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    action:"monitoring.alert.assigned",target_type:"monitoring_alert",target_id:alertId,
+    metadata:{
+      schema:"sil/monitoring-assignment/v1",alert_event_id:detection.audit_event_id,
+      assigned_subject:assignment.assignedSubject,assigned_role:assignment.assignedRole,
+      assigned_label:assignedLabel,assigned_at:new Date().toISOString()
+    }
+  }).select("audit_event_id").single());
+  await refreshMonitoringEvents();
+  toast("Alert assigned to a verified workspace member.");
+}
+
+async function recordMonitoringOutcome(form) {
+  const alertId=String(form.dataset.alertId||"");
+  const detection=state.monitorEvents.find(item=>item.target_type==="monitoring_alert"
+    &&item.target_id===alertId&&item.action==="monitoring.alert.detected");
+  if(!detection)throw new Error("The alert could not be found in this workspace.");
+  const fd=new FormData(form);
+  const outcome=validateOutcomeRecord({
+    outcome:fd.get("outcome"),metric:fd.get("metric"),baseline:fd.get("baseline"),
+    current:fd.get("current"),measuredOn:fd.get("measured_on"),notes:fd.get("notes")
+  });
+  const difference=outcome.current-outcome.baseline;
+  const percent=outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null;
+  await query(neon.from("audit_events").insert({
+    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    action:"monitoring.alert.outcome_recorded",target_type:"monitoring_alert",target_id:alertId,
+    metadata:{
+      outcome_schema:"sil/monitoring-alert-outcome/v1",alert_event_id:detection.audit_event_id,
+      ...outcome,measured_on:outcome.measuredOn,absolute_change:Number(difference.toFixed(4)),
+      percent_change:percent,evidence_type:"analyst_reported_measurement",
+      attribution_note:"This before/after measurement does not establish that the alert or any subsequent action caused the change."
+    }
+  }).select("audit_event_id").single());
+  await refreshMonitoringEvents();
+  toast("Alert outcome recorded in the workspace audit history.");
 }
 function renderApi() {
   return `
@@ -1677,7 +1755,7 @@ function handleClick(event) {
 document.addEventListener("click",handleClick);
 document.addEventListener("submit",async event=>{
   const form=event.target;
-  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","analystReviewForm","outcomeForm"].includes(form.id))return;
+  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
   event.preventDefault();
   try {
     if(form.id==="authForm") {
@@ -1723,6 +1801,8 @@ document.addEventListener("submit",async event=>{
     else if(form.id==="monitorRuleForm") await createMonitoringRule(form);
     else if(form.id==="analystReviewForm") await recordAnalystReview(form);
     else if(form.id==="outcomeForm") await recordOutcome(form);
+    else if(form.dataset.monitoringForm==="assignment") await recordMonitoringAssignment(form);
+    else if(form.dataset.monitoringForm==="outcome") await recordMonitoringOutcome(form);
   } catch(error) {
     toast(error.message||"Something went wrong. Please try again.",true);
     const btn=form.querySelector('button[type="submit"]');if(btn)setBusy(btn,false);
