@@ -156,7 +156,8 @@ export function evaluateMonitoringRule({ rule: rawRule, rows = [], now = new Dat
     if (!groups.has(key)) groups.set(key, { key, rows: [], identity, entityName: row.entity_name || identity,
       entityType: row.entity_type || "other", entityKey: row.entity_key || identity,
       platform: row.platform, metricUnit: row.metric_unit, dataScope: row.data_scope,
-      collectionMethod: row.collection_method, metricKey: row.metric_key });
+      collectionMethod: row.collection_method, dimensions: canonicalDimensions(row.dimensions),
+      metricKey: row.metric_key });
     groups.get(key).rows.push({ value, periodStart, periodEnd, sampleSize: finiteNonNegative(row.sample_size) });
   }
 
