@@ -7,6 +7,9 @@ This directory is intentionally limited to the fictional, client-side Agency Des
 - Assets: `demo.css`, `demo.js`, `demo-data.js`, `demo-analytics.js` (pure, local comparison calculations, decision briefs, CSV export and Markdown brief handoff)
 - No sign-up, sign-in, Neon client, API route, credential or persistent workspace write is included.
 - Every sample observation is marked synthetic and must not be used as client evidence.
+- Signal Monitor: configure a percentage threshold by entity, metric and direction; manually run the rule against the current sample observations; review candidate signals; and export the result CSV.
+- Signal rules are deterministic threshold checks, not statistical anomaly detection. Incomplete periods are marked not evaluable instead of being filled with zero.
+- Candidate-review state is in-memory for the current page session only. The public demo does not poll social platforms, schedule background checks, persist alerts or write to a database.
 
 ## Static hosting configuration
 
