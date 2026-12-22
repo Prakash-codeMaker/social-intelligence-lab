@@ -33,7 +33,7 @@ Updated: 2026-12-22
 The Vercel source-file contents action truncates larger source files at roughly 1.5 KB of decoded content. The following deployed sources were identified but could not be retrieved in full through that endpoint:
 
 - Production billing: `src/api/billing/_lib.js`, `checkout.js`, `status.js`, `verify.js`, `webhook.js`.
-- Research API routes: `src/api/decision-brief.js`, `feeds-status.js`, and `ingest.js`.
+- Research API routes: `src/api/decision-brief.js`, `feeds-status.js`, and `ingest.js`. The deployed `src/api/ingest.js` was located in the Vercel deployment file tree and its opening source was inspected; its local `dateIsValid()` accepts only `YYYY-MM-DD`, rejecting a PostgreSQL DATE serialized as an ISO-midnight timestamp. The Vercel source-content response is truncated, so the complete handler has not yet been restored into Git.
 - Research data payload: `src/site.pack` (opaque binary response).
 - Image assets: `src/assets/evidence-review.webp`, `review-detail.webp`, and `team-collab.webp` (binary bytes were not returned losslessly by the available fetch path).
 - Compressed research modules from the separate module deployment: `analyst-audit.js.gz`, `analyst-insights.js.gz`, `research-dossier.js.gz`, and `research-workflow.js.gz`.
@@ -48,3 +48,11 @@ These files remain on the original Vercel deployments. Do not delete those deplo
 - The main Vercel project has not been connected to this repository and no new production deployment has been triggered.
 - Before Vercel is linked, recover the missing files, reconcile the multi-deployment rewrites, add a root build/verification script, and test in a preview deployment.
 - Billing and social feed ingestion remain gated; deployment alone must not switch them on.
+
+## 2026-12-22 policy-gate investigation
+
+- Added `research-api/src/lib/policy-date.js` to canonicalize PostgreSQL DATE values represented as either `YYYY-MM-DD` or UTC-midnight ISO strings.
+- The recovered `research-api/src/lib/feed-engine.js` now exposes `validateSourcePolicy()`; it checks the top-level acknowledgement/date, nested review date and scope, and consistency between the reviewed terms URL and the source terms URL before collection.
+- Added integration tests for date normalization, missing acknowledgement, mismatched nested review metadata, and the current Mastodon terms URL mismatch.
+- The deployed ingestion handler remains a known deployment-only source gap. It still contains its own legacy date matcher in the available Vercel source prefix; it has not been updated by this PR or redeployed. Therefore the live `policy_hold` is not yet resolved.
+- Production database rows, source enablement, collection schedules and Vercel deployments were not changed during this investigation.
