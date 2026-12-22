@@ -422,14 +422,27 @@ function renderCsvMetadataEditors(review) {
 }
 function renderCsvPreflight(review,file,preflight=null) {
   const s=review.stats;
-  const cards=[["Valid unique rows",s.validUniqueRows],["Repeated in file",s.duplicateRowsInFile],["Rejected rows",s.rejectedRows],["Rows reviewed",s.totalRows]];
-  const summary=cards.map(([label,value])=>'<div class="ag-preflight-stat"><small>'+esc(label)+'</small><b>'+Number(value).toLocaleString("en-IN")+'</b></div>').join("");
+  const eligibleRows=s.validUniqueRows+s.duplicateRowsInFile;
+  const passedShare=s.totalRows?Math.round(eligibleRows/s.totalRows*1000)/10:0;
+  const cards=[["Unique rows ready",s.validUniqueRows],["Repeated in file",s.duplicateRowsInFile],["Rejected rows",s.rejectedRows],["Passed validation",passedShare+"%"],["Rows reviewed",s.totalRows]];
+  const summary=cards.map(([label,value])=>'<div class="ag-preflight-stat"><small>'+esc(label)+'</small><b>'+esc(typeof value==="number"?value.toLocaleString("en-IN"):String(value))+'</b></div>').join("");
   const alerts=s.alerts.map(a=>'<div class="ag-preflight-alert '+esc(a.severity)+'"><b>'+esc(a.title)+'</b><span>'+esc(a.detail)+'</span></div>').join("");
+  const sourceCoverage=eligibleRows?Math.max(0,Math.round((eligibleRows-s.missingSourceReference)/eligibleRows*100)):0;
+  const sampleCoverage=eligibleRows?Math.max(0,Math.round((eligibleRows-s.missingSampleSize)/eligibleRows*100)):0;
+  const healthChecks=[
+    {label:"Source references",value:sourceCoverage+"%",detail:s.missingSourceReference+" valid rows missing a source reference",warn:s.missingSourceReference>0},
+    {label:"Sample-size context",value:sampleCoverage+"%",detail:s.missingSampleSize+" valid rows missing sample size",warn:s.missingSampleSize>0},
+    {label:"Potential outliers",value:Number(s.potentialOutliers||0).toLocaleString("en-IN"),detail:"Rows flagged for analyst review, not auto-rejected",warn:s.potentialOutliers>0},
+    {label:"Synthetic demo rows",value:Number(s.syntheticDemoRows||0).toLocaleString("en-IN"),detail:"Fabricated records; not valid client evidence",warn:s.syntheticDemoRows>0},
+    {label:"Ignored columns",value:Number(s.unknownColumns?.length||0).toLocaleString("en-IN"),detail:"Columns outside the import schema",warn:(s.unknownColumns?.length||0)>0}
+  ];
+  const healthHtml=healthChecks.map(item=>'<div class="ag-import-health-card '+(item.warn?"warn":"")+'"><div><b>'+esc(item.label)+'</b><span>'+esc(item.value)+'</span></div><small>'+esc(item.detail)+'</small></div>').join("");
   const rows=s.previewRows.map(r=>'<tr><td>'+r.line+'</td><td>'+esc(r.platform)+'</td><td>'+esc(r.entity)+'</td><td>'+esc(r.metric)+'</td><td>'+esc(r.value)+' '+esc(r.unit)+'</td><td>'+esc(r.period)+'</td><td>'+esc(r.source)+'</td></tr>').join("");
   const errors=review.errors.slice(0,12).map(e=>'<li>'+esc(e)+'</li>').join("");
   const canProceed=s.validUniqueRows+s.duplicateRowsInFile>0;
   return '<div class="ag-preflight-head"><div><span class="ag-kicker">LOCAL CSV PREFLIGHT</span><h4>Review before import</h4><p>'+esc(file.name)+' / '+(file.size/1024).toFixed(1)+' KB / parsed in this browser</p></div><span class="ag-pill '+(s.rejectedRows?'warn':'')+'">'+(s.rejectedRows?'REVIEW REQUIRED':'SCHEMA CHECK COMPLETE')+'</span></div>'+
     '<div class="ag-preflight-stats">'+summary+'</div>'+(alerts?'<div class="ag-preflight-alerts">'+alerts+'</div>':'<div class="ag-preflight-alert info"><b>No structural issues detected</b><span>Required fields passed the import rules. Source truth and rights still require your own verification.</span></div>')+
+    '<div class="ag-import-health"><div class="ag-import-health-heading"><b>Import health</b><small>Metadata and review checks across '+eligibleRows+' structurally valid rows, including repeated rows.</small></div><div class="ag-import-health-grid">'+healthHtml+'</div></div>'+
     '<div class="ag-preflight-table"><div class="ag-section-title"><h5>Normalized row preview</h5><small>First '+s.previewRows.length+' accepted rows</small></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Line</th><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Period</th><th>Source reference</th></tr></thead><tbody>'+(rows||'<tr><td colspan="7">No accepted records to preview.</td></tr>')+'</tbody></table></div></div>'+
     (errors?'<div class="ag-preflight-errors"><b>Validation details</b><ul>'+errors+'</ul>'+(review.errors.length>12?'<small>Showing first 12 of '+review.errors.length+' errors.</small>':'')+'</div>':'')+
     renderCsvCorrectionEditors(review)+

@@ -265,3 +265,20 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
 .ag-trend-meta b{color:var(--ag-text,#34433d);font-weight:700}
 .ag-trend-card>small{display:block;margin-top:6px;color:var(--ag-muted,#66756f);font-size:9px;line-height:1.4}
 @media(max-width:760px){.ag-action-list,.ag-trend-grid{grid-template-columns:1fr}}
+
+
+/* Import health summary */
+.ag-import-health{margin:13px 0;padding:13px;border:1px solid var(--ag-line,#e3e9e7);border-radius:10px;background:#f8faf8}
+.ag-import-health-heading{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:10px}
+.ag-import-health-heading b{font-size:12px}
+.ag-import-health-heading small{font-size:10px;color:var(--ag-muted,#66756f)}
+.ag-import-health-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ag-import-health-card{min-width:0;padding:10px;border:1px solid #e2e9e3;border-radius:8px;background:#fff}
+.ag-import-health-card>div{display:flex;justify-content:space-between;gap:6px;align-items:baseline}
+.ag-import-health-card b{font-size:10px}
+.ag-import-health-card span{font-size:14px;font-weight:800;color:#315e4b}
+.ag-import-health-card small{display:block;margin-top:6px;font-size:9px;line-height:1.4;color:var(--ag-muted,#66756f)}
+.ag-import-health-card.warn{border-color:#e7dcc4;background:#fffdf8}
+.ag-import-health-card.warn span{color:#8a6540}
+@media(max-width:900px){.ag-import-health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.ag-import-health-heading{display:block}.ag-import-health-grid{grid-template-columns:1fr}}
