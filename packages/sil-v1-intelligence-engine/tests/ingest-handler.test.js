@@ -111,6 +111,7 @@ test("preview mock mode authenticates and stores synthetic aggregates without ca
   assert.equal(res.body.runs[0].observations_written, 1);
   assert.equal(realCollectorCalls, 0);
   assert.equal(databaseUrlUsed, DATABASE_URL);
+  assert.ok(calls.some(({ query }) => query.includes("policy_reviewed_on::text AS policy_reviewed_on")));
   assert.ok(calls.some(({ query }) => query.includes("INSERT INTO public.feed_runs")));
   assert.ok(calls.some(({ query }) => query.includes("INSERT INTO public.feed_observations")));
 });
