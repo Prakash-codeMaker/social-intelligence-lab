@@ -17,6 +17,9 @@ on:
       - "packages/sil-v1-intelligence-engine/**"
       - "research-api/src/api/**"
       - "research-api/src/lib/**"
+      - "src/agency.js"
+      - "src/client-workflow.js"
+      - "src/report-insights.js"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
 
 permissions:
