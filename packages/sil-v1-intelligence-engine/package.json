@@ -1,0 +1,14 @@
+{
+  "name": "sil-v1-intelligence-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Evidence-first intelligence cards for Social Intelligence Lab",
+  "scripts": {
+    "test": "node --test",
+    "demo": "node src/demo/run-demo.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
