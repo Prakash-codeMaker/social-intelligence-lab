@@ -43,7 +43,7 @@ test("monitor alert events retain deterministic series and period identity", asy
   assert.match(agency, /report\.report_id,alert\.entity_type,alert\.entity_key,alert\.platform,alert\.metric_key/);
   assert.match(agency, /alert\.latestPeriod\.start,alert\.latestPeriod\.end/);
   assert.match(agency, /audit_event_id:alertEventId/);
-  assert.match(agency, /deterministicMonitoringEventId\\(alertKey\\)/);
-  assert.match(agency, /action:"monitoring\\.alert\\.detected",target_type:"monitoring_alert"/);
-  assert.match(agency, /if\\(existing\\.length\\)continue/);
+  assert.match(agency, /deterministicMonitoringEventId\(alertKey\)/);
+  assert.match(agency, /action:"monitoring\.alert\.detected",target_type:"monitoring_alert"/);
+  assert.match(agency, /if\(existing\.length\)continue/);
 });
