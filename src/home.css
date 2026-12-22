@@ -285,3 +285,37 @@ button{font:inherit}
  *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
  .motion-ready [data-reveal]{opacity:1;transform:none}
 }
+
+
+/* Accessibility and keyboard navigation */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 2000;
+  transform: translateY(calc(-100% - 18px));
+  padding: 12px 16px;
+  border: 2px solid var(--lime);
+  border-radius: 10px;
+  background: var(--deep);
+  color: #fffefa;
+  font: 700 14px/1.2 var(--sans);
+  text-decoration: none;
+  box-shadow: 0 8px 28px rgba(20, 39, 31, .22);
+  transition: transform .18s ease;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 3px solid var(--lime);
+  outline-offset: 3px;
+}
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid #6d8425;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+#main-content:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) {
+  .skip-link { transition: none; }
+}
