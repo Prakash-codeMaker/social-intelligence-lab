@@ -93,3 +93,18 @@ test("Agency Desk exposes assignment and measurement feedback as workspace audit
   assert.match(agency, /data-monitoring-form="outcome"/);
   assert.match(agency, /latestMonitoringAlertState\(state\.monitorEvents\)/);
 });
+
+test("staging scheduler cannot target production and writes only the isolated staging schema", async () => {
+  const runner = await read("packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js");
+  const agency = await read("src/agency.js");
+  assert.match(runner, /const SCHEMA = "sil_monitoring_staging"/);
+  assert.match(runner, /SIL_MONITORING_STAGING_MODE !== "true"/);
+  assert.match(runner, /url\.hostname !== expectedHost/);
+  assert.match(runner, /identity\.current_user !== RUNNER_SUBJECT/);
+  assert.match(runner, /LIMIT \\$4/);
+  assert.match(runner, /ON CONFLICT \\(audit_event_id\\) DO NOTHING/);
+  assert.match(runner, /live_collection_performed: false/);
+  assert.match(agency, /alert\.entityType/);
+  assert.match(agency, /alert\.entityKey/);
+  assert.match(agency, /alert\.metricKey/);
+});
