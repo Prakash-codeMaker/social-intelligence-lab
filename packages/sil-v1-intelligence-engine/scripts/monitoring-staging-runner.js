@@ -77,7 +77,7 @@ function serializeAlert(alert, rule, report, datasetId) {
 
 function getRunOptions(argv, env) {
   const forceDue = argv.includes("--force-due");
-  const forceDueOnce = argv.includes("--force-due-once");
+  const forceDueOnce = argv.includes("--force-due-once") || env.SIL_MONITORING_FORCE_BOOTSTRAP_ONCE === "true";
   const dryRun = argv.includes("--dry-run");
   if ((forceDue || forceDueOnce) && env.SIL_MONITORING_STAGING_MODE !== "true") {
     throw new Error("Forced evaluation is only permitted in explicit staging mode.");
