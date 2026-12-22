@@ -61,9 +61,9 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(index, /id="watchResultRows"/);
   assert.match(index, /id="watchAlertQueue"/);
   assert.match(index, /id="exportWatchCsv"/);
-  assert.match(script, /buildSignalWatch\\(/);
-  assert.match(script, /serializeSignalWatchCsv\\(/);
-  assert.match(script, /watchRuleForm.*addEventListener\\("submit"/s);
+  assert.match(script, /buildSignalWatch\(/);
+  assert.match(script, /serializeSignalWatchCsv\(/);
+  assert.match(script, /watchRuleForm.*addEventListener\("submit"/s);
   assert.match(script, /data-watch-review/);
   assert.match(index, /synthetic_demo_only/);
   assert.match(index, /does not poll social platforms or run in the background/);
