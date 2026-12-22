@@ -1,10 +1,11 @@
-import { sampleRows, serializeSampleCsv } from "./demo-data.js";
-import { buildComparison, buildDecisionBrief, formatDecisionBriefMarkdown, serializeComparisonCsv } from "./demo-analytics.js";
+import { sampleRows, sampleEntities, serializeSampleCsv } from "./demo-data.js";
+import { buildComparison, buildDecisionBrief, formatDecisionBriefMarkdown, serializeComparisonCsv, buildSignalWatch, serializeSignalWatchCsv } from "./demo-analytics.js";
 const $ = (id) => document.getElementById(id);
 const titles = {
   overview: ["Make better decisions<br><em>with evidence.</em>", "Bring client data, competitor context and business outcomes into one clear workflow."],
   clients: ["Keep every client<br><em>in context.</em>", "Separate client relationships, datasets and reporting history without losing the bigger picture."],
   data: ["Turn messy exports<br><em>into usable evidence.</em>", "Validate the structure, preserve the source context and understand what is missing before analysis."],
+  signals: ["Watch the signals<br><em>worth investigating.</em>", "Run transparent threshold rules against normalized observations and review candidate movements before acting."],
   reports: ["Make the evidence<br><em>ready for a decision.</em>", "Define the business question, inspect comparable observations and review the exact snapshot before delivery."]
 };
 const tour = [
@@ -17,6 +18,9 @@ let currentTourStep = 0;
 let tourOpen = false;
 let toastTimer;
 let latestDecisionBrief = null;
+let latestSignalWatch = null;
+let reviewedSignalEntities = new Set();
+
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -231,6 +235,75 @@ function renderComparison(metricKey = $("comparisonMetric").value) {
     ? "All " + comparison.totalSeries + " entities have both accepted weekly observations. Change is descriptive only; the sample is not statistically representative."
     : comparison.completeSeries + " of " + comparison.totalSeries + " entities have a complete two-period series. Incomplete entities are excluded from movement calculations rather than filled with zero.";
 }
+
+function renderSignalWatch() {
+  if (!latestSignalWatch) return;
+  const watch = latestSignalWatch;
+  $("watchOutput").hidden = false;
+  $("watchEvaluated").textContent = String(watch.total);
+  $("watchTriggered").textContent = String(watch.triggered);
+  $("watchInsufficient").textContent = String(watch.insufficient);
+  $("watchRunDescription").textContent = watch.metricLabel + " · " + watch.direction + " · "
+    + watch.thresholdPercent + "% threshold · " + watch.periods[0].start + " to " + watch.periods[1].end;
+  $("watchResultRows").innerHTML = watch.results.map(item => {
+    const value = number => number === null ? "Unavailable" : Number(number).toLocaleString("en-IN") + " " + watch.unit;
+    const change = item.changePercent === null ? "Unavailable" : (item.changePercent > 0 ? "+" : "") + item.changePercent.toFixed(1) + "%";
+    const label = item.status === "within-threshold" ? "Within threshold"
+      : item.status === "insufficient-data" ? "Insufficient data"
+      : item.status === "not-evaluable" ? "Not evaluable" : "Threshold crossed";
+    const isReviewed = reviewedSignalEntities.has(item.entityName);
+    return "<tr><td><b>" + escapeHtml(item.entityName) + "</b></td><td>" + escapeHtml(value(item.baselineValue))
+      + "</td><td>" + escapeHtml(value(item.latestValue)) + "</td><td>" + escapeHtml(change)
+      + "</td><td><span class='watch-status " + item.status + "'>" + label + "</span></td><td><button class='watch-review-button' type='button' data-watch-review='" + escapeHtml(item.entityName) + "'"
+      + (isReviewed ? " disabled" : "") + ">" + (isReviewed ? "Reviewed ✓" : "Mark reviewed") + "</button></td></tr>";
+  }).join("");
+  const alerts = watch.results.filter(item => item.status === "triggered");
+  $("watchQueueCount").textContent = alerts.length + " candidate" + (alerts.length === 1 ? "" : "s");
+  $("watchAlertQueue").innerHTML = alerts.length ? alerts.map(item => {
+    const entity = sampleEntities.find(candidate => candidate.name === item.entityName);
+    const change = (item.changePercent > 0 ? "+" : "") + item.changePercent.toFixed(1) + "%";
+    const reviewedText = reviewedSignalEntities.has(item.entityName) ? "Reviewed in this session" : "Awaiting review";
+    return "<article class='watch-alert-card'><div><b>" + escapeHtml(item.entityName) + " · " + escapeHtml(watch.metricLabel)
+      + " <span class='watch-status triggered'>" + escapeHtml(change) + "</span></b><p>" + escapeHtml(item.reason)
+      + " " + escapeHtml(reviewedText) + "</p></div><div class='watch-alert-actions'>"
+      + "<button type='button' data-watch-review='" + escapeHtml(item.entityName) + "'" + (reviewedSignalEntities.has(item.entityName) ? " disabled" : "") + ">Mark reviewed</button>"
+      + "<button class='primary' type='button' data-watch-build-brief='" + escapeHtml(entity?.key ?? "") + "' data-watch-metric='" + escapeHtml(watch.metricKey) + "' data-watch-entity-name='" + escapeHtml(item.entityName) + "'>Investigate in Reports →</button></div></article>";
+  }).join("") : "<div class='watch-empty'>No candidate signals crossed this rule. You can adjust the threshold or metric and run another check.</div>";
+}
+function runSignalWatch(event) {
+  event.preventDefault();
+  try {
+    latestSignalWatch = buildSignalWatch({
+      entityKey: $("watchEntity").value,
+      metricKey: $("watchMetric").value,
+      thresholdPercent: $("watchThreshold").value,
+      direction: $("watchDirection").value
+    });
+    reviewedSignalEntities = new Set();
+    renderSignalWatch();
+    $("watchOutput").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "The signal check could not be completed.");
+  }
+}
+function downloadSignalWatchCsv() {
+  if (!latestSignalWatch) {
+    showToast("Run a signal check before exporting its results.");
+    return;
+  }
+  const reviewed = Object.fromEntries([...reviewedSignalEntities].map(name => [name, true]));
+  const csv = serializeSignalWatchCsv(latestSignalWatch, reviewed);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "SIL-synthetic-signal-watch-" + latestSignalWatch.metricKey + ".csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast("Exported the rule results with their review state and synthetic-only evidence boundary.");
+}
 function renderTour() {
   const step = tour[currentTourStep];
   $("tourCallout").hidden = !tourOpen;
@@ -292,6 +365,23 @@ document.addEventListener("click", event => {
     setView(nav.dataset.view);
     return;
   }
+  const reviewSignal = event.target.closest("[data-watch-review]");
+  if (reviewSignal) {
+    reviewedSignalEntities.add(reviewSignal.dataset.watchReview);
+    renderSignalWatch();
+    return;
+  }
+  const buildBriefFromSignal = event.target.closest("[data-watch-build-brief]");
+  if (buildBriefFromSignal) {
+    $("decisionEntity").value = buildBriefFromSignal.dataset.watchBuildBrief;
+    $("decisionMetric").value = buildBriefFromSignal.dataset.watchMetric;
+    $("decisionQuestion").value = "What explains the threshold-crossing movement for " + buildBriefFromSignal.dataset.watchEntityName + " in " + $("watchMetric").selectedOptions[0].text + "?";
+    closeTour();
+    setView("reports");
+    $("decisionBriefForm").scrollIntoView({ behavior: "smooth", block: "start" });
+    showToast("Decision brief prepared for investigation. Verify the source before drawing conclusions.");
+    return;
+  }
   const openView = event.target.closest("[data-open-view]");
   if (openView) {
     closeTour();
@@ -341,6 +431,8 @@ $("reviewSample").addEventListener("click", () => {
 });
 $("downloadDecisionBrief").addEventListener("click", downloadDecisionBrief);
 $("copyDecisionBrief").addEventListener("click", copyDecisionBrief);
+$("watchRuleForm").addEventListener("submit", runSignalWatch);
+$("exportWatchCsv").addEventListener("click", downloadSignalWatchCsv);
 $("decisionBriefForm").addEventListener("submit", event => {
   event.preventDefault();
   try {
