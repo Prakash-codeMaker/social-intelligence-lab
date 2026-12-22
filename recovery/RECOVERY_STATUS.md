@@ -19,6 +19,15 @@ Updated: 2026-12-22
 - The staging role-sync patch.
 - Vercel routing/cron configuration reconstructed from the deployment configuration response and verified rewrite destinations.
 
+## Quality improvements added in this recovery
+
+- Keyboard skip links and visible focus indicators across the homepage, Agency Desk, Research Workspace, CSV audit, sample report and Passport verifier.
+- Mobile navigation now returns focus to the menu button when dismissed with Escape.
+- Homepage social sharing metadata and a brand SVG favicon.
+- Hero and feature images reference a stable, immutable Vercel deployment URL so they continue to load when the project alias moves.
+- Agency Desk billing panel clearly states that the private beta is free and checkout is disabled; it no longer calls billing status endpoints while billing is off.
+- Vercel project root directory is set to `src/`, matching the recovered deployment structure.
+
 ## Known gaps — not falsely marked complete
 
 The Vercel source-file contents action truncates larger source files at roughly 1.5 KB of decoded content. The following deployed sources were identified but could not be retrieved in full through that endpoint:
