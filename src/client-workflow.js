@@ -40,7 +40,8 @@ export function buildCompetitorComparisons({ rows = [], primaryEntityName = "", 
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   const primaryName = String(primaryEntityName ?? "").trim();
   const primaryKey = normalizeName(primaryName);
-  const competitorNames = parseCompetitorNames(competitors.join("\n"));
+  const competitorInput = Array.isArray(competitors) ? competitors.join("\n") : String(competitors ?? "");
+  const competitorNames = parseCompetitorNames(competitorInput);
   if (!primaryKey || !competitorNames.length) return [];
 
   const requested = new Map(competitorNames.map(name => [normalizeName(name), name]));
