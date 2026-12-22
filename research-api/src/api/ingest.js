@@ -52,6 +52,7 @@ export default async function handler(req, res) {
     });
 
     const failed = runs.filter((run) => run.status === "failed").length;
+    const dailyLimited = runs.filter((run) => run.status === "daily_limit_reached").length;
     const held = runs.filter((run) => run.status === "policy_hold").length;
     return res.status(200).json({
       status: failed ? "partial_failure" : held ? "policy_hold" : "ok",
@@ -59,6 +60,7 @@ export default async function handler(req, res) {
       run_count: runs.length,
       succeeded: runs.filter((run) => run.status === "succeeded").length,
       policy_held: held,
+      daily_limited: dailyLimited,
       failed,
       runs,
     });
