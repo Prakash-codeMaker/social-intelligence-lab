@@ -14,13 +14,14 @@ test("the public product demo is client-side only and cannot write workspace dat
   assert.match(html, /No account, upload or database write is created/);
   assert.match(script, /data_scope: "synthetic_demo_only"/);
   assert.match(script, /SYNTHETIC-DEMO-NOT-REAL/);
+  assert.match(script, /from "\.\/demo-data\.js"/);
   assert.doesNotMatch(html, /<form\b/i);
   assert.doesNotMatch(script, /\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|sessionStorage)\b/i);
   assert.doesNotMatch(script, /neon\.from|neon\.auth|\.insert\s*\(/i);
 });
 
 test("the isolated preview demo is an exact copy of the tested source assets", async () => {
-  const paths = ["demo.html", "demo.css", "demo.js"];
+  const paths = ["demo.html", "demo.css", "demo.js", "demo-data.js"];
   for (const path of paths) {
     const [source, preview] = await Promise.all([
       read("src/" + path),
