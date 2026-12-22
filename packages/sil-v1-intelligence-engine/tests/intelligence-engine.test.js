@@ -110,3 +110,60 @@ test("does not coerce explicit null metrics into zero", () => {
   }));
   assert.deepEqual(generateInsights(rows), []);
 });
+
+test("rejects boolean metrics instead of coercing true into numeric one", () => {
+  const invalid = risingSeries.map((row, index) => ({
+    ...row,
+    metric_value: index === 3 ? true : row.metric_value,
+  }));
+  assert.deepEqual(generateInsights(invalid), []);
+});
+
+test("does not treat a boolean sample size as a reported numeric sample", () => {
+  const rows = risingSeries.map((row, index) => ({
+    ...row,
+    sample_size: index === 3 ? true : row.sample_size,
+    data_scope: "complete_aggregate",
+  }));
+  const [insight] = generateInsights(rows);
+  assert.ok(insight);
+  assert.equal(insight.confidence, "limited");
+  assert.equal(insight.sourceScope.sampleSize, null);
+});
+
+test("requires coherent integer period and evidence limits", () => {
+  assert.throws(
+    () => generateInsights(risingSeries, { minPeriods: 3, baselinePeriods: 3 }),
+    /baselinePeriods/
+  );
+  assert.throws(
+    () => generateInsights(risingSeries, { maxEvidencePoints: 1.5 }),
+    /maxEvidencePoints/
+  );
+  assert.throws(
+    () => generateInsights(risingSeries, { minPeriods: 4.5 }),
+    /minPeriods/
+  );
+});
+
+test("rejects misspelled configuration keys instead of silently ignoring them", () => {
+  assert.throws(
+    () => generateInsights(risingSeries, { minPeriod: 5 }),
+    /Unknown intelligence option/
+  );
+});
+
+test("uses the supplied clock for reproducible insight output", () => {
+  const clock = new Date("2026-12-22T20:00:00.000Z");
+  const [first] = generateInsights(risingSeries, {}, clock);
+  const [second] = generateInsights(risingSeries, {}, clock);
+  assert.equal(first.generatedAt, "2026-12-22T20:00:00.000Z");
+  assert.deepEqual(first, second);
+});
+
+test("rejects an invalid injected clock", () => {
+  assert.throws(
+    () => generateInsights(risingSeries, {}, new Date("invalid")),
+    /valid Date/
+  );
+});
