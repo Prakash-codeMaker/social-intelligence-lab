@@ -303,3 +303,10 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
 .ag-inline-form .ag-field small{display:block;color:var(--ag-muted);font-size:10px;font-weight:500;margin-top:2px}
 @media(max-width:760px){.ag-monitor-alert-head{align-items:flex-start;flex-direction:column}.ag-monitor-alert-stats{grid-template-columns:1fr 1fr 1fr}.ag-monitor-alert-stats b{font-size:11px}}
 @media(max-width:480px){.ag-monitor-alert-stats{grid-template-columns:1fr}.ag-monitor-alert-stats>div{display:flex;align-items:center;justify-content:space-between;gap:10px}.ag-monitor-alert-stats b{margin-top:0}}
+
+
+.ag-monitor-alert-head{flex-wrap:wrap}
+.ag-monitor-severity{display:inline-flex;align-items:center;padding:4px 8px;border-radius:99px;font-size:9px;font-weight:850;letter-spacing:.06em;white-space:nowrap}
+.ag-monitor-severity.low{background:#edf2e9;color:#607951}
+.ag-monitor-severity.medium{background:#f7f0df;color:#92743e}
+.ag-monitor-severity.high{background:#f7e9e4;color:#a65f48}
