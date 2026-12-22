@@ -105,3 +105,40 @@ test("Markdown brief formatter rejects incomplete objects", () => {
   assert.throws(() => formatDecisionBriefMarkdown(null), /generated decision brief/);
   assert.throws(() => formatDecisionBriefMarkdown({ question: "x" }), /generated decision brief/);
 });
+
+
+test("signal watch triggers only entities crossing the configured percentage threshold", async () => {
+  const { buildSignalWatch } = await import("../../../demo-preview/demo-analytics.js");
+  const result = buildSignalWatch({ entityKey: "all", metricKey: "post_views", thresholdPercent: 12.5, direction: "either" });
+  assert.equal(result.total, 3);
+  assert.equal(result.triggered, 2);
+  assert.deepEqual(result.results.map(item => item.status), ["triggered", "within-threshold", "triggered"]);
+  assert.match(result.results[0].reason, /Verify source and scope/);
+});
+
+test("signal watch preserves incomplete periods as insufficient data", async () => {
+  const { buildSignalWatch } = await import("../../../demo-preview/demo-analytics.js");
+  const result = buildSignalWatch({ entityKey: "all", metricKey: "comments", thresholdPercent: 5, direction: "either" });
+  assert.equal(result.results[1].status, "insufficient-data");
+  assert.equal(result.results[1].changePercent, null);
+  assert.equal(result.results[1].latestValue, null);
+});
+
+test("signal watch respects increase/decrease direction and validates rules", async () => {
+  const { buildSignalWatch } = await import("../../../demo-preview/demo-analytics.js");
+  const increaseOnly = buildSignalWatch({ entityKey: "all", metricKey: "likes", thresholdPercent: 5, direction: "decrease" });
+  assert.equal(increaseOnly.triggered, 0);
+  assert.throws(() => buildSignalWatch({ metricKey: "likes", thresholdPercent: 0 }), /greater than 0/);
+  assert.throws(() => buildSignalWatch({ metricKey: "likes", thresholdPercent: 10, direction: "sideways" }), /Choose either/);
+  assert.throws(() => buildSignalWatch({ entityKey: "unknown", metricKey: "likes" }), /supported sample entity/);
+});
+
+test("signal-watch CSV includes rule settings, review state and synthetic-only boundary", async () => {
+  const { buildSignalWatch, serializeSignalWatchCsv } = await import("../../../demo-preview/demo-analytics.js");
+  const watch = buildSignalWatch({ entityKey: "all", metricKey: "post_views", thresholdPercent: 12.5, direction: "either" });
+  const csv = serializeSignalWatchCsv(watch, { "Meridian Foods": true });
+  assert.match(csv, /threshold_percent,direction,watch_status,review_status,evidence_scope/);
+  assert.match(csv, /Meridian Foods,post_views,views,2026-11-02,2026-11-08,1250,2026-11-09,2026-11-15,1410,160,12.8,12.5,either,triggered,reviewed-in-this-session,synthetic_demo_only/);
+  assert.match(csv, /Rival Harvest,post_views,views,2026-11-02,2026-11-08,1190,2026-11-09,2026-11-15,1320,130,10.9,12.5,either,within-threshold,not-reviewed,synthetic_demo_only/);
+  assert.throws(() => serializeSignalWatchCsv(null), /completed signal-watch result/);
+});
