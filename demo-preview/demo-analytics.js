@@ -211,7 +211,7 @@ export function serializeSignalWatchCsv(watch, reviewStates = {}) {
   ];
   const quote = value => {
     const text = String(value ?? "");
-    return /[",\\n\\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   };
   const rows = watch.results.map(item => [
     item.entityName, watch.metricKey, watch.unit,
@@ -222,7 +222,7 @@ export function serializeSignalWatchCsv(watch, reviewStates = {}) {
     reviewStates[item.entityName] ? "reviewed-in-this-session" : "not-reviewed",
     "synthetic_demo_only"
   ]);
-  return [columns.join(","), ...rows.map(row => row.map(quote).join(","))].join("\\r\\n") + "\\r\\n";
+  return [columns.join(","), ...rows.map(row => row.map(quote).join(","))].join("\r\n") + "\r\n";
 }
 
 function escapeMarkdownText(value) {
