@@ -52,9 +52,11 @@ This separation is intentional: enabling scheduled execution requires a dedicate
 
 - Manual evaluation caps retrieval at 10,000 dataset rows and fails closed if the dataset is truncated.
 - This V1 does not send email, Slack or push notifications.
-- Analyst review/resolution notes are append-only. The latest review status is derived from the event stream.
+- Analyst review/resolution notes, assignments and outcome measurements are append-only audit events. The latest status, assigned analyst and outcome are derived from the event stream.
+- Assignments are accepted only for a subject present in the authenticated workspace-scoped `workspace_members` query; the assignee role and subject are retained in the event metadata.
+- Outcome feedback uses the shared validated before/after measurement contract (`achieved`, `partially_achieved`, `not_achieved`, `inconclusive`). It stores the measured metric, baseline/current values, measurement date and analyst notes. The UI explicitly says this is reported feedback, not causal attribution.
 - Alert severity is currently represented by movement bands (`threshold_crossed` / `large_movement`) relative to the configured threshold. It is not a prediction of financial or operational impact.
-- Automatic evaluation, assignments, outcome feedback and production rollout remain subsequent milestones.
+- Automatic evaluation and production rollout remain subsequent milestones. Analyst assignment and structured outcome feedback are implemented as append-only events, with membership validation and latest-state reconstruction covered by automated tests.
 
 ## Validation
 
