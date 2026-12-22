@@ -1,0 +1,61 @@
+# Persistent Intelligence Monitoring
+
+## What this branch adds
+
+The authenticated Agency Desk now has a Monitoring workspace backed by the existing tenant-scoped SIL schema.
+
+- Monitoring rules are stored as `sil.saved_reports` records with `report_config.schema = sil/monitoring-rule/v1`. They are filtered out of the client report-delivery list.
+- Rule runs are recorded as `monitoring.run.completed` events in `sil.audit_events`.
+- A threshold crossing is appended as `monitoring.alert.detected`; analyst review and resolution are separate append-only events.
+- Every rule and event query is scoped by both `org_id` and `workspace_id`. The authenticated Neon session and existing row-level security remain the access boundary.
+- A deterministic alert UUID is derived from the rule, exact series dimensions, threshold, direction and latest reporting period. The database primary key makes the detection insert idempotent under a retry or concurrent duplicate run.
+- Pausing a rule archives its saved-report row; resuming restores its manual or scheduled-intent status.
+
+No new table, role, production ingestion switch or schema migration is introduced.
+
+## Evaluation method
+
+Each rule selects a dataset, metric, optional exact entity filter, movement threshold, direction, baseline-period count, minimum sample-size floor and intended cadence.
+
+The evaluator builds separate time series by:
+
+- entity type and entity key/name;
+- platform;
+- metric key and unit;
+- data scope;
+- collection method; and
+- canonicalized dimensions.
+
+Within one exact series, values for the same period are averaged. The baseline is the median of the immediately preceding configured number of periods, compared with the latest period. A rule triggers only when the absolute percentage movement crosses its configured threshold and matches its direction.
+
+A series is marked insufficient or not evaluable when it lacks enough periods, the baseline is zero, or any baseline/latest period misses the sample-size floor. Missing periods are never filled with zero.
+
+## Evidence and policy exclusions
+
+The evaluator excludes rows that:
+
+- are marked `synthetic_demo_only` or use the reserved synthetic fixture reference;
+- have rights status other than `authorized` or `customer_owned`;
+- retain raw content;
+- have an expired `expires_at` timestamp; or
+- carry a blocking quality flag such as `policy_hold`, `unverified_source`, `source_unavailable`, `invalid_metric` or `incomplete_record`.
+
+The UI displays threshold crossings as candidates for analyst investigation, not proven anomalies, causality or business impact. It does not infer market share, demand, sentiment or revenue.
+
+## Scheduling status
+
+`manual`, `daily` and `weekly` cadence preferences can be saved with a workspace rule. **Only manual Run check now is currently active.** Daily and weekly are stored as scheduling intent; no background scheduler, service credential or cron trigger is connected yet. The UI labels those rules "Cadence saved · runner pending" and explicitly avoids implying an automatic run.
+
+This separation is intentional: enabling scheduled execution requires a dedicated staging runner with a least-privilege database role, a verified schedule/timezone implementation, replay/idempotency checks, and operational monitoring. Do not attach it to the production ingestion cron or turn on live connectors as part of this feature.
+
+## Limits and follow-up
+
+- Manual evaluation caps retrieval at 10,000 dataset rows and fails closed if the dataset is truncated.
+- This V1 does not send email, Slack or push notifications.
+- Analyst review/resolution notes are append-only. The latest review status is derived from the event stream.
+- Alert severity is currently represented by movement bands (`threshold_crossed` / `large_movement`) relative to the configured threshold. It is not a prediction of financial or operational impact.
+- Automatic evaluation, assignments, outcome feedback and production rollout remain subsequent milestones.
+
+## Validation
+
+Automated tests cover rule validation, baseline calculations, direction filters, insufficient periods, sample-size floors, exact series partitioning, dimension isolation, rights/synthetic/expiry/raw-content exclusions, malformed numeric values, tenant-scoped persistence contract, audit event types and idempotent alert identity.
