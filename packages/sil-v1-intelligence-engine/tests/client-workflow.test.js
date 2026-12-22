@@ -83,3 +83,13 @@ test("validates and normalizes outcome evidence", () => {
     outcome: "achieved", metric: "Leads", baseline: 1, current: 2, measuredOn: "2026-02-30"
   }), /valid measurement date/);
 });
+
+test("never uses synthetic demo observations in competitor comparisons", () => {
+  const rows = [
+    { ...base, entity_name: "Client Brand", metric_value: 120, data_scope: "synthetic_demo_only" },
+    { ...base, entity_name: "Rival One", metric_value: 100, source_reference: "SYNTHETIC-DEMO-NOT-REAL" }
+  ];
+  assert.deepEqual(buildCompetitorComparisons({
+    rows, primaryEntityName: "Client Brand", competitors: ["Rival One"]
+  }), []);
+});
