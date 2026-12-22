@@ -129,8 +129,9 @@ export function buildReviewSnapshotManifest(rows = []) {
   });
 }
 
-export function reviewStatusForSnapshot(events = [], snapshotSha256 = "", { truncated = false } = {}) {
+export function reviewStatusForSnapshot(events = [], snapshotSha256 = "", { truncated = false, syntheticDemoRows = 0 } = {}) {
   const review = latestWorkflowReview(events);
+  if (Number(syntheticDemoRows) > 0) return { status: "synthetic_data", review };
   if (!review) return { status: "pending_review", review: null };
   if (review.metadata.decision === "changes_requested") {
     return { status: "changes_requested", review };
