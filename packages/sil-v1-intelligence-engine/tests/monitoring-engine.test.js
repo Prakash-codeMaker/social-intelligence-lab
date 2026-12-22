@@ -99,6 +99,21 @@ test("does not mix platform, unit, scope, method, entity or dimensions", () => {
   assert.ok(new Set(result.series.map(item => item.platform + "|" + item.metricUnit)).size === 3);
 });
 
+test("does not pool records with different dimensions", () => {
+  const dimensionRows = [
+    ...fourPeriods,
+    row("2026-12-01", 10, { dimensions: { content_format: "reel" } }),
+    row("2026-12-08", 10, { dimensions: { content_format: "reel" } }),
+    row("2026-12-15", 10, { dimensions: { content_format: "reel" } }),
+    row("2026-12-22", 100, { dimensions: { content_format: "reel" } })
+  ];
+  const result = evaluateMonitoringRule({ rule: baseRule, rows: dimensionRows });
+  assert.equal(result.totalSeries, 2);
+  assert.equal(result.triggered, 2);
+  assert.equal(result.series[0].dimensions, "{}");
+  assert.equal(result.series[1].dimensions, '{"content_format":"reel"}');
+});
+
 test("excludes synthetic, restricted, expired, raw-content and policy-held rows", () => {
   const blocked = [
     row("2026-12-01", 1, { data_scope: "synthetic_demo_only" }),
