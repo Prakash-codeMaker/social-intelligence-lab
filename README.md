@@ -15,6 +15,10 @@ This repository is a source-control recovery of the deployed Vercel application.
 - `recovery/preview-agency-overlay/` — later Agency Desk review/approval overlay from a preview deployment; this is kept separately from the production baseline.
 - `recovery/RECOVERY_STATUS.md` — exact recovery scope, omissions and follow-up work.
 
+### Product tour
+
+Open the Agency Desk at `/agency.html` and choose **Explore the interactive demo** to try the product without creating an account. The demo includes a sample client portfolio, Data Studio, a guided tour and a report preview. All sample observations are explicitly fictional (`synthetic_demo_only`); the demo is client-side only and does not connect to the database or write workspace data.
+
 ### Local development
 
 The recovered production web app is a static HTML/ESM application with a small Node package manifest. It imports the Neon browser SDK from esm.sh and connects to the configured Neon Auth / Data API endpoints. Do not commit database credentials, API tokens, cron secrets or production environment values.
