@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { FeedError, validateSourceTarget } from "./feed-engine.js";
+import { canonicalPolicyReviewDate } from "./policy-date.js";
 
 const POLICY_CODES = new Set([
   "policy_hold",
@@ -19,6 +20,18 @@ function safeError(error) {
 export async function processSourceRun({ source, store, collect, now = new Date() }) {
   if (!source || !store || typeof collect !== "function") {
     throw new TypeError("source, store and collect are required");
+  }
+
+  const dailyLimit = Number(source.config_json?.policy_review?.limits?.daily_runs);
+  if (Number.isSafeInteger(dailyLimit) && dailyLimit > 0 && typeof store.countRunsToday === "function") {
+    const runCount = await store.countRunsToday(source.source_id, now);
+    if (runCount >= dailyLimit) {
+      return {
+        source_id: source.source_id,
+        status: "daily_limit_reached",
+        daily_limit: dailyLimit,
+      };
+    }
   }
 
   const runId = randomUUID();
@@ -100,6 +113,20 @@ export function createNeonIngestStore(sql) {
   if (typeof sql !== "function") throw new TypeError("sql client is required");
 
   return {
+    async countRunsToday(sourceId, now) {
+      const dayStart = new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate()
+      )).toISOString();
+      const rows = await sql`SELECT COUNT(*)::int AS run_count
+        FROM public.feed_runs
+        WHERE source_id = ${sourceId}
+          AND started_at >= ${dayStart}
+          AND status <> 'policy_hold'`;
+      return Number(rows[0]?.run_count || 0);
+    },
+
     async createRun({ runId, sourceId, startedAt }) {
       await sql`INSERT INTO public.feed_runs (run_id, source_id, started_at, status)
         VALUES (${runId}, ${sourceId}, ${startedAt}, 'running')`;
@@ -130,6 +157,7 @@ export function createNeonIngestStore(sql) {
           typeof obs.segment_key !== "string" || !obs.segment_key ||
           typeof obs.segment_label !== "string" || !obs.segment_label ||
           typeof obs.metric_key !== "string" || !obs.metric_key ||
+          obs.metric_value === null || obs.metric_value === undefined || obs.metric_value === "" ||
           !Number.isFinite(Number(obs.metric_value)) || Number(obs.metric_value) < 0 ||
           typeof obs.unit !== "string" || !obs.unit ||
           typeof obs.period_start !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(obs.period_start) ||
