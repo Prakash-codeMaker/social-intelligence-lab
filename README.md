@@ -1,0 +1,33 @@
+# Social Intelligence Lab
+
+Evidence-first social reporting, research and analyst workflows.
+
+Production site: https://social-intelligence-lab.vercel.app/
+
+## Repository recovery
+
+This repository is a source-control recovery of the deployed Vercel application. The original Vercel deployments were created from CLI uploads and had no Git repository attached. Source files are being restored from the deployment artifacts and public static assets.
+
+### Layout
+
+- `src/` — recovered production web application (static HTML, CSS and JavaScript).
+- `research-api/` — recovered research API deployment assets and source that could be retrieved.
+- `recovery/preview-agency-overlay/` — later Agency Desk review/approval overlay from a preview deployment; this is kept separately from the production baseline.
+- `recovery/RECOVERY_STATUS.md` — exact recovery scope, omissions and follow-up work.
+
+### Local development
+
+The recovered production web app is a static HTML/ESM application with a small Node package manifest. It imports the Neon browser SDK from esm.sh and connects to the configured Neon Auth / Data API endpoints. Do not commit database credentials, API tokens, cron secrets or production environment values.
+
+For an initial local smoke test, serve the `src/` directory with a static server. The original application was deployed with Vercel-specific rewrites to a separately deployed research API host; those deployment aliases and project settings must be reviewed before using this repository as a Vercel production source.
+
+### Important
+
+- Do not assume a preview overlay is already deployed to the production domain.
+- Do not enable social feed ingestion or billing merely by deploying this repository. Those functions have separate policy, environment and security gates.
+- Evidence Passport integrity checks prove consistency of the generated report artefact; they do not independently prove the authenticity of upstream source data.
+- Keep the repository private before adding any operational secrets or non-public datasets.
+
+## License
+
+No license is declared. All rights remain with the project owner.
