@@ -163,6 +163,36 @@
             <div><span class="eyebrow">SAVED CLIENT BRIEF</span><h3>Which content formats are associated with stronger engagement?</h3><p>Client: Meridian Foods · Dataset: Instagram weekly performance</p><div class="brief-tags"><span>Brand performance</span><span>2-week sample</span><span>Customer supplied</span></div></div>
             <div class="brief-progress"><span>WORKFLOW STATUS</span><b>Review required</b><small>Sample state · no live approval</small><button class="secondary-button" id="reviewSample" type="button">Inspect client workflow →</button></div>
           </div>
+          <section class="surface brief-builder" aria-labelledby="decisionBuilderTitle">
+            <div class="surface-heading">
+              <div><span class="eyebrow">DECISION BRIEF BUILDER</span><h3 id="decisionBuilderTitle">Turn a question into an evidence brief</h3><p>Choose a sample client and metric. SIL calculates the observed movement and flags incomplete coverage.</p></div>
+              <span class="tag tag-context">LOCAL PREVIEW</span>
+            </div>
+            <form id="decisionBriefForm" class="decision-brief-form">
+              <div class="brief-question-field">
+                <label for="decisionQuestion">What decision are you trying to make?</label>
+                <textarea id="decisionQuestion" name="decisionQuestion" rows="2" maxlength="240" required>Did Instagram post views improve for Meridian Foods over the sample period?</textarea>
+                <small>Keep the question specific. The output will distinguish observed movement from an explanation.</small>
+              </div>
+              <div class="brief-select-grid">
+                <div><label for="decisionEntity">Client / entity</label><select id="decisionEntity" name="decisionEntity"><option value="meridian-foods">Meridian Foods</option><option value="rival-harvest">Rival Harvest</option><option value="green-table">Green Table</option></select></div>
+                <div><label for="decisionMetric">Metric</label><select id="decisionMetric" name="decisionMetric"><option value="post_views">Post views</option><option value="likes">Likes</option><option value="comments">Comments</option></select></div>
+              </div>
+              <div class="brief-builder-actions"><button class="primary-button" type="submit">Generate evidence brief →</button><span>Uses only the fictional sample rows already in this demo.</span></div>
+            </form>
+            <section class="decision-brief-result" id="decisionBriefOutput" hidden aria-live="polite" aria-labelledby="decisionBriefResultTitle">
+              <div class="decision-result-heading"><div><span class="eyebrow">GENERATED PREVIEW</span><h4 id="decisionBriefResultTitle">Evidence brief</h4><p id="decisionBriefQuestion"></p></div><span class="tag tag-warning" id="decisionBriefStatus">SYNTHETIC · NOT DELIVERABLE</span></div>
+              <div class="decision-result-scope" id="decisionBriefScope"></div>
+              <div class="decision-result-stats">
+                <div><small>BASELINE</small><b id="decisionBriefBaseline"></b></div>
+                <div><small>LATEST PERIOD</small><b id="decisionBriefLatest"></b></div>
+                <div><small>OBSERVED CHANGE</small><b id="decisionBriefChange"></b></div>
+                <div><small>DATA COMPLETENESS</small><b id="decisionBriefCompleteness"></b></div>
+              </div>
+              <div class="decision-result-copy"><div><span class="answer-label">WHAT THE DATA SAYS</span><p id="decisionBriefFinding"></p></div><div><span class="answer-label">WHAT TO DO NEXT</span><p id="decisionBriefNextStep"></p></div></div>
+              <p class="surface-footnote" id="decisionBriefLimitations"></p>
+            </section>
+          </section>
           <div class="report-list">
             <div class="report-row"><span class="report-file">▤</span><div><b>Brand pulse · Meridian Foods</b><small>Brand performance · 18 observations · Draft</small></div><span class="tag tag-warning">Review required</span><button data-open-report type="button">View →</button></div>
             <div class="report-row"><span class="report-file">▤</span><div><b>Category content scan</b><small>Category trends · 42 observations · Draft</small></div><span class="tag tag-context">Evidence check</span><button data-open-report type="button">View →</button></div>

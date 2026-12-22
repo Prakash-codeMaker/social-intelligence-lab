@@ -1,5 +1,5 @@
 import { sampleRows, serializeSampleCsv } from "./demo-data.js";
-import { buildComparison, serializeComparisonCsv } from "./demo-analytics.js";
+import { buildComparison, buildDecisionBrief, serializeComparisonCsv } from "./demo-analytics.js";
 const $ = (id) => document.getElementById(id);
 const titles = {
   overview: ["Make better decisions<br><em>with evidence.</em>", "Bring client data, competitor context and business outcomes into one clear workflow."],
@@ -74,6 +74,31 @@ function renderOverviewSignal() {
   );
 }
 
+function renderDecisionBrief() {
+  const result = buildDecisionBrief({
+    question: $("decisionQuestion").value,
+    entityKey: $("decisionEntity").value,
+    metricKey: $("decisionMetric").value
+  });
+  const formatValue = value => value === null ? "Unavailable" : value.toLocaleString("en-IN") + " " + result.unit;
+  const formatChange = () => {
+    if (!result.complete) return "Unavailable";
+    const amount = (result.change > 0 ? "+" : "") + result.change.toLocaleString("en-IN") + " " + result.unit;
+    return result.changePercent === null ? amount : amount + " (" + (result.changePercent > 0 ? "+" : "") + result.changePercent.toFixed(1) + "%)";
+  };
+  $("decisionBriefQuestion").textContent = result.question;
+  $("decisionBriefStatus").textContent = "SYNTHETIC · NOT DELIVERABLE";
+  $("decisionBriefScope").textContent = result.entityName + " · Instagram · " + result.metricLabel + " · " + result.periods[0].start + " to " + result.periods[1].end;
+  $("decisionBriefBaseline").textContent = formatValue(result.baselineValue);
+  $("decisionBriefLatest").textContent = formatValue(result.latestValue);
+  $("decisionBriefChange").textContent = formatChange();
+  $("decisionBriefCompleteness").textContent = result.complete ? "2 / 2 periods" : "1 / 2 periods";
+  $("decisionBriefFinding").textContent = result.finding;
+  $("decisionBriefNextStep").textContent = result.nextStep;
+  $("decisionBriefLimitations").textContent = result.limitations;
+  $("decisionBriefOutput").hidden = false;
+  $("decisionBriefOutput").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
 function downloadComparisonCsv() {
   const metricKey = $("comparisonMetric").value;
   const csv = serializeComparisonCsv(metricKey);
@@ -215,6 +240,14 @@ $("openReport").addEventListener("click", () => {
 $("reviewSample").addEventListener("click", () => {
   openSampleReport();
   showToast("The report preview shows the review context. No approval is recorded in this public demo.");
+});
+$("decisionBriefForm").addEventListener("submit", event => {
+  event.preventDefault();
+  try {
+    renderDecisionBrief();
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : "The brief could not be generated.");
+  }
 });
 $("reviewFromReport").addEventListener("click", () => {
   const panel = $("reviewGateDetails");

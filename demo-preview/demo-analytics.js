@@ -61,6 +61,44 @@ export function buildComparison(metricKey, observations = sampleRows) {
   };
 }
 
+export function buildDecisionBrief({ question, entityKey, metricKey }, observations = sampleRows) {
+  const normalizedQuestion = typeof question === "string" ? question.trim() : "";
+  if (!normalizedQuestion) throw new TypeError("Enter the decision question before generating a brief.");
+  if (normalizedQuestion.length > 240) throw new RangeError("Keep the decision question under 240 characters.");
+
+  const entity = sampleEntities.find(item => item.key === entityKey);
+  if (!entity) throw new RangeError("Choose a supported sample client.");
+  const comparison = buildComparison(metricKey, observations);
+  const series = comparison.series.find(item => item.entityName === entity.name);
+  if (!series) throw new Error("No comparable sample series is available for this client and metric.");
+
+  const complete = series.complete;
+  const finding = complete
+    ? entity.name + " recorded " + series.baselineValue.toLocaleString("en-IN") + " to " + series.latestValue.toLocaleString("en-IN") + " " + comparison.unit + " across the two supplied sample periods. This is descriptive movement in fictional observations, not proof of what caused it."
+    : entity.name + " has only one accepted period for " + comparison.metricLabel.toLowerCase() + ". A period-to-period change cannot be calculated without inventing missing evidence.";
+
+  const nextStep = complete
+    ? "Inspect the underlying source export, confirm that the reporting windows and measurement scope match, then test the content-format hypothesis with a longer authorized dataset."
+    : "Obtain and validate the missing reporting period for this metric. Do not replace the missing value with zero or compare this incomplete series as if it were complete.";
+
+  return {
+    question: normalizedQuestion,
+    entityName: entity.name,
+    metricKey,
+    metricLabel: comparison.metricLabel,
+    unit: comparison.unit,
+    periods: comparison.periods,
+    baselineValue: series.baselineValue,
+    latestValue: series.latestValue,
+    change: series.change,
+    changePercent: series.changePercent,
+    complete,
+    finding,
+    nextStep,
+    limitations: "Evidence boundary: all observations are synthetic_demo_only. Source authenticity, usage rights, statistical representativeness and causality are not established. This preview cannot be approved or delivered to a client."
+  };
+}
+
 export function serializeComparisonCsv(metricKey) {
   const comparison = buildComparison(metricKey);
   const columns = [

@@ -43,6 +43,11 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(index, /id="comparisonMetric"/);
   assert.match(index, /id="comparisonRows"/);
   assert.match(index, /id="exportComparison"/);
+  assert.match(index, /id="decisionBriefForm"/);
+  assert.match(index, /id="decisionBriefOutput" hidden/);
+  assert.match(index, /Generate evidence brief/);
+  assert.match(script, /buildDecisionBrief\(/);
+  assert.match(script, /decisionBriefForm.*addEventListener\("submit"/s);
   assert.match(script, /serializeComparisonCsv\(metricKey\)/);
   assert.match(script, /exportComparison.*addEventListener\("click"/s);
   assert.match(index, /id="overviewBars"/);
