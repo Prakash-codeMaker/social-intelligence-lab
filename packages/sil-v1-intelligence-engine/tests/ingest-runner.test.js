@@ -223,3 +223,23 @@ test("invalid calendar dates are rejected before database insertion", async () =
     (error) => error.code === "invalid_observation"
   );
 });
+
+test("preserves safe SQLSTATE codes for persistence failures", async () => {
+  const store = makeStore();
+  store.writeObservations = async () => {
+    const error = new Error("permission denied for table feed_observations");
+    error.code = "42501";
+    throw error;
+  };
+  const result = await processSourceRun({
+    source: validBlueskySource(),
+    store,
+    collect: async () => aggregateBatch,
+    now: new Date("2026-12-22T00:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.error.code, "42501");
+  assert.doesNotMatch(result.error.message, /permission denied/);
+  assert.equal(store.state.completed[0].errorCode, "42501");
+});
