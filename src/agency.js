@@ -353,7 +353,9 @@ function renderMonitoring() {
     const statusLabel=item.status==="open"?"Needs review":item.status==="reviewed"?"Reviewed":"Resolved";
     const statusClass=item.status==="open"?"warn":"";
     const reviewNote=item.statusEvent?.metadata?.notes||"";
-    const actions=item.status==="resolved"?"":'<button class="ag-button ag-button-secondary" data-action="review-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Mark reviewed</button><button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>';
+    const actions=item.status==="resolved"?"":item.status==="reviewed"
+      ?'<button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>'
+      :'<button class="ag-button ag-button-secondary" data-action="review-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Mark reviewed</button><button class="ag-button ag-button-quiet" data-action="resolve-monitoring-alert" data-id="'+esc(item.id)+'" type="button">Resolve</button>';
     return '<article class="ag-monitor-alert"><div class="ag-monitor-alert-head"><div><span class="ag-kicker">'+esc(alert.platform||"Source")+' · '+esc(alert.metric_key||"Metric")+'</span><h5>'+esc(alert.entity_name||alert.entity_key||"Entity")+'</h5><p>'+esc(alert.latest_period?.start||"")+" to "+esc(alert.latest_period?.end||"")+'</p></div><span class="ag-pill '+statusClass+'">'+statusLabel+'</span></div>'
       +'<div class="ag-monitor-alert-stats"><div><small>BASELINE</small><b>'+esc(alert.baseline_value??"—")+' '+esc(alert.metric_unit||"")+'</b></div><div><small>LATEST</small><b>'+esc(alert.latest_value??"—")+' '+esc(alert.metric_unit||"")+'</b></div><div><small>MOVEMENT</small><b>'+(pct>0?"+":"")+esc(pct.toFixed(2))+'%</b></div></div>'
       +'<p class="ag-help">'+esc(alert.reason||"The configured threshold was crossed.")+' '+(alert.confidence==="supported_for_review"?"Sample-size checks passed for the selected periods.":"Review source quality before acting.")+'</p>'
@@ -461,6 +463,14 @@ async function loadMonitoringEvents() {
   ]);
   state.monitorEvents=[...alertEvents,...ruleEvents].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
 }
+function deterministicMonitoringEventId(digest) {
+  const hex=String(digest).slice(0,32).split("");
+  if(hex.length!==32||hex.some(ch=>!/[0-9a-f]/i.test(ch)))throw new Error("Invalid alert fingerprint.");
+  hex[12]="5";
+  hex[16]="89ab"[parseInt(hex[16],16)&3];
+  const value=hex.join("").toLowerCase();
+  return value.slice(0,8)+"-"+value.slice(8,12)+"-"+value.slice(12,16)+"-"+value.slice(16,20)+"-"+value.slice(20);
+}
 async function runMonitoringRule(reportId) {
   const report=state.reports.find(item=>item.report_id===reportId);
   if(!isMonitoringRule(report))throw new Error("Monitoring rule not found.");
@@ -476,13 +486,14 @@ async function runMonitoringRule(reportId) {
   for(const alert of evaluated.alerts){
     const alertIdentity=[
       report.report_id,alert.entity_type,alert.entity_key,alert.platform,alert.metric_key,
-      alert.metricUnit,alert.dataScope,alert.collectionMethod,alert.latestPeriod.start,alert.latestPeriod.end
+      alert.metricUnit,alert.dataScope,alert.collectionMethod,alert.dimensions,
+      config.threshold_percent,config.direction,alert.latestPeriod.start,alert.latestPeriod.end
     ].join("|");
     const alertKey=await sha256(alertIdentity);
+    const alertEventId=deterministicMonitoringEventId(alertKey);
     const existing=await query(neon.from("audit_events").select("audit_event_id")
       .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
-      .eq("target_type","monitoring_alert").eq("target_id",alertKey)
-      .eq("action","monitoring.alert.detected").limit(1));
+      .eq("audit_event_id",alertEventId).limit(1));
     if(existing.length)continue;
     const payload={
       alert_key:alertKey,rule_id:report.report_id,rule_name:report.report_name,
@@ -492,14 +503,22 @@ async function runMonitoringRule(reportId) {
       baseline_value:alert.baselineValue,latest_value:alert.latestValue,change_absolute:alert.changeAbsolute,
       change_percent:alert.changePercent,threshold_percent:config.threshold_percent,
       direction:config.direction,signal_band:alert.signalBand,confidence:alert.confidence,
-      latest_period:alert.latestPeriod,baseline_periods:alert.baselinePeriods,reason:alert.reason
+      dimensions:alert.dimensions,latest_period:alert.latestPeriod,
+      baseline_periods:alert.baselinePeriods,reason:alert.reason
     };
-    await query(neon.from("audit_events").insert({
-      org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
-      action:"monitoring.alert.detected",target_type:"monitoring_alert",target_id:alertKey,
-      metadata:{schema:"sil/monitoring-alert/v1",alert:payload}
-    }).select("audit_event_id").single());
-    newAlerts+=1;
+    try {
+      await query(neon.from("audit_events").insert({
+        audit_event_id:alertEventId,org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,
+        actor_subject:state.user.id,action:"monitoring.alert.detected",target_type:"monitoring_alert",
+        target_id:alertKey,metadata:{schema:"sil/monitoring-alert/v1",alert:payload}
+      }).select("audit_event_id").single());
+      newAlerts+=1;
+    } catch(error) {
+      const duplicate=await query(neon.from("audit_events").select("audit_event_id")
+        .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+        .eq("audit_event_id",alertEventId).limit(1));
+      if(!duplicate.length)throw error;
+    }
   }
   await query(neon.from("audit_events").insert({
     org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
