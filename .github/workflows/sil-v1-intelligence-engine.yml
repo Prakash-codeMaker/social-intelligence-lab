@@ -24,6 +24,7 @@ on:
       - "agency-preview/agency.html"
       - "agency-preview/agency-premium.css"
       - "agency-preview/index.html"
+      - "demo-preview/**"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
   pull_request:
     paths:
@@ -46,6 +47,7 @@ on:
       - "agency-preview/agency.html"
       - "agency-preview/agency-premium.css"
       - "agency-preview/index.html"
+      - "demo-preview/**"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
 
 permissions:
@@ -76,6 +78,8 @@ jobs:
           node --check agency-preview/demo.js
           node --check src/demo-data.js
           node --check agency-preview/demo-data.js
+          node --check demo-preview/demo.js
+          node --check demo-preview/demo-data.js
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo

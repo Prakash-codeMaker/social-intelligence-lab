@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6ef">
+  <meta name="description" content="Explore the Social Intelligence Lab Agency Desk using a guided, fictional sample workspace.">
+  <title>Explore SIL · Interactive Demo</title>
+  <link rel="stylesheet" href="/demo.css">
+  <script type="module" src="/demo.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#demoMain">Skip to workspace</a>
+  <div class="demo-shell">
+    <aside class="demo-sidebar" aria-label="Demo workspace navigation">
+      <a class="demo-brand" href="/" aria-label="Social Intelligence Lab demo">
+        <span class="brand-mark"><i></i><i></i><i></i></span>
+        <span><b>SOCIAL INTELLIGENCE LAB</b><small>AGENCY DESK</small></span>
+      </a>
+      <div class="demo-workspace-switch">
+        <span class="workspace-avatar">N</span>
+        <span><b>Northstar Studio</b><small>Sample workspace</small></span>
+        <span class="switch-chevron">⌄</span>
+      </div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="demo-nav">
+        <button class="nav-item active" data-view="overview"><span>◫</span> Overview <kbd>01</kbd></button>
+        <button class="nav-item" data-view="clients"><span>▦</span> Clients <kbd>02</kbd></button>
+        <button class="nav-item" data-view="data"><span>⌘</span> Data Studio <kbd>03</kbd></button>
+        <button class="nav-item" data-view="reports"><span>▤</span> Reports <kbd>04</kbd></button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-note">
+        <span class="note-icon">✳</span>
+        <b>Evidence before inference</b>
+        <p>Source context, metric definitions and limitations stay attached to the insight.</p>
+      </div>
+      <a class="sidebar-create" href="https://github.com/Prakash-codeMaker/social-intelligence-lab" target="_blank" rel="noopener noreferrer">Explore the project <span>↗</span></a>
+      <div class="sidebar-foot"><span class="online-dot"></span> Interactive product tour</div>
+    </aside>
+
+    <main class="demo-main" id="demoMain">
+      <header class="demo-topbar">
+        <div class="mobile-brand"><span class="brand-mark"><i></i><i></i><i></i></span><b>SIL</b></div>
+        <div class="breadcrumb">NORTHSTAR STUDIO <span>/</span> <b id="crumbLabel">Overview</b></div>
+        <div class="topbar-actions">
+          <span class="sample-badge"><i></i> FICTIONAL SAMPLE DATA</span>
+          <button class="tour-button" id="tourButton" type="button"><span>✧</span> Guided tour</button>
+          <a class="topbar-cta" href="https://github.com/Prakash-codeMaker/social-intelligence-lab" target="_blank" rel="noopener noreferrer">View project source <span>→</span></a>
+        </div>
+      </header>
+      <nav class="mobile-nav" aria-label="Demo navigation">
+        <button class="nav-item active" data-view="overview" type="button">◫ <span>Overview</span></button>
+        <button class="nav-item" data-view="clients" type="button">▦ <span>Clients</span></button>
+        <button class="nav-item" data-view="data" type="button">⌘ <span>Data</span></button>
+        <button class="nav-item" data-view="reports" type="button">▤ <span>Reports</span></button>
+      </nav>
+
+      <div class="demo-content">
+        <section class="demo-welcome">
+          <div>
+            <div class="eyebrow"><span></span> SOCIAL INTELLIGENCE WORKSPACE</div>
+            <h1 id="viewTitle">Make better decisions<br><em>with evidence.</em></h1>
+            <p id="viewSubtitle">Bring client data, competitor context and business outcomes into one clear workflow.</p>
+          </div>
+          <div class="welcome-meta">
+            <span class="meta-label">DEMO WORKSPACE</span>
+            <b>Northstar Growth Studio</b>
+            <small>Illustrative agency · India market</small>
+          </div>
+        </section>
+
+        <section class="tour-callout" id="tourCallout" hidden aria-live="polite">
+          <div class="tour-step"><span id="tourStepNumber">01</span><div><b id="tourStepTitle">Start with a clear question</b><p id="tourStepCopy">Every useful report begins with a decision the client needs to make.</p></div></div>
+          <div class="tour-controls"><button id="tourPrev" type="button" class="tour-text">Back</button><span id="tourProgress">1 of 4</span><button id="tourNext" type="button" class="tour-next">Next step →</button><button id="tourClose" type="button" class="tour-close" aria-label="Close guided tour">×</button></div>
+        </section>
+
+        <section class="view-panel active" id="view-overview" aria-labelledby="viewTitle">
+          <div class="section-heading"><div><span class="eyebrow">YOUR SIGNAL OVERVIEW</span><h2>A clear view of the work</h2><p>See what is in the workspace and what still needs attention.</p></div><span class="data-context">Sample period · 02–15 Nov 2026</span></div>
+          <div class="metric-grid">
+            <article class="metric-card"><div class="metric-top"><span>CLIENTS</span><span class="metric-icon">▦</span></div><strong>03</strong><small>Across 2 industries</small><div class="metric-foot"><span class="tiny-dot green"></span> All workspace-scoped</div></article>
+            <article class="metric-card"><div class="metric-top"><span>DATASETS</span><span class="metric-icon">⌘</span></div><strong>04</strong><small>Customer-owned collections</small><div class="metric-foot"><span class="tiny-dot green"></span> Structured and normalized</div></article>
+            <article class="metric-card"><div class="metric-top"><span>OBSERVATIONS</span><span class="metric-icon">⌁</span></div><strong>126</strong><small>Illustrative aggregate records</small><div class="metric-foot"><span class="tiny-dot"></span> Not live platform data</div></article>
+            <article class="metric-card"><div class="metric-top"><span>REPORTS</span><span class="metric-icon">▤</span></div><strong>05</strong><small>2 ready for analyst review</small><div class="metric-foot"><span class="tiny-dot amber"></span> Review before delivery</div></article>
+          </div>
+
+          <div class="overview-grid">
+            <article class="surface signal-card">
+              <div class="surface-heading"><div><span class="eyebrow">SIGNAL WATCH</span><h3>What changed in the sample?</h3></div><span class="tag tag-context">Illustrative only</span></div>
+              <div class="signal-main"><div><small>INSTAGRAM · POST VIEWS</small><b>1,250 <span>→</span> 1,410</b><p>Two supplied weekly periods · same unit and scope</p></div><div class="signal-delta">+12.8%<small>descriptive change</small></div></div>
+              <div class="mini-chart" role="img" aria-label="Illustrative weekly post views increasing from 1,250 to 1,410">
+                <div class="chart-y"><span>1.5k</span><span>1.0k</span><span>0.5k</span></div>
+                <div class="chart-bars"><div><i style="height:66%"></i><small>Week 1</small></div><div><i style="height:74%"></i><small>Week 2</small></div><div><i style="height:70%"></i><small>Week 3</small></div><div><i style="height:82%"></i><small>Week 4</small></div></div>
+              </div>
+              <p class="surface-footnote">This is a change in customer-supplied sample rows, not market demand, revenue impact or causation.</p>
+            </article>
+            <article class="surface workflow-card">
+              <div class="surface-heading"><div><span class="eyebrow">YOUR NEXT STEPS</span><h3>From data to decision</h3></div><span class="step-count">2/4</span></div>
+              <div class="progress-line"><span style="width:50%"></span></div>
+              <button class="workflow-step done" data-open-view="clients"><span class="step-check">✓</span><span><b>Organize client work</b><small>Clients and reporting ownership</small></span><span>↗</span></button>
+              <button class="workflow-step done" data-open-view="data"><span class="step-check">✓</span><span><b>Prepare the evidence</b><small>Normalized sample dataset</small></span><span>↗</span></button>
+              <button class="workflow-step" data-open-view="reports"><span class="step-number">03</span><span><b>Review the intelligence</b><small>Compare only like-for-like metrics</small></span><span>→</span></button>
+              <button class="workflow-step" data-open-view="reports"><span class="step-number">04</span><span><b>Approve and deliver</b><small>Snapshot-bound analyst review</small></span><span>→</span></button>
+            </article>
+          </div>
+
+          <div class="bottom-grid">
+            <article class="surface">
+              <div class="surface-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h3>Latest workspace updates</h3></div><button class="subtle-link" data-open-view="data" type="button">View data →</button></div>
+              <div class="activity-list">
+                <div class="activity-item"><span class="activity-icon">↥</span><div><b>instagram-weekly.csv</b><small>Imported 18 rows · 2 duplicates skipped</small></div><time>Today</time></div>
+                <div class="activity-item"><span class="activity-icon">✓</span><div><b>Brand pulse report</b><small>Analyst review recorded</small></div><time>Yesterday</time></div>
+                <div class="activity-item"><span class="activity-icon">＋</span><div><b>Meridian Foods</b><small>Client workspace created</small></div><time>2 days ago</time></div>
+              </div>
+            </article>
+            <article class="surface trust-card">
+              <div class="surface-heading"><div><span class="eyebrow">TRUST & PROVENANCE</span><h3>Know what you can claim</h3></div><span class="trust-mark">✳</span></div>
+              <div class="trust-row"><span>Source reference coverage</span><b>92%</b></div><div class="trust-track"><i style="width:92%"></i></div>
+              <div class="trust-row"><span>Sample-size metadata</span><b>76%</b></div><div class="trust-track"><i style="width:76%"></i></div>
+              <div class="trust-row"><span>Usage-rights labels</span><b>84%</b></div><div class="trust-track"><i style="width:84%"></i></div>
+              <p class="surface-footnote">Coverage means a field is present. It does not verify the source or license.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="view-panel" id="view-clients" hidden>
+          <div class="section-heading"><div><span class="eyebrow">CLIENT PORTFOLIO</span><h2>Keep every relationship organized</h2><p>Separate client context from workspace-level research.</p></div><button class="primary-button" type="button" data-open-view="data">Explore client data →</button></div>
+          <div class="client-grid">
+            <article class="client-card"><div class="client-avatar purple">M</div><div><b>Meridian Foods</b><small>Food & beverage · India</small><span class="client-site">meridian.example</span></div><span class="client-status">3 datasets</span></article>
+            <article class="client-card"><div class="client-avatar gold">A</div><div><b>Altura Active</b><small>Consumer wellness · India</small><span class="client-site">altura.example</span></div><span class="client-status">1 dataset</span></article>
+            <article class="client-card"><div class="client-avatar blue">O</div><div><b>Orbit Mobility</b><small>Mobility · India</small><span class="client-site">orbit.example</span><span class="client-status">2 datasets</span></article>
+          </div>
+          <div class="surface tip-surface"><span class="tip-icon">i</span><div><b>Why client separation matters</b><p>Client identity, datasets and reports stay grouped so teams can trace which evidence belongs to which engagement. Real access control is provided by the authenticated workspace, not by this public demo.</p></div></div>
+        </section>
+
+        <section class="view-panel" id="view-data" hidden>
+          <div class="section-heading"><div><span class="eyebrow">DATA STUDIO</span><h2>Make messy exports usable</h2><p>Validate and normalize aggregate metrics before they enter a report.</p></div><button class="secondary-button" id="downloadCsv" type="button">Download sample CSV ↓</button></div>
+          <div class="data-flow">
+            <div><span>01</span><b>Upload</b><small>Customer-owned export</small></div><i>→</i><div><span>02</span><b>Validate</b><small>Dates, units, duplicates</small></div><i>→</i><div><span>03</span><b>Normalize</b><small>Metric dictionary</small></div><i>→</i><div><span>04</span><b>Trace</b><small>Source and rights context</small></div>
+          </div>
+          <div class="surface">
+            <div class="surface-heading"><div><span class="eyebrow">SAMPLE DATASET</span><h3>Meridian · Instagram weekly performance</h3><p>18 fabricated rows · 2 reporting periods · raw post text not included</p></div><span class="tag tag-context">SYNTHETIC ONLY</span></div>
+            <div class="data-stats"><div><small>Rows reviewed</small><b>18</b></div><div><small>Valid unique rows</small><b>16</b></div><div><small>Duplicates skipped</small><b>2</b></div><div><small>Rejected rows</small><b>0</b></div></div>
+            <button class="secondary-button preflight-toggle" id="runPreflight" type="button" aria-expanded="false" aria-controls="preflightDetails">View sample preflight details ↓</button>
+            <div class="preflight-preview" id="preflightDetails" hidden>
+              <div class="preflight-result"><span class="result-check">✓</span><div><b>Schema checks passed</b><small>Required columns, supported metric keys and valid reporting dates.</small></div><span class="tag tag-context">PASS</span></div>
+              <div class="preflight-result"><span class="result-check">✓</span><div><b>Duplicate review complete</b><small>2 repeated rows detected and excluded from the import-ready set.</small></div><span class="tag tag-context">2 SKIPPED</span></div>
+              <div class="preflight-result"><span class="result-check">✓</span><div><b>Content minimization</b><small>No captions, raw post text, passwords or access tokens are part of the normalized sample.</small></div><span class="tag tag-context">PASS</span></div>
+              <p class="surface-footnote">Illustrative result only. In a real workspace, the selected CSV is parsed locally and no import happens until an authorized user confirms the reviewed preview.</p>
+            </div>
+            <div class="table-wrap"><table><thead><tr><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Period</th><th>Scope</th><th>Source</th></tr></thead><tbody id="sampleRows"></tbody></table></div>
+            <p class="surface-footnote">Every row below is fictional and exists only to demonstrate the product workflow. Do not use it as a benchmark or client evidence.</p>
+          </div>
+          <div class="surface tip-surface"><span class="tip-icon">✓</span><div><b>Why preflight runs first</b><p>Rows are checked in your browser before confirmation. Unknown or invalid fields can be corrected, duplicates are reported, and raw captions or comments are not part of this sample schema.</p></div></div>
+        </section>
+
+        <section class="view-panel" id="view-reports" hidden>
+          <div class="section-heading"><div><span class="eyebrow">REPORTS & INTELLIGENCE</span><h2>Turn evidence into a decision</h2><p>Define the question, inspect comparable evidence, then review before delivery.</p></div><button class="primary-button" id="openReport" type="button">Open sample report →</button></div>
+          <div class="surface report-brief">
+            <div><span class="eyebrow">SAVED CLIENT BRIEF</span><h3>Which content formats are associated with stronger engagement?</h3><p>Client: Meridian Foods · Dataset: Instagram weekly performance</p><div class="brief-tags"><span>Brand performance</span><span>2-week sample</span><span>Customer supplied</span></div></div>
+            <div class="brief-progress"><span>WORKFLOW STATUS</span><b>Review required</b><small>Sample state · no live approval</small><button class="secondary-button" id="reviewSample" type="button">Inspect client workflow →</button></div>
+          </div>
+          <div class="report-list">
+            <div class="report-row"><span class="report-file">▤</span><div><b>Brand pulse · Meridian Foods</b><small>Brand performance · 18 observations · Draft</small></div><span class="tag tag-warning">Review required</span><button data-open-report type="button">View →</button></div>
+            <div class="report-row"><span class="report-file">▤</span><div><b>Category content scan</b><small>Category trends · 42 observations · Draft</small></div><span class="tag tag-context">Evidence check</span><button data-open-report type="button">View →</button></div>
+            <div class="report-row"><span class="report-file">▤</span><div><b>Creator format review</b><small>Creator benchmark · 26 observations · Draft</small></div><span class="tag tag-muted">Brief only</span><button data-open-report type="button">View →</button></div>
+          </div>
+          <div class="surface report-preview" id="reportPreview" hidden>
+            <div class="surface-heading"><div><span class="eyebrow">SAMPLE CLIENT REPORT</span><h3>Brand pulse · Meridian Foods</h3><p>Illustrative summary, not a market claim.</p></div><button class="close-preview" id="closeReport" type="button" aria-label="Close report preview">×</button></div>
+            <div class="report-answer"><span class="answer-label">THE QUESTION</span><b>Which content formats are associated with stronger engagement?</b><p>The sample CSV contains 18 rows, which normalize to 16 unique observations across two weeks after duplicate removal. The sample supports a workflow walkthrough, not a causal conclusion.</p></div>
+            <div class="answer-grid"><div><small>BEST-SUPPORTED OBSERVATION</small><b>Instagram post views</b><strong>1,250 → 1,410</strong><p>+12.8% observed change in the sample.</p></div><div><small>WHAT IS MISSING</small><b>Source verification</b><strong>Not established</strong><p>References are customer supplied; underlying platform exports have not been independently authenticated.</p></div></div>
+            <div class="comparison-demo">
+              <div class="comparison-heading"><div><span class="answer-label">LIKE-FOR-LIKE COMPARISON</span><b>Instagram · post views · same two weekly periods</b></div><span class="tag tag-context">MATCHED DIMENSIONS</span></div>
+              <div class="table-wrap"><table><thead><tr><th>Period</th><th>Meridian Foods</th><th>Rival Harvest</th><th>Green Table</th></tr></thead><tbody><tr><td>02–08 Nov</td><td>1,250 views</td><td>1,190 views</td><td>1,010 views</td></tr><tr><td>09–15 Nov</td><td>1,410 views</td><td>1,320 views</td><td>1,140 views</td></tr></tbody></table></div>
+              <p class="surface-footnote">All rows shown share the same platform, metric, unit, scope, collection method and reporting period. This table demonstrates the comparison layout only: the live engine excludes synthetic_demo_only rows from actual client comparisons. Values are not market share or causal performance.</p>
+            </div>
+            <div class="passport-mini"><span>✳</span><div><b>Evidence Passport attached</b><small>Record manifest, metric definitions, source coverage and interpretation limits.</small></div><span class="tag tag-context">DEMO PASSPORT</span></div>
+            <button class="secondary-button" id="reviewFromReport" type="button">Inspect analyst review →</button>
+          </div>
+        </section>
+
+        <footer class="demo-footer"><span>Social Intelligence Lab · Agency Desk</span><span>Demo uses fictional data only. No account, upload or database write is created.</span><a href="https://github.com/Prakash-codeMaker/social-intelligence-lab" target="_blank" rel="noopener noreferrer">View project source ↗</a></footer>
+      </div>
+    </main>
+  </div>
+
+  <div class="demo-toast" id="demoToast" role="status" aria-live="polite"></div>
+</body>
+</html>
