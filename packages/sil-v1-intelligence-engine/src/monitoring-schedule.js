@@ -34,7 +34,9 @@ export function monitoringScheduleKey(scheduleSpec, now = new Date()) {
     weekday: "short"
   }).formatToParts(now);
   const local = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  if (Number(local.hour) !== schedule.hour || Number(local.minute) !== schedule.minute) return null;
+  const localMinutes = Number(local.hour) * 60 + Number(local.minute);
+  const scheduledMinutes = schedule.hour * 60 + schedule.minute;
+  if (localMinutes < scheduledMinutes) return null;
   if (schedule.cadence === "weekly" && local.weekday !== schedule.weekday) return null;
   const dateKey = local.year + "-" + local.month + "-" + local.day;
   return schedule.cadence + ":" + dateKey;
