@@ -236,6 +236,9 @@ export function evaluateMonitoringRule({ rule: rawRule, rows = [], now = new Dat
       latestPeriod: { start: latest.start, end: latest.end },
       confidence: "supported_for_review",
       signalBand: magnitude >= 2 ? "large_movement" : "threshold_crossed",
+      severity: magnitude >= 2 ? "high" : magnitude >= 1.5 ? "medium" : "low",
+      impactAssessment: "not_assessed",
+      thresholdMultiple: Number(magnitude.toFixed(2)),
       reason: triggered
         ? "The latest comparable period crossed the configured movement threshold. Verify provenance and context before acting."
         : "The latest comparable period did not cross the configured threshold."
