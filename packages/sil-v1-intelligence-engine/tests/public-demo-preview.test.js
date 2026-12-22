@@ -25,7 +25,7 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(data, /data_scope: "synthetic_demo_only"/);
   assert.match(data, /SYNTHETIC-DEMO-NOT-REAL/);
   assert.ok(css.includes(".demo-shell"));
-  assert.deepEqual(names.sort(), ["demo.css", "demo.html", "demo.js", "demo-data.js", "index.html"].sort());
+  assert.deepEqual(names.sort(), ["README.md", "demo.css", "demo.html", "demo.js", "demo-data.js", "index.html"].sort());
   const links = [...index.matchAll(/href=["']([^"']+)["']/g)].map(match => match[1]);
   assert.ok(links.every(link => link.startsWith("/") || link.startsWith("https://github.com/Prakash-codeMaker/social-intelligence-lab")),
     "public demo links must be local assets or the repository source");
