@@ -8,6 +8,9 @@ on:
       - "packages/sil-v1-intelligence-engine/**"
       - "research-api/src/api/**"
       - "research-api/src/lib/**"
+      - "src/agency.js"
+      - "src/client-workflow.js"
+      - "src/report-insights.js"
       - ".github/workflows/sil-v1-intelligence-engine.yml"
   pull_request:
     paths:
@@ -33,6 +36,11 @@ jobs:
       - name: Run unit tests
         working-directory: packages/sil-v1-intelligence-engine
         run: npm test
+      - name: Check Agency Desk JavaScript syntax
+        run: |
+          node --check src/agency.js
+          node --check src/client-workflow.js
+          node --check src/report-insights.js
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
