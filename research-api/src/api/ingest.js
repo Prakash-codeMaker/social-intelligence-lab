@@ -1,17 +1,10 @@
 import { neon } from "@neondatabase/serverless";
-import { timingSafeEqual } from "node:crypto";
 import { createNeonIngestStore, runEnabledSources } from "../lib/ingest-runner.js";
 import { collectSource } from "../lib/feed-engine.js";
+import { isAuthorizedIngestRequest } from "../lib/ingest-auth.js";
 
 export const config = { maxDuration: 60 };
 
-function authorized(req, secret) {
-  const header = req.headers?.authorization;
-  if (typeof header !== "string" || !header.startsWith("Bearer ")) return false;
-  const supplied = Buffer.from(header.slice(7));
-  const expected = Buffer.from(secret);
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
-}
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -26,7 +19,7 @@ export default async function handler(req, res) {
   if (!secret) {
     return res.status(503).json({ error: "Ingestion authentication is not configured" });
   }
-  if (!authorized(req, secret)) {
+  if (!isAuthorizedIngestRequest(req, secret)) {
     return res.status(401).json({ error: "Unauthorized" });
   }
   const databaseUrl = process.env.FEED_DATABASE_URL || process.env.DATABASE_WRITE_URL;
