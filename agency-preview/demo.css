@@ -200,3 +200,16 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
  .mobile-nav .nav-item>span{width:auto;font-size:9px}
  .mobile-nav .nav-item kbd{display:none}
 }
+
+.preflight-toggle{margin:0 0 12px}
+.preflight-preview{display:grid;gap:7px;margin:0 0 13px;padding:12px;border:1px solid #e2e9dc;border-radius:9px;background:#f8faf5}
+.preflight-result{display:flex;align-items:center;gap:9px;padding:8px 9px;border:1px solid #edf0e8;border-radius:8px;background:#fff}
+.result-check{width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:#e8f0e2;color:#5f8357;font-size:10px;flex:0 0 auto}
+.preflight-result>div{flex:1;min-width:0}
+.preflight-result b,.preflight-result small{display:block}
+.preflight-result b{font-size:8px;color:#52684d}
+.preflight-result small{font-size:8px;color:#919b8e;margin-top:2px}
+.comparison-demo{padding:13px;border:1px solid #e7ece3;border-radius:10px;background:#fafbf7;margin:10px 0}
+.comparison-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.comparison-heading b{display:block;font-size:9px;color:#50674b}
+.comparison-demo table{min-width:570px}
