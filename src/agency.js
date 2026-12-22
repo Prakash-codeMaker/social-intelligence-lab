@@ -5,6 +5,8 @@ import {
   buildCompetitorComparisons,
   parseCompetitorNames,
   latestWorkflowReview,
+  buildReviewSnapshotManifest,
+  reviewStatusForSnapshot,
   validateOutcomeRecord
 } from "./client-workflow.js";
 
@@ -268,13 +270,14 @@ function renderDataStudio() {
     </div>`;
 }
 function renderReports() {
-  const rows=state.reports.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Client workflow</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate + passport ↓</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
+  const rows=state.reports.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Client workflow</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate approved report + passport ↓</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
   return `
     <div class="ag-view-head"><div><h3>Research reports</h3><p>Generate an Evidence Passport and inspect the private, append-only history of each report version.</p></div><span class="ag-pill">${state.reports.length} REPORTS</span></div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>
       ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
     </div>
-    <div class="ag-section-card"><div class="ag-section-title"><h4>Saved report briefs</h4><small>Configuration and status</small></div>
+    <div class="ag-section-card"><div class="ag-section-title"><h4>Saved report briefs</h4><small>Approval is bound to the current dataset snapshot</small></div>
+      <p class="ag-help">A report can be generated only after an analyst approves its exact current evidence snapshot. New imports or changes to the report brief invalidate the prior approval and require a fresh review.</p>
       ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Report</th><th>Status</th><th>Created</th><th>Dataset</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':empty("No saved reports","Create a report brief to store the scope and dataset for future analysis.")}
     </div>
     <div class="ag-section-card" id="reportHistoryPanel" hidden aria-live="polite"></div>`;
@@ -345,6 +348,20 @@ async function sha256(value) {
   const bytes=new TextEncoder().encode(value);
   const digest=await crypto.subtle.digest("SHA-256",bytes);
   return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function canonicalSnapshotValue(value) {
+  if(Array.isArray(value))return value.map(canonicalSnapshotValue);
+  if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalSnapshotValue(value[key])]));
+  return value??null;
+}
+async function buildWorkflowSnapshotHash(report,dataset,rows) {
+  const payload={
+    schema:"sil/report-review-snapshot/v1",
+    report:{report_id:report.report_id,report_name:report.report_name,report_type:report.report_type,report_config:report.report_config||{}},
+    dataset:{dataset_id:dataset.dataset_id,name:dataset.name,description:dataset.description||null,dataset_kind:dataset.dataset_kind||null,status:dataset.status||null,access_scope:dataset.access_scope||null,license_reference:dataset.license_reference||null,methodology:dataset.methodology||{},updated_at:dataset.updated_at||null},
+    records:buildReviewSnapshotManifest(rows)
+  };
+  return sha256(JSON.stringify(canonicalSnapshotValue(payload)));
 }
 const CSV_CORRECTION_FIELDS = {
   platform:["Platform","Example: instagram, tiktok or youtube"],
@@ -928,8 +945,33 @@ async function generateReport(reportId) {
   if(!dataset) throw new Error("The source dataset for this report is no longer available.");
   toast("Preparing report and recording its version…");
   const result=await fetchReportRows(datasetId,10000);
+  const reviewEvents=await query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at")
+    .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+    .eq("target_type","saved_report").eq("target_id",report.report_id)
+    .eq("action","report.analyst.reviewed").order("occurred_at",{ascending:false}).limit(100));
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,result.rows);
+  const reviewState=reviewStatusForSnapshot(reviewEvents,snapshotHash,{truncated:result.truncated});
+  if(reviewState.status!=="approved"){
+    const messages={
+      pending_review:"Client delivery is locked until an analyst approves this report in Client workflow.",
+      changes_requested:"The latest analyst review requested changes. Reopen Client workflow and complete a new review.",
+      stale_review:"The dataset or report brief changed after approval. Reopen Client workflow and approve the current evidence snapshot.",
+      incomplete_snapshot:"The current evidence set is incomplete or exceeds the retrieval limit. A complete snapshot is required before client delivery."
+    };
+    throw new Error(messages[reviewState.status]||"A current analyst approval is required before generating this report.");
+  }
   const client=state.clients.find(c=>c.client_id===dataset.client_id)||null;
   const passport=await buildEvidencePassport(report,dataset,client,result.rows,result.truncated);
+  passport.analyst_review={
+    review_event_id:reviewState.review.audit_event_id||null,
+    decision:reviewState.review.metadata.decision,
+    reviewer_label:reviewState.review.metadata.reviewer_label||"Workspace analyst",
+    reviewed_at:reviewState.review.occurred_at||null,
+    dataset_snapshot_sha256:snapshotHash,
+    snapshot_record_count:result.rows.length,
+    approval_scope:"exact_report_configuration_and_normalized_dataset_snapshot",
+    approval_is_current:true
+  };
   let historySaved=false;
   try {
     await persistReportVersion(report,passport,result.rows,result.truncated);
@@ -961,10 +1003,14 @@ async function persistReportVersion(report,passport,rows,truncated) {
   const previousManifestSha256=latest.manifest_sha256||null;
   const receipt={report_id:report.report_id,version_number:versionNumber,passport_id:passport.passport_id,
     manifest_sha256:passport.verification.manifest_sha256,previous_manifest_sha256:previousManifestSha256,
-    generated_at:passport.generated_at};
+    review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
+    review_event_id:passport.analyst_review?.review_event_id||null,generated_at:passport.generated_at};
   const chainSha256=await sha256(JSON.stringify(receipt));
   const metadata={...receipt,chain_sha256:chainSha256,dataset_id:passport.dataset.dataset_id,
-    record_count:rows.length,partial:truncated===true,history_schema:"social-intelligence-lab/report-version/v1"};
+    record_count:rows.length,partial:truncated===true,
+    review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
+    review_event_id:passport.analyst_review?.review_event_id||null,
+    history_schema:"social-intelligence-lab/report-version/v1"};
   const inserted=await query(neon.from("audit_events").insert({
     org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
     action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
