@@ -64,6 +64,9 @@ test("triggers against the median of the preceding comparable periods", () => {
   assert.equal(result.alerts[0].latestValue, 130);
   assert.equal(result.alerts[0].changePercent, 30);
   assert.equal(result.alerts[0].confidence, "supported_for_review");
+  assert.equal(result.alerts[0].severity, "medium");
+  assert.equal(result.alerts[0].impactAssessment, "not_assessed");
+  assert.equal(result.alerts[0].thresholdMultiple, 1.5);
 });
 
 test("keeps insufficient periods out of the alert queue", () => {
