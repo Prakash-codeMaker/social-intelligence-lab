@@ -167,3 +167,15 @@ test("rejects an invalid injected clock", () => {
     /valid Date/
   );
 });
+
+test("limits confidence when any period in the baseline misses the sample-size floor", () => {
+  const rows = risingSeries.map((row, index) => ({
+    ...row,
+    data_scope: "complete_aggregate",
+    sample_size: index === 0 ? 10 : 250,
+  }));
+  const [insight] = generateInsights(rows);
+  assert.ok(insight);
+  assert.equal(insight.confidence, "limited");
+  assert.match(insight.confidenceReason, /at least one analyzed period/);
+});
