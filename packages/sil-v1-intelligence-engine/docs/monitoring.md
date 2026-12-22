@@ -61,3 +61,19 @@ This separation is intentional: enabling scheduled execution requires a dedicate
 ## Validation
 
 Automated tests cover rule validation, baseline calculations, direction filters, insufficient periods, sample-size floors, exact series partitioning, dimension isolation, rights/synthetic/expiry/raw-content exclusions, malformed numeric values, tenant-scoped persistence contract, audit event types and idempotent alert identity.
+
+## Isolated staging scheduler
+
+The staging runner lives at `scripts/monitoring-staging-runner.js` and imports the same deterministic evaluator used by the Agency Desk. It is intentionally separate from the public static demo and production feed ingestion.
+
+- The runner reads only the dedicated `sil_monitoring_staging` schema on the separate `social-intelligence-lab-staging` Neon project.
+- The database role is designed to have no superuser, role-management, database-creation, update or delete privileges. Row-level policies restrict it to one staging organization/workspace; it can read saved rules and dataset rows, read prior monitoring event IDs, and insert monitoring events only.
+- Startup fails closed unless staging mode is explicitly enabled, the connection host matches the pinned staging host, the database is `neondb`, and the database role is exactly `sil_monitor_runner`.
+- The runner supports one explicit timezone allowlist for the staging pilot (`Asia/Kolkata`). The Render cron trigger is scheduled at 03:30 UTC, corresponding to 09:00 Asia/Kolkata. A rule is evaluated only when its saved daily/weekly wall-clock schedule is due.
+- Scheduled runs use a per-rule, per-local-date schedule key to prevent duplicate execution. Alert IDs use the same deterministic identity contract as the authenticated manual evaluator.
+- Staging-only fixture rows carry the reserved `SIL-STAGING-FIXTURE-NOT-REAL` source marker. The production/default evaluator excludes them. They are admitted only when the runner is connected to the pinned staging host using the restricted staging role and the explicit fixture flag is enabled; the audit event records the fixture-evaluation flag/count.
+- The runner never collects from social platforms and never connects to the production Neon project. It reads aggregate records only, caps each dataset at 10,000 rows, and writes append-only run/detection events.
+- `--dry-run` validates the connection and rule evaluation without writes. `--force-due` is allowed only in staging and is intended for a controlled manual smoke test, not for the scheduled command.
+- The Agency Desk UI is not pointed at this staging schema; this runner validation is separate from the authenticated user-facing browser workflow.
+
+The cron service runs once daily at 09:00 Asia/Kolkata. Render cron jobs are billed by active run time with a $1/month minimum per cron service. Keep this one small staging service separate from any production scheduler decision.
