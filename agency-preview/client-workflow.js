@@ -537,3 +537,268 @@ export function buildEvidenceNetwork({
     ]
   };
 }
+
+
+const GEOGRAPHY_SOURCE_TYPES = new Set(["customer_export", "platform_export", "licensed_dataset"]);
+const GEOGRAPHY_PERMISSIONS = new Set(["none", "workspace_analysis", "client_reporting"]);
+const GEOGRAPHY_PRECISIONS = new Set(["country_centroid", "region_centroid", "locality_centroid"]);
+const GEOGRAPHY_FIELD_KEYS = [
+  "geo_country_code", "geo_country_name", "geo_admin1_name", "geo_admin1_code",
+  "geo_locality_name", "geo_latitude", "geo_longitude", "geo_precision",
+  "geo_source_type", "geo_source_reference", "geo_observed_at", "geo_usage_permission"
+];
+
+function geographyText(value) {
+  return String(value ?? "").trim();
+}
+
+function geographyTimestamp(value) {
+  const raw = geographyText(value);
+  if (!raw) return null;
+  const timestamp = Date.parse(raw);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+}
+
+/**
+ * Normalize optional source-provided geographic metadata from CSV fields.
+ * Coordinates must be declared centroids (WGS84) with no more than 3 decimals.
+ * No geocoding or inference is performed.
+ */
+export function normalizeSourceGeography(row = {}) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) {
+    throw new TypeError("A CSV row object is required for geography normalization");
+  }
+  const raw = Object.fromEntries(GEOGRAPHY_FIELD_KEYS.map(key => [key, geographyText(row[key])]));
+  const hasGeography = GEOGRAPHY_FIELD_KEYS.some(key => raw[key] !== "") &&
+    !(Object.entries(raw).every(([key, value]) => key === "geo_usage_permission" && value === "none" || !value));
+  if (!hasGeography) return { geography: null, problems: [], fields: [] };
+
+  const problems = [];
+  const fields = [];
+  const issue = (field, message) => { problems.push(message); fields.push(field); };
+
+  const countryCode = raw.geo_country_code.toUpperCase();
+  const countryName = raw.geo_country_name;
+  const admin1Name = raw.geo_admin1_name;
+  const admin1Code = raw.geo_admin1_code.toUpperCase();
+  const localityName = raw.geo_locality_name;
+  const sourceType = raw.geo_source_type;
+  const sourceReference = raw.geo_source_reference;
+  const observedAt = geographyTimestamp(raw.geo_observed_at);
+  const permission = raw.geo_usage_permission || "none";
+  const hasLatitude = raw.geo_latitude !== "";
+  const hasLongitude = raw.geo_longitude !== "";
+
+  if (!/^[A-Z]{2}$/.test(countryCode)) issue("geo_country_code", "geo_country_code must use a two-letter uppercase country-code format");
+  if (countryName.length > 120) issue("geo_country_name", "geo_country_name must be 120 characters or fewer");
+  if (admin1Name.length > 120) issue("geo_admin1_name", "geo_admin1_name must be 120 characters or fewer");
+  if (admin1Code.length > 16 || (admin1Code && !/^[A-Z0-9-]+$/.test(admin1Code))) {
+    issue("geo_admin1_code", "geo_admin1_code must be 16 characters or fewer and use letters, numbers or hyphens");
+  }
+  if (localityName.length > 180) issue("geo_locality_name", "geo_locality_name must be 180 characters or fewer");
+  if (!GEOGRAPHY_SOURCE_TYPES.has(sourceType)) {
+    issue("geo_source_type", "geo_source_type must be customer_export, platform_export or licensed_dataset");
+  }
+  if (!sourceReference) issue("geo_source_reference", "geo_source_reference is required when geographic metadata is supplied");
+  if (sourceReference.length > 500) issue("geo_source_reference", "geo_source_reference must be 500 characters or fewer");
+  if (!observedAt) issue("geo_observed_at", "geo_observed_at must be a valid source observation date or date-time");
+  if (!GEOGRAPHY_PERMISSIONS.has(permission)) {
+    issue("geo_usage_permission", "geo_usage_permission must be none, workspace_analysis or client_reporting");
+  }
+  if (hasLatitude !== hasLongitude) {
+    issue(hasLatitude ? "geo_longitude" : "geo_latitude", "geo_latitude and geo_longitude must be supplied together");
+  }
+
+  let latitude = null, longitude = null, precision = raw.geo_precision || null;
+  if (hasLatitude && hasLongitude) {
+    latitude = Number(raw.geo_latitude);
+    longitude = Number(raw.geo_longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      issue("geo_latitude", "geo_latitude must be between -90 and 90");
+    }
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      issue("geo_longitude", "geo_longitude must be between -180 and 180");
+    }
+    if (/\.\d{4,}/.test(raw.geo_latitude)) {
+      issue("geo_latitude", "Centroid coordinates may contain no more than 3 decimal places");
+    }
+    if (/\.\d{4,}/.test(raw.geo_longitude)) {
+      issue("geo_longitude", "Centroid coordinates may contain no more than 3 decimal places");
+    }
+    if (!GEOGRAPHY_PRECISIONS.has(precision)) {
+      issue("geo_precision", "Coordinates require country_centroid, region_centroid or locality_centroid precision");
+    }
+    if (precision === "region_centroid" && !admin1Name) {
+      issue("geo_admin1_name", "geo_admin1_name is required for region_centroid coordinates");
+    }
+    if (precision === "locality_centroid" && !localityName) {
+      issue("geo_locality_name", "geo_locality_name is required for locality_centroid coordinates");
+    }
+  } else {
+    if (precision && !GEOGRAPHY_PRECISIONS.has(precision)) {
+      issue("geo_precision", "geo_precision must be country_centroid, region_centroid or locality_centroid");
+    }
+  }
+
+  if (problems.length) return { geography: null, problems, fields: Array.from(new Set(fields)) };
+  return {
+    geography: {
+      schema: "sil/geography/v1",
+      country_code: countryCode,
+      country_name: countryName || null,
+      admin1_name: admin1Name || null,
+      admin1_code: admin1Code || null,
+      locality_name: localityName || null,
+      latitude,
+      longitude,
+      precision,
+      coordinate_reference_system: latitude === null ? null : "WGS84",
+      source_type: sourceType,
+      source_reference: sourceReference,
+      observed_at: observedAt,
+      usage_permission: permission,
+      source_assertion: "customer_declared",
+      independently_verified: false
+    },
+    problems: [],
+    fields: []
+  };
+}
+
+function persistedGeographyIsValid(geography) {
+  if (!geography || typeof geography !== "object" || geography.schema !== "sil/geography/v1") return false;
+  if (!/^[A-Z]{2}$/.test(String(geography.country_code || ""))) return false;
+  if (!GEOGRAPHY_SOURCE_TYPES.has(String(geography.source_type || ""))) return false;
+  if (!geographyText(geography.source_reference) || geographyText(geography.source_reference).length > 500) return false;
+  if (!geographyTimestamp(geography.observed_at)) return false;
+  if (!GEOGRAPHY_PERMISSIONS.has(String(geography.usage_permission || ""))) return false;
+  const hasLatitude = geography.latitude !== null && geography.latitude !== undefined;
+  const hasLongitude = geography.longitude !== null && geography.longitude !== undefined;
+  if (hasLatitude !== hasLongitude) return false;
+  if (hasLatitude) {
+    const latitude = Number(geography.latitude), longitude = Number(geography.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return false;
+    if (!GEOGRAPHY_PRECISIONS.has(String(geography.precision || ""))) return false;
+    if (geography.coordinate_reference_system !== "WGS84") return false;
+    if (geography.precision === "region_centroid" && !geographyText(geography.admin1_name)) return false;
+    if (geography.precision === "locality_centroid" && !geographyText(geography.locality_name)) return false;
+    if (Math.abs(latitude * 1000 - Math.round(latitude * 1000)) > 1e-7 ||
+        Math.abs(longitude * 1000 - Math.round(longitude * 1000)) > 1e-7) return false;
+  }
+  return true;
+}
+
+/**
+ * Aggregate geographic coverage without geocoding. A map point is emitted only
+ * when source provenance, centroid precision, rights status and requested use pass.
+ */
+export function buildGeographicCoverage(rows = [], { purpose = "workspace_analysis" } = {}) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
+    throw new TypeError("Geographic purpose must be workspace_analysis or client_reporting");
+  }
+  let rowsWithGeography = 0;
+  let rowsWithCoordinates = 0;
+  let rowsWithoutCoordinates = 0;
+  let invalidGeographyRows = 0;
+  let syntheticRowsExcluded = 0;
+  let permissionDeniedRows = 0;
+  const points = new Map();
+  const countryCounts = new Map();
+
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+    if (row.data_scope === "synthetic_demo_only" ||
+        String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
+      syntheticRowsExcluded += 1;
+      continue;
+    }
+    const geography = row.dimensions?.geography;
+    if (!geography) continue;
+    rowsWithGeography += 1;
+    if (!persistedGeographyIsValid(geography)) {
+      invalidGeographyRows += 1;
+      continue;
+    }
+    if (geography.latitude === null || geography.longitude === null) {
+      rowsWithoutCoordinates += 1;
+      continue;
+    }
+    rowsWithCoordinates += 1;
+    const rightsStatus = String(row.rights_status || "");
+    const permittedUses = Array.isArray(row.permitted_uses) ? row.permitted_uses.map(String) : [];
+    const rightsAllowed = rightsStatus !== "restricted" && rightsStatus !== "expired" &&
+      !(purpose === "client_reporting" && rightsStatus === "research_only");
+    if (geography.usage_permission !== purpose || !permittedUses.includes(purpose) || !rightsAllowed) {
+      permissionDeniedRows += 1;
+      continue;
+    }
+
+    const key = [
+      geography.country_code, geography.admin1_code || "", geography.admin1_name || "",
+      geography.locality_name || "", geography.latitude, geography.longitude, geography.precision
+    ].join("|");
+    if (!points.has(key)) {
+      points.set(key, {
+        key,
+        country_code: geography.country_code,
+        country_name: geography.country_name,
+        admin1_code: geography.admin1_code,
+        admin1_name: geography.admin1_name,
+        locality_name: geography.locality_name,
+        latitude: Number(geography.latitude),
+        longitude: Number(geography.longitude),
+        precision: geography.precision,
+        record_count: 0,
+        entity_keys: new Set(),
+        source_types: new Set(),
+        source_reference_count: 0,
+        observed_from: geography.observed_at,
+        observed_to: geography.observed_at
+      });
+    }
+    const point = points.get(key);
+    point.record_count += 1;
+    const entityKey = String(row.entity_key || row.entity_name || "").trim();
+    if (entityKey) point.entity_keys.add(entityKey);
+    point.source_types.add(geography.source_type);
+    point.source_reference_count += 1;
+    if (String(geography.observed_at) < point.observed_from) point.observed_from = geography.observed_at;
+    if (String(geography.observed_at) > point.observed_to) point.observed_to = geography.observed_at;
+    const countryLabel = geography.country_name || geography.country_code;
+    countryCounts.set(geography.country_code, {
+      country_code: geography.country_code,
+      country_name: countryLabel,
+      record_count: (countryCounts.get(geography.country_code)?.record_count || 0) + 1
+    });
+  }
+
+  const mappedPoints = Array.from(points.values()).map(point => ({
+    ...point,
+    entity_count: point.entity_keys.size,
+    entity_keys: undefined,
+    source_types: Array.from(point.source_types).sort()
+  })).sort((a, b) => b.record_count - a.record_count ||
+    a.country_code.localeCompare(b.country_code) ||
+    (a.locality_name || a.admin1_name || "").localeCompare(b.locality_name || b.admin1_name || ""));
+  const countries = Array.from(countryCounts.values()).sort((a, b) =>
+    b.record_count - a.record_count || a.country_code.localeCompare(b.country_code));
+  const mapEligibleRows = mappedPoints.reduce((sum, point) => sum + point.record_count, 0);
+  return {
+    purpose,
+    rows_total: rows.length,
+    rows_with_geography: rowsWithGeography,
+    rows_with_coordinates: rowsWithCoordinates,
+    rows_without_coordinates: rowsWithoutCoordinates,
+    invalid_geography_rows: invalidGeographyRows,
+    synthetic_rows_excluded: syntheticRowsExcluded,
+    permission_denied_rows: permissionDeniedRows,
+    map_eligible_rows: mapEligibleRows,
+    unique_points: mappedPoints.length,
+    unique_countries: countries.length,
+    countries,
+    points: mappedPoints,
+    map_available: mappedPoints.length > 0
+  };
+}
