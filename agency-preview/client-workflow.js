@@ -42,14 +42,15 @@ function validMetric(value) {
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
-function parseStrictExpiryTimestamp(value) {
+export function parseStrictExpiryTimestamp(value) {
   const raw = String(value ?? "").trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2}))?$/i.exec(raw);
   if (!match) return null;
   const [, yearText, monthText, dayText, hourText, minuteText, secondText, , zone] = match;
   const year = Number(yearText), month = Number(monthText), day = Number(dayText);
   if (year < 1 || month < 1 || month > 12) return null;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (day < 1 || day > daysInMonth) return null;
   if (hourText !== undefined) {
     const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText || 0);
@@ -375,7 +376,7 @@ export async function runApprovedReportDelivery({
   }
 
   const passport = await buildPassport(
-    report, dataset, client, deliveryRows, result.truncated === true, deliverySummary
+    report, dataset, client, deliveryRows, result.truncated === true, deliverySummary, context
   );
   checkpoint();
   passport.delivery_eligibility = deliverySummary;
