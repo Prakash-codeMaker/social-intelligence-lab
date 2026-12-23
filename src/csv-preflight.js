@@ -164,7 +164,7 @@ function normalizeImportedExpiry(value) {
     if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw) {
       return { value: null, problem: "expires_at must be a real ISO date or ISO date-time with a timezone" };
     }
-  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw)) {
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw)) {
     date = new Date(raw);
     if (Number.isNaN(date.getTime())) {
       return { value: null, problem: "expires_at must be a real ISO date or ISO date-time with a timezone" };
