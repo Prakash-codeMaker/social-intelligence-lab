@@ -372,7 +372,7 @@ export async function runApprovedReportDelivery({
   checkpoint();
 
   await deliverArtifact(artifact, {
-    report, dataset, rows: deliveryRows, sourceRows: result.rows,
+    report, dataset, rows: deliveryRows,
     deliveryEligibility: deliverySummary, passport, context
   });
   checkpoint();
