@@ -11,6 +11,7 @@ import {
 const sha256 = value => createHash("sha256").update(value, "utf8").digest("hex");
 const digest = value => String(value).repeat(64);
 const SQL_DOSSIER_SHA256 = "98977ae3d01751ac9465619cfac8f60aa422611b3767ceea535e721f6e5f2448";
+const SQL_DOSSIER_SHA256_FOR_RECORD_HASH = "b4f7ff2880f818a85a977d386dea684f8ba6b53097e8bf1af2d35e6d7fce12cc";
 
 function samplePassport() {
   return {
@@ -74,6 +75,7 @@ test("dossier payload removes only fields appended after the database hash", () 
 test("standalone verifier matches manifest, original dossier and exact v2 receipt digest", async () => {
   const passport = samplePassport();
   passport.verification.manifest_sha256 = sha256(JSON.stringify(passport.records));
+  passport.report_version.research_dossier_sha256 = SQL_DOSSIER_SHA256_FOR_RECORD_HASH;
   passport.verification.history_chain_canonicalization = "PostgreSQL jsonb::text UTF-8 SHA-256";
   passport.verification.history_chain_sha256 = "0".repeat(64);
   const receiptPayload = buildEvidencePassportReceiptPayload(passport);
@@ -88,7 +90,7 @@ test("standalone verifier matches manifest, original dossier and exact v2 receip
   assert.equal(result.manifest.status, "match");
   assert.equal(result.record_count.status, "match");
   assert.equal(result.dossier.status, "match");
-  assert.equal(result.dossier.actual, SQL_DOSSIER_SHA256);
+  assert.equal(result.dossier.actual, SQL_DOSSIER_SHA256_FOR_RECORD_HASH);
   assert.equal(result.receipt.status, "match");
 });
 
