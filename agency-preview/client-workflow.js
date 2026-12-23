@@ -372,7 +372,7 @@ export async function runApprovedReportDelivery({
   checkpoint();
 
   await deliverArtifact(artifact, {
-    report, dataset, rows: deliveryRows, sourceRows: result.rows,
+    report, dataset, rows: deliveryRows,
     deliveryEligibility: deliverySummary, passport, context
   });
   checkpoint();
@@ -683,6 +683,47 @@ export function buildEvidenceNetwork({
   };
 }
 
+
+/**
+ * Build monthly trend aggregates only from records eligible for the requested use.
+ * Metadata coverage can still be computed across all rows separately; restricted or
+ * expired values never contribute to descriptive movement.
+ */
+export function buildEligibleMonthlyBuckets(rows = [], { purpose = "workspace_analysis", asOf = new Date() } = {}) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
+    throw new TypeError("Monthly-bucket purpose must be workspace_analysis or client_reporting");
+  }
+  useEvaluationTimestamp(asOf);
+  const buckets = new Map();
+  for (const row of rows) {
+    if (!assessRecordUseEligibility(row, { purpose, asOf }).eligible) continue;
+    const month = String(row.period_start || "").slice(0, 7);
+    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+    const value = validMetric(row.metric_value);
+    if (value === null) continue;
+    const platform = String(row.platform || "").trim();
+    const metric = String(row.metric_key || "").trim();
+    const unit = String(row.metric_unit || "").trim();
+    const scope = String(row.data_scope || "").trim();
+    const method = String(row.collection_method || "").trim();
+    if (!platform || !metric || !unit || !scope || !method) continue;
+    const key = [platform, metric, unit, scope, method, month].join("\\u001f");
+    if (!buckets.has(key)) {
+      buckets.set(key, { platform, metric, unit, scope, method, month, count: 0, sum: 0 });
+    }
+    const bucket = buckets.get(key);
+    bucket.count += 1;
+    bucket.sum += value;
+  }
+  return Array.from(buckets.values()).sort((a, b) =>
+    a.month.localeCompare(b.month) ||
+    a.platform.localeCompare(b.platform) ||
+    a.metric.localeCompare(b.metric) ||
+    a.scope.localeCompare(b.scope) ||
+    a.method.localeCompare(b.method)
+  );
+}
 
 const GEOGRAPHY_SOURCE_TYPES = new Set(["customer_export", "platform_export", "licensed_dataset"]);
 const GEOGRAPHY_PERMISSIONS = new Set(["none", "workspace_analysis", "client_reporting"]);
