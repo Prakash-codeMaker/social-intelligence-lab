@@ -124,6 +124,7 @@ async function verifyWorkspaceMembership({ token, subject, orgId, workspaceId, e
     headers: {
       Authorization: "Bearer " + token,
       Accept: "application/json",
+      "Accept-Profile": "sil",
       "Cache-Control": "no-store"
     }
   });
