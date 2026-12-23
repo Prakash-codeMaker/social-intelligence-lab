@@ -154,7 +154,9 @@ export async function runStagingMonitoring({ argv = [], env = process.env, PoolC
       rulesSkipped: 0,
       runsWritten: 0,
       alertsWritten: 0,
+      alertsWouldWrite: 0,
       alertsDeduplicated: 0,
+      runsWouldWrite: 0,
       fixtureRowsEvaluated: 0,
       dryRun: options.dryRun,
       forceDue: options.forceDue
@@ -296,9 +298,12 @@ export async function runStagingMonitoring({ argv = [], env = process.env, PoolC
         );
         if (runInsert.rowCount) summary.runsWritten += 1;
         else summary.rulesSkipped += 1;
+      } else {
+        summary.runsWouldWrite += 1;
       }
 
-      summary.alertsWritten += newAlerts;
+      if (options.dryRun) summary.alertsWouldWrite += newAlerts;
+      else summary.alertsWritten += newAlerts;
       summary.alertsDeduplicated += deduplicatedAlerts;
     }
 
