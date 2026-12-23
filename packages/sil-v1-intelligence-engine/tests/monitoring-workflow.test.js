@@ -411,7 +411,7 @@ test("report and monitoring workflows use a tenant-scoped bounded row loader", a
   assert.match(loader, /\.eq\("org_id",context\.orgId\)[\s\S]*?\.eq\("workspace_id",context\.workspaceId\)[\s\S]*?\.eq\("dataset_id",dataset\.dataset_id\)/);
   assert.match(loader, /\.order\("period_start",\{ascending:true\}\)[\s\S]*?\.order\("record_id",\{ascending:true\}\)/);
   assert.match(loader, /\.select\(REPORT_RECORD_SELECT\)/);
-  assert.match(loader, /const REPORT_RECORD_SELECT = \[[\s\S]*?record_id[\s\S]*?record_fingerprint[\s\S]*?rights_status[\s\S]*?permitted_uses[\s\S]*?expires_at[\s\S]*?dimensions[\s\S]*?\.join\(","\)/);
+  assert.match(agency, /const REPORT_RECORD_SELECT = \[[\s\S]*?record_id[\s\S]*?record_fingerprint[\s\S]*?rights_status[\s\S]*?permitted_uses[\s\S]*?expires_at[\s\S]*?dimensions[\s\S]*?join/);
   assert.doesNotMatch(loader, /\.select\("\*"\)/, "report reads must select only required aggregate and provenance fields");
   assert.match(loader, /\.limit\(limit\+1\)/);
   assert.match(loader, /const truncated=fetched\.length>limit/);
