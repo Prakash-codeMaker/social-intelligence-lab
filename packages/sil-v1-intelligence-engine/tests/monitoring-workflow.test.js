@@ -117,3 +117,33 @@ test("scheduled runner validates cadence and makes run-summary inserts concurren
   assert.match(runner, /ON CONFLICT \(audit_event_id\) DO NOTHING/);
   assert.match(runner, /returning audit_event_id/i);
 });
+
+test("standalone Vercel staging runner is a separate daily India-time schedule", async () => {
+  const config = JSON.parse(await read("monitoring-runner/vercel.json"));
+  const route = await read("monitoring-runner/api/monitoring-runner.js");
+  const engine = await read("monitoring-runner/lib/monitoring-engine.js");
+  const mainEngine = await read("src/monitoring-engine.js");
+  assert.equal(engine, mainEngine);
+  assert.equal(Object.keys(config.schedules || {}).length, 1);
+  const schedule = config.schedules["sil-daily-monitoring"];
+  assert.equal(schedule.schedule, "0 10 * * *");
+  assert.equal(schedule.timezone, "Asia/Kolkata");
+  assert.equal(schedule.path, "/api/monitoring-runner");
+  assert.equal(schedule.requestMethod, "GET");
+  assert.match(route, /authorization !== "Bearer " \+ secret/);
+  assert.match(route, /req\.method !== "GET"/);
+  assert.match(route, /runStagingMonitoring\(/);
+  assert.match(route, /Cache-Control/);
+});
+
+test("Vercel runner project has no feed-ingestion route or production-data capability", async () => {
+  const runner = await read("monitoring-runner/lib/runner.js");
+  const route = await read("monitoring-runner/api/monitoring-runner.js");
+  assert.match(runner, /const SCHEMA = "sil_monitoring_staging"/);
+  assert.match(runner, /SIL_MONITORING_STAGING_MODE/);
+  assert.match(runner, /SIL_STAGING_DB_HOST/);
+  assert.match(runner, /sil_monitor_runner/);
+  assert.match(runner, /live_collection_performed: false/);
+  assert.doesNotMatch(runner, /feed_sources|feed_runs|runEnabledSources|collectSource/);
+  assert.doesNotMatch(route, /INGEST_CRON_SECRET|FEED_DATABASE_URL|feed_sources/);
+});
