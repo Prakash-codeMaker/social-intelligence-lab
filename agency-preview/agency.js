@@ -706,6 +706,8 @@ function deterministicMonitoringEventId(digest) {
   return value.slice(0,8)+"-"+value.slice(8,12)+"-"+value.slice(12,16)+"-"+value.slice(16,20)+"-"+value.slice(20);
 }
 async function runMonitoringRule(reportId) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const report=state.reports.find(item=>item.report_id===reportId);
   if(!isMonitoringRule(report))throw new Error("Monitoring rule not found.");
   if(report.report_status==="archived")throw new Error("This monitoring rule is paused.");
@@ -713,9 +715,11 @@ async function runMonitoringRule(reportId) {
   const dataset=state.datasets.find(item=>item.dataset_id===config.dataset_id);
   if(!dataset)throw new Error("The dataset connected to this rule is no longer available.");
   const result=await fetchReportRows(dataset.dataset_id,10000);
+  assertWorkspaceContext(context);
   if(result.truncated)throw new Error("This dataset exceeds the 10,000-row evaluation cap. Narrow the dataset before running this rule.");
   const evaluated=evaluateMonitoringRule({rule:config,rows:result.rows,now:new Date()});
   await loadMonitoringEvents();
+  assertWorkspaceContext(context);
   let newAlerts=0;
   for(const alert of evaluated.alerts){
     const alertIdentity=[
@@ -724,10 +728,12 @@ async function runMonitoringRule(reportId) {
       config.threshold_percent,config.direction,alert.latestPeriod.start,alert.latestPeriod.end
     ].join("|");
     const alertKey=await sha256(alertIdentity);
+    assertWorkspaceContext(context);
     const alertEventId=deterministicMonitoringEventId(alertKey);
     const existing=await query(neon.from("audit_events").select("audit_event_id")
-      .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+      .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
       .eq("audit_event_id",alertEventId).limit(1));
+    assertWorkspaceContext(context);
     if(existing.length)continue;
     const payload={
       alert_key:alertKey,rule_id:report.report_id,rule_name:report.report_name,
@@ -743,21 +749,26 @@ async function runMonitoringRule(reportId) {
       baseline_periods:alert.baselinePeriods,reason:alert.reason
     };
     try {
+      assertWorkspaceContext(context);
       await query(neon.from("audit_events").insert({
-        audit_event_id:alertEventId,org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,
-        actor_subject:state.user.id,action:"monitoring.alert.detected",target_type:"monitoring_alert",
+        audit_event_id:alertEventId,org_id:context.orgId,workspace_id:context.workspaceId,
+        actor_subject:context.userId,action:"monitoring.alert.detected",target_type:"monitoring_alert",
         target_id:alertKey,metadata:{schema:"sil/monitoring-alert/v1",alert:payload}
       }).select("audit_event_id").single());
+      assertWorkspaceContext(context);
       newAlerts+=1;
     } catch(error) {
+      assertWorkspaceContext(context);
       const duplicate=await query(neon.from("audit_events").select("audit_event_id")
-        .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
         .eq("audit_event_id",alertEventId).limit(1));
+      assertWorkspaceContext(context);
       if(!duplicate.length)throw error;
     }
   }
+  assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"monitoring.run.completed",target_type:"monitoring_rule",target_id:report.report_id,
     metadata:{
       schema:"sil/monitoring-run/v1",rule_name:report.report_name,dataset_id:dataset.dataset_id,
@@ -768,10 +779,14 @@ async function runMonitoringRule(reportId) {
       synthetic_rows_included:0,live_collection_performed:false
     }
   }).select("audit_event_id").single());
+  assertWorkspaceContext(context);
   await refreshMonitoringRule(reportId);
+  assertWorkspaceContext(context);
   toast("Signal check complete: "+evaluated.totalSeries+" series evaluated; "+newAlerts+" new alert(s).");
 }
 async function recordMonitoringAlertAction(alertId,action) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   if(!["reviewed","resolved"].includes(action))throw new Error("Invalid alert action.");
   const note=window.prompt(action==="resolved"?"Add a resolution note (at least 10 characters):":"Add an analyst review note (at least 10 characters):");
   if(note===null)return;
@@ -780,32 +795,39 @@ async function recordMonitoringAlertAction(alertId,action) {
   const detection=state.monitorEvents.find(item=>item.target_type==="monitoring_alert"
     &&item.target_id===alertId&&item.action==="monitoring.alert.detected");
   if(!detection)throw new Error("The alert could not be found in this workspace.");
+  assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:action==="reviewed"?"monitoring.alert.reviewed":"monitoring.alert.resolved",
     target_type:"monitoring_alert",target_id:alertId,
     metadata:{schema:"sil/monitoring-alert-review/v1",notes,alert_event_id:detection.audit_event_id,
       reviewer_label:state.user.email||"Workspace analyst"}
   }).select("audit_event_id").single());
+  assertWorkspaceContext(context);
   await refreshMonitoringEvents();
+  assertWorkspaceContext(context);
   toast(action==="reviewed"?"Alert review recorded.":"Alert resolution recorded.");
 }
 
 async function recordMonitoringAssignment(form) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const alertId=String(form.dataset.alertId||"");
   const detection=state.monitorEvents.find(item=>item.target_type==="monitoring_alert"
     &&item.target_id===alertId&&item.action==="monitoring.alert.detected");
   if(!detection)throw new Error("The alert could not be found in this workspace.");
   const fd=new FormData(form);
   const members=await query(neon.from("workspace_members").select("user_subject,member_role")
-    .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(200));
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).limit(200));
+  assertWorkspaceContext(context);
   const assignment=validateMonitoringAssignment({assignedSubject:fd.get("assigned_subject")},members);
   const assignedMember=members.find(member=>String(member.user_subject)===assignment.assignedSubject);
   const assignedLabel=assignment.assignedSubject===String(state.user?.id||"")
     ?(state.user?.email||"Current user")
     :"Member "+assignment.assignedSubject.slice(0,8)+"…";
+  assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"monitoring.alert.assigned",target_type:"monitoring_alert",target_id:alertId,
     metadata:{
       schema:"sil/monitoring-assignment/v1",alert_event_id:detection.audit_event_id,
@@ -813,11 +835,15 @@ async function recordMonitoringAssignment(form) {
       assigned_label:assignedLabel,assigned_at:new Date().toISOString()
     }
   }).select("audit_event_id").single());
+  assertWorkspaceContext(context);
   await refreshMonitoringEvents();
+  assertWorkspaceContext(context);
   toast("Alert assigned to a verified workspace member.");
 }
 
 async function recordMonitoringOutcome(form) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const alertId=String(form.dataset.alertId||"");
   const detection=state.monitorEvents.find(item=>item.target_type==="monitoring_alert"
     &&item.target_id===alertId&&item.action==="monitoring.alert.detected");
@@ -829,8 +855,9 @@ async function recordMonitoringOutcome(form) {
   });
   const difference=outcome.current-outcome.baseline;
   const percent=outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null;
+  assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"monitoring.alert.outcome_recorded",target_type:"monitoring_alert",target_id:alertId,
     metadata:{
       outcome_schema:"sil/monitoring-alert-outcome/v1",alert_event_id:detection.audit_event_id,
@@ -839,7 +866,9 @@ async function recordMonitoringOutcome(form) {
       attribution_note:"This before/after measurement does not establish that the alert or any subsequent action caused the change."
     }
   }).select("audit_event_id").single());
+  assertWorkspaceContext(context);
   await refreshMonitoringEvents();
+  assertWorkspaceContext(context);
   toast("Alert outcome recorded in the workspace audit history.");
 }
 function renderApi() {
@@ -1582,7 +1611,9 @@ async function generateReport(reportId) {
     primaryEntityName:workflowConfig.primary_entity||client?.name||"",
     competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
   });
+  assertWorkspaceContext(context);
   const html=buildReportHtml(report,dataset,client,result.rows,result.truncated,passport,competitorComparisons);
+  assertWorkspaceContext(context);
   downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
   if(historySaved)toast("Report generated. Passport and version "+passport.report_version.version_number+" recorded in private history.");
   else toast("Report downloaded, but its private version-history entry could not be saved. Try again after checking your workspace connection.",true);
@@ -1646,7 +1677,7 @@ async function viewReportHistory(reportId) {
     const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),chain=String(m.chain_sha256||"");
     return '<tr><td><b>v'+esc(m.version_number??(events.length-index))+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
   }).join("");
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this organization</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {
@@ -1860,6 +1891,7 @@ async function recordAnalystReview(form) {
       evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
     }
   }).select("audit_event_id").single());
+  assertWorkspaceContext(context);
   await openClientWorkflow(reportId);
   toast(decision==="approved"?"Internal analyst approval recorded.":"Changes requested and recorded.");
 }
@@ -1888,6 +1920,7 @@ async function recordOutcome(form) {
       attribution_note:"This is a reported before/after measurement. It does not establish that the report or action caused the change."
     }
   }).select("audit_event_id").single());
+  assertWorkspaceContext(context);
   await openClientWorkflow(reportId);
   toast("Client outcome recorded in the private audit history.");
 }
