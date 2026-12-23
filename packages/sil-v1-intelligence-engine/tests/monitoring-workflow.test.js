@@ -187,3 +187,10 @@ test("Agency Desk staging handoff is explicit, authenticated and synthetic-only"
   assert.match(agency, /const MONITORING_BRIDGE_ENABLED = false/);
   assert.match(agency, /Bridge deployment pending/);
 });
+
+test("Agency Desk preserves staging bridge idempotency across a failed status fetch", async () => {
+  const source = await read("src/agency.js");
+  const reset = source.indexOf("delete form.dataset.idempotencyKey;");
+  const refresh = source.indexOf("await fetchMonitoringBridgeRequest(data.request_id);");
+  assert.ok(refresh >= 0 && reset > refresh, "clear the idempotency key only after status refresh succeeds");
+});
