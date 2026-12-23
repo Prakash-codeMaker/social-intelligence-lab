@@ -7,56 +7,28 @@ on:
     paths:
       - "packages/sil-v1-intelligence-engine/**"
       - "monitoring-runner/**"
-      - "src/monitoring-engine.js"
-      - "src/agency.html"
-      - "src/agency-premium.css"
-      - "research-api/src/api/**"
-      - "research-api/src/lib/**"
-      - "src/agency.js"
-      - "src/client-workflow.js"
-      - "src/report-insights.js"
-      - "src/demo.js"
-      - "src/demo-data.js"
-      - "src/demo.html"
-      - "src/demo.css"
-      - "agency-preview/agency.js"
-      - "agency-preview/client-workflow.js"
-      - "agency-preview/demo.js"
-      - "agency-preview/demo-data.js"
-      - "agency-preview/demo.html"
-      - "agency-preview/demo.css"
-      - "agency-preview/agency.html"
-      - "agency-preview/agency-premium.css"
-      - "agency-preview/index.html"
+      - "src/**"
+      - "agency-preview/**"
+      - "research-api/**"
       - "demo-preview/**"
-      - ".github/workflows/sil-v1-intelligence-engine.yml"
+      - ".github/workflows/**"
+      - "**/package.json"
+      - "**/package-lock.json"
+      - "**/npm-shrinkwrap.json"
+      - ".npmrc"
   pull_request:
     paths:
       - "packages/sil-v1-intelligence-engine/**"
       - "monitoring-runner/**"
-      - "src/monitoring-engine.js"
-      - "src/agency.html"
-      - "src/agency-premium.css"
-      - "research-api/src/api/**"
-      - "research-api/src/lib/**"
-      - "src/agency.js"
-      - "src/client-workflow.js"
-      - "src/report-insights.js"
-      - "src/demo.js"
-      - "src/demo-data.js"
-      - "src/demo.html"
-      - "src/demo.css"
-      - "agency-preview/agency.js"
-      - "agency-preview/client-workflow.js"
-      - "agency-preview/demo.js"
-      - "agency-preview/demo-data.js"
-      - "agency-preview/demo.html"
-      - "agency-preview/demo.css"
-      - "agency-preview/agency.html"
-      - "agency-preview/agency-premium.css"
-      - "agency-preview/index.html"
+      - "src/**"
+      - "agency-preview/**"
+      - "research-api/**"
       - "demo-preview/**"
-      - ".github/workflows/sil-v1-intelligence-engine.yml"
+      - ".github/workflows/**"
+      - "**/package.json"
+      - "**/package-lock.json"
+      - "**/npm-shrinkwrap.json"
+      - ".npmrc"
 
 permissions:
   contents: read
@@ -84,12 +56,22 @@ jobs:
       - name: Run unit tests
         working-directory: packages/sil-v1-intelligence-engine
         run: npm test
-      - name: Check Agency Desk JavaScript syntax
+      - name: Check application and API JavaScript syntax
         run: |
+          node --check src/app.js
           node --check src/agency.js
           node --check src/client-workflow.js
+          node --check src/csv-preflight.js
           node --check src/report-insights.js
           node --check src/monitoring-engine.js
+          node --check research-api/src/api/data.js
+          node --check research-api/src/api/ingest.js
+          node --check research-api/src/lib/decision-brief.js
+          node --check research-api/src/lib/feed-engine.js
+          node --check research-api/src/lib/ingest-auth.js
+          node --check research-api/src/lib/ingest-runner.js
+          node --check research-api/src/lib/intelligence-engine.js
+          node --check research-api/src/lib/policy-date.js
           node --check packages/sil-v1-intelligence-engine/src/monitoring-schedule.js
           node --check packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js
           node --check monitoring-runner/lib/runner.js
@@ -98,10 +80,10 @@ jobs:
           node --check monitoring-runner/api/monitoring-bridge.js
           node --check agency-preview/agency.js
           node --check agency-preview/client-workflow.js
+          node --check agency-preview/csv-preflight.js
+          node --check agency-preview/report-insights.js
           node --check agency-preview/monitoring-engine.js
-          node --check src/demo.js
           node --check agency-preview/demo.js
-          node --check src/demo-data.js
           node --check agency-preview/demo-data.js
           node --check demo-preview/demo.js
           node --check demo-preview/demo-data.js
