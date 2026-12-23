@@ -92,5 +92,5 @@ test("Agency Desk wraps report-history read-and-insert in a tenant-scoped lock",
   assert.match(agency, /return withReportVersionLock\(lockName,async\(\)=>\{/);
   assert.match(agency, /version_lock_strategy:globalThis\.navigator\?\.locks\?\.request\?"same_origin_web_lock":"module_instance_queue"/);
   assert.match(packageCheck, /"report-version-lock\.js"/);
-  assert.match(packageCheck, /\["report-version-lock\.js","src\/report-version-lock\.js"\]/);
+  assert.match(packageCheck, /\["report-version-lock\.js",\s*"src\/report-version-lock\.js"\]/);
 });
