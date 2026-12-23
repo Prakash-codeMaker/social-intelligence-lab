@@ -308,8 +308,35 @@ export async function runApprovedReportDelivery({
     throw new Error(messages[reviewState.status] || "A current analyst approval is required before generating this report.");
   }
 
-  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true);
+  const deliveryEligibility = summarizeRecordUseEligibility(result.rows, {
+    purpose: "client_reporting",
+    asOf: new Date()
+  });
+  const deliveryRows = deliveryEligibility.eligibleRecords;
+  const deliverySummary = {
+    purpose: deliveryEligibility.purpose,
+    evaluated_at: deliveryEligibility.evaluated_at,
+    total_rows: deliveryEligibility.total_rows,
+    eligible_rows: deliveryEligibility.eligible_rows,
+    withheld_rows: deliveryEligibility.withheld_rows,
+    reasons: deliveryEligibility.reasons
+  };
+  if (!deliveryRows.length) {
+    throw new Error(
+      "Client delivery is blocked because no observations explicitly pass client_reporting rights, permitted-use and retention checks. Confirm each source record's authorization and permitted_uses; geography permission alone is not sufficient."
+    );
+  }
+
+  const passport = await buildPassport(report, dataset, client, deliveryRows, result.truncated === true);
   checkpoint();
+  passport.delivery_eligibility = deliverySummary;
+  if (!Array.isArray(passport.limitations)) passport.limitations = [];
+  if (deliverySummary.withheld_rows > 0) {
+    passport.limitations.push(
+      deliverySummary.withheld_rows + " source record(s) were withheld from the client deliverable by record-level rights, permitted-use or retention checks. The source snapshot approved by the analyst still covers all " +
+      deliverySummary.total_rows + " retrieved records."
+    );
+  }
   passport.analyst_review = {
     review_event_id: reviewState.review.audit_event_id || null,
     decision: reviewState.review.metadata.decision,
@@ -317,12 +344,13 @@ export async function runApprovedReportDelivery({
     reviewed_at: reviewState.review.occurred_at || null,
     dataset_snapshot_sha256: snapshotHash,
     snapshot_record_count: result.rows.length,
+    snapshot_eligible_record_count: deliveryRows.length,
     approval_scope: "exact_report_configuration_and_normalized_dataset_snapshot",
     approval_is_current: true
   };
 
   try {
-    await persistPassport(report, passport, result.rows, result.truncated === true, context);
+    await persistPassport(report, passport, deliveryRows, result.truncated === true, context);
   } catch (error) {
     throw new Error(
       "Report generation was stopped because its Evidence Passport could not be saved to the private workspace history. No report was downloaded. Check workspace access and try again.",
@@ -332,18 +360,24 @@ export async function runApprovedReportDelivery({
   checkpoint();
 
   const artifact = await renderArtifact({
-    report, dataset, client, rows: result.rows,
+    report, dataset, client, rows: deliveryRows,
     truncated: result.truncated === true, passport
   });
   checkpoint();
 
-  await deliverArtifact(artifact, { report, dataset, rows: result.rows, passport, context });
+  await deliverArtifact(artifact, {
+    report, dataset, rows: deliveryRows, sourceRows: result.rows,
+    deliveryEligibility: deliverySummary, passport, context
+  });
   checkpoint();
 
   return {
     reportId: report.report_id,
     datasetId: dataset.dataset_id,
-    recordCount: result.rows.length,
+    recordCount: deliveryRows.length,
+    sourceRecordCount: result.rows.length,
+    withheldRecordCount: deliverySummary.withheld_rows,
+    deliveryEligibility: deliverySummary,
     truncated: result.truncated === true,
     snapshotHash,
     reviewEventId: reviewState.review.audit_event_id || null,
