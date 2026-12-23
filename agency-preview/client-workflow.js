@@ -42,6 +42,27 @@ function validMetric(value) {
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
+function parseStrictExpiryTimestamp(value) {
+  const raw = String(value ?? "").trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2}))?$/i.exec(raw);
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, , zone] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  if (year < 1 || month < 1 || month > 12) return null;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day < 1 || day > daysInMonth) return null;
+  if (hourText !== undefined) {
+    const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText || 0);
+    if (hour > 23 || minute > 59 || second > 59) return null;
+    if (zone !== "Z" && zone !== "z") {
+      const offsetHour = Number(zone.slice(1, 3)), offsetMinute = Number(zone.slice(4, 6));
+      if (offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)) return null;
+    }
+  }
+  const timestamp = Date.parse(raw.length === 10 ? raw + "T00:00:00.000Z" : raw);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
 const RECORD_RIGHTS_STATUSES = new Set([
   "authorized", "restricted", "research_only", "customer_owned", "expired"
 ]);
@@ -88,8 +109,8 @@ export function assessRecordUseEligibility(row, { purpose = "workspace_analysis"
   const hasExpiry = expiresAtValue !== null && expiresAtValue !== undefined &&
     String(expiresAtValue).trim() !== "";
   if (hasExpiry) {
-    const expiryTimestamp = Date.parse(String(expiresAtValue));
-    if (!Number.isFinite(expiryTimestamp)) return result("invalid_expiry");
+    const expiryTimestamp = parseStrictExpiryTimestamp(expiresAtValue);
+    if (expiryTimestamp === null) return result("invalid_expiry");
     if (expiryTimestamp <= asOfTimestamp) return result("expired");
   }
 
