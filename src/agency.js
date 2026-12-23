@@ -141,11 +141,12 @@ async function loadOrganizationWorkspaces(preferredWorkspaceId=null) {
   if(selectionSequence!==workspaceSelectionSequence||state.organization?.org_id!==requestedOrgId) return;
   state.workspaces=workspaces;
   if(!workspaces.length) {
-    state.workspace=null; state.currentMemberRole=""; syncWorkspaceSelectors();
+    state.workspace=null; state.currentMemberRole=""; syncWorkspaceSelectors(); syncWorkspaceIdentity();
     renderSetup(); return;
   }
   state.workspace=workspaces.find(item=>item.workspace_id===preferredWorkspaceId)||workspaces[0];
   state.monitoringBridgeRequest=null;
+  syncWorkspaceSelectors(); syncWorkspaceIdentity();
   await loadWorkspaceData();
 }
 async function loadWorkspaceData() {
@@ -207,6 +208,7 @@ async function switchOrganization(organizationId) {
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
   state.workspaces=[]; state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
+  syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadOrganizationWorkspaces(null);
   if(state.organization?.org_id===next.org_id&&state.workspace) toast("Opened "+next.name+".");
@@ -218,6 +220,7 @@ async function switchWorkspace(workspaceId) {
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
+  syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadWorkspaceData();
   if(state.workspace?.workspace_id===next.workspace_id) toast("Switched to "+next.name+".");
