@@ -173,19 +173,95 @@ test("synthetic demo markers are normalized case-insensitively before import", a
 test("CSV preflight persists valid source-declared geography and explicit permitted uses", async () => {
   const headers = ["platform","entity_name","metric_key","metric_value","metric_unit","period_start","period_end","data_scope","sample_size",
     "geo_country_code","geo_country_name","geo_admin1_name","geo_admin1_code","geo_locality_name","geo_latitude","geo_longitude",
-    "geo_precision","geo_source_type","geo_source_reference","geo_observed_at","geo_usage_permission"];
+    "geo_precision","geo_source_type","geo_source_reference","geo_observed_at","geo_usage_permission",
+    "rights_status","permitted_uses","license_reference","expires_at"];
   const row = ["instagram","Brand","post_views","12","count","2026-12-01","2026-12-07","customer_export","30",
     "IN","India","Maharashtra","MH","Pune","18.520","73.856","locality_centroid","customer_export",
-    "exports/geo-dec-2026.csv#row-2","2026-12-05T12:00:00Z","client_reporting"];
+    "exports/geo-dec-2026.csv#row-2","2026-12-05T12:00:00Z","client_reporting",
+    "authorized","workspace_analysis;client_reporting","license:geo-dec-2026","2027-12-31T00:00:00Z"];
   const result = await prepareCsvImport([headers.join(","),row.join(",")].join("\n"),dataset,{metrics,organization,workspace});
   assert.equal(result.prepared.length, 1);
   assert.equal(result.prepared[0].dimensions.geography.country_code, "IN");
   assert.equal(result.prepared[0].dimensions.geography.precision, "locality_centroid");
   assert.equal(result.prepared[0].dimensions.geography.independently_verified, false);
   assert.deepEqual(result.prepared[0].permitted_uses, ["workspace_analysis","client_reporting"]);
+  assert.equal(result.prepared[0].rights_status, "authorized");
+  assert.equal(result.prepared[0].license_reference, "license:geo-dec-2026");
+  assert.equal(result.prepared[0].expires_at, "2027-12-31T00:00:00.000Z");
+  assert.equal(result.prepared[0].quality_flags.rights_status_assertion, "source_declared");
+  assert.equal(result.stats.geographicClientMapEligibleRows, 1);
   assert.equal(result.stats.geographicRows, 1);
   assert.equal(result.stats.geographicCoordinateRows, 1);
   assert.equal(result.stats.geographicClientRows, 1);
+});
+
+
+test("geography permission alone never grants record-level client reporting use", async () => {
+  const headers = [
+    "platform","entity_name","metric_key","metric_value","metric_unit","period_start","period_end","data_scope",
+    "geo_country_code","geo_country_name","geo_latitude","geo_longitude","geo_precision","geo_source_type",
+    "geo_source_reference","geo_observed_at","geo_usage_permission"
+  ];
+  const values = [
+    "instagram","Brand","post_views","12","count","2026-12-01","2026-12-07","customer_export",
+    "IN","India","18.520","73.856","country_centroid","customer_export",
+    "exports/geo.csv#row-3","2026-12-05T12:00:00Z","client_reporting"
+  ];
+  const result = await prepareCsvImport([headers.join(","),values.join(",")].join("\n"),dataset,{metrics,organization,workspace});
+  assert.equal(result.prepared.length, 1);
+  assert.deepEqual(result.prepared[0].permitted_uses, ["workspace_analysis"]);
+  assert.equal(result.prepared[0].dimensions.geography.usage_permission, "client_reporting");
+  assert.equal(result.stats.geographicClientRows, 1);
+  assert.equal(result.stats.geographicClientMapEligibleRows, 0);
+  assert.equal(result.stats.geographicClientPermissionMismatches, 1);
+  assert.ok(result.stats.alerts.some(alert => /Client map permission is incomplete/.test(alert.title)));
+});
+
+test("CSV preflight validates record rights, explicit permitted uses, expiry and license reference", async () => {
+  const headers = [
+    "platform","entity_name","metric_key","metric_value","metric_unit","period_start","period_end","data_scope",
+    "rights_status","permitted_uses","expires_at","license_reference"
+  ];
+  const values = ["instagram","Brand","post_views","12","count","2026-12-01","2026-12-07","customer_export",
+    "authorized","workspace_analysis;client_reporting","2027-12-31","license:one"];
+  const toCsv = row => [headers.join(","),headers.map(header => row[header] ?? "").join(",")].join("\n");
+  const valid = await prepareCsvImport(toCsv(Object.fromEntries(headers.map((h,i)=>[h,values[i]]))),dataset,{metrics,organization,workspace});
+  assert.deepEqual(valid.prepared[0].permitted_uses, ["workspace_analysis","client_reporting"]);
+  assert.equal(valid.prepared[0].expires_at, "2027-12-31T00:00:00.000Z");
+  assert.equal(valid.prepared[0].license_reference, "license:one");
+
+  for (const [field,value,pattern] of [
+    ["rights_status","third_party",/rights_status must be/],
+    ["permitted_uses","workspace_analysis;admin",/permitted_uses may contain only/],
+    ["expires_at","2027-02-30",/expires_at must be a real ISO date/],
+    ["license_reference","x".repeat(501),/license_reference must be 500 characters or fewer/]
+  ]) {
+    const row=Object.fromEntries(headers.map((h,i)=>[h,values[i]]));
+    row[field]=value;
+    const rejected=await prepareCsvImport(toCsv(row),dataset,{metrics,organization,workspace});
+    assert.equal(rejected.prepared.length,0,field+" should be rejected");
+    assert.ok(rejected.rejectedRows[0].fields.includes(field));
+    assert.match(rejected.errors.join(" "),pattern);
+  }
+
+  const none=Object.fromEntries(headers.map((h,i)=>[h,values[i]]));
+  none.permitted_uses="none";
+  const noUse=await prepareCsvImport(toCsv(none),dataset,{metrics,organization,workspace});
+  assert.deepEqual(noUse.prepared[0].permitted_uses,[]);
+});
+
+test("CSV defaults workspace use separately from uploader-attested rights", async () => {
+  const csvText = [
+    "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope",
+    "instagram,Brand,post_views,12,count,2026-12-01,2026-12-07,customer_export"
+  ].join("\n");
+  const result=await prepareCsvImport(csvText,dataset,{metrics,organization,workspace});
+  assert.equal(result.prepared[0].rights_status,"authorized");
+  assert.deepEqual(result.prepared[0].permitted_uses,["workspace_analysis"]);
+  assert.equal(result.prepared[0].quality_flags.rights_status_assertion,"workspace_uploader_attested");
+  assert.equal(result.prepared[0].quality_flags.permitted_uses_assertion,"workspace_import_default");
+  assert.equal(result.stats.defaultedRightsStatus,1);
+  assert.equal(result.stats.defaultedPermittedUses,1);
 });
 
 test("CSV preflight keeps geography optional and rejects invalid supplied geography", async () => {
