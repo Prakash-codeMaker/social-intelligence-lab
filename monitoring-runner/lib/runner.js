@@ -115,6 +115,8 @@ export async function runStagingMonitoring({ argv = [], env = process.env, PoolC
     max: 1,
     connectionTimeoutMillis: 12000,
     idleTimeoutMillis: 5000,
+    query_timeout: 30000,
+    statement_timeout: 25000,
     ssl: { rejectUnauthorized: true }
   });
 
