@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   parseCompetitorNames,
   evaluateReportHistoryLinks,
+  buildReportHistoryCursorFilter,
   assertWorkspaceContextMatches,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
@@ -745,7 +746,8 @@ test("report history treats missing versions, legacy boundaries and full windows
   const completeLooking = [historyEvent(2, {
     manifest: digest("c"), chain: digest("d"), previousManifest: digest("a"), previousChain: digest("b")
   }), historyEvent(1, { manifest: digest("a"), chain: digest("b") })];
-  assert.equal(evaluateReportHistoryLinks(completeLooking, { maxEvents: 2 }).status, "incomplete");
+  assert.equal(evaluateReportHistoryLinks(completeLooking, { hasMore: true }).status, "incomplete");
+  assert.equal(evaluateReportHistoryLinks(completeLooking).status, "linked");
 });
 
 test("report history rejects malformed v2 receipts and duplicate version numbers", () => {
@@ -767,4 +769,25 @@ test("Agency Desk displays report-history link status and sorts rows by allocate
   assert.match(agency, /CHAIN LINK MISMATCH/);
   assert.match(agency, /CHAIN INCOMPLETE/);
   assert.match(agency, /Number\(b\.metadata\?\.version_number\|\|0\)-Number\(a\.metadata\?\.version_number\|\|0\)/);
+});
+
+
+test("report history cursor uses a stable timestamp and UUID tie-breaker", () => {
+  const cursor = {
+    occurred_at: "2026-12-23T16:55:25.123456+00:00",
+    audit_event_id: "123e4567-e89b-42d3-a456-426614174000"
+  };
+  assert.equal(
+    buildReportHistoryCursorFilter(cursor),
+    "occurred_at.lt.2026-12-23T16:55:25.123456+00:00,and(occurred_at.eq.2026-12-23T16:55:25.123456+00:00,audit_event_id.lt.123e4567-e89b-42d3-a456-426614174000)"
+  );
+  assert.equal(buildReportHistoryCursorFilter(null), null);
+  assert.throws(() => buildReportHistoryCursorFilter({
+    occurred_at: "2026-12-23T00:00:00Z),or(id.eq.anything",
+    audit_event_id: cursor.audit_event_id
+  }), /database timestamp and UUID/);
+  assert.throws(() => buildReportHistoryCursorFilter({
+    occurred_at: cursor.occurred_at,
+    audit_event_id: "not-a-uuid"
+  }), /database timestamp and UUID/);
 });
