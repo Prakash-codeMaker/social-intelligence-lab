@@ -403,3 +403,137 @@ export function validateOutcomeRecord(input = {}) {
   if (notes.length > 2000) throw new TypeError("Outcome notes must be 2,000 characters or fewer");
   return { outcome, metric, baseline, current, measuredOn, notes };
 }
+
+
+/**
+ * Builds a conservative evidence-coverage network from normalized aggregate rows.
+ * A link means records were observed for an entity/metric/platform combination.
+ * It does not imply a social relationship, influence, intent or causality.
+ */
+export function buildEvidenceNetwork({
+  rows = [],
+  maxEntities = 8,
+  maxMetricGroups = 10,
+  maxPlatforms = 6
+} = {}) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  for (const [name, value] of Object.entries({ maxEntities, maxMetricGroups, maxPlatforms })) {
+    if (!Number.isInteger(value) || value < 1 || value > 50) {
+      throw new TypeError(name + " must be an integer between 1 and 50");
+    }
+  }
+
+  const triples = new Map();
+  let syntheticRowsExcluded = 0;
+  let incompleteRowsExcluded = 0;
+  let invalidMetricRowsExcluded = 0;
+  let eligibleRows = 0;
+
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      incompleteRowsExcluded += 1;
+      continue;
+    }
+    if (row.data_scope === "synthetic_demo_only" ||
+        String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
+      syntheticRowsExcluded += 1;
+      continue;
+    }
+
+    const entityLabel = String(row.entity_name || row.entity_key || "").trim();
+    const entityType = String(row.entity_type || "other").trim() || "other";
+    const entityIdentity = normalizeName(row.entity_key || entityLabel);
+    const platformLabel = String(row.platform || "").trim();
+    const metricKey = String(row.metric_key || "").trim();
+    const unit = String(row.metric_unit || "Unspecified unit").trim() || "Unspecified unit";
+    const scope = String(row.data_scope || "Unspecified scope").trim() || "Unspecified scope";
+    const method = String(row.collection_method || "Unspecified method").trim() || "Unspecified method";
+    const metricValue = validMetric(row.metric_value);
+
+    if (!entityLabel || !entityIdentity || !platformLabel || !metricKey) {
+      incompleteRowsExcluded += 1;
+      continue;
+    }
+    if (metricValue === null) {
+      invalidMetricRowsExcluded += 1;
+      continue;
+    }
+
+    const entityId = JSON.stringify([entityType.toLocaleLowerCase("en"), entityIdentity]);
+    const metricId = JSON.stringify([metricKey, unit, scope, method]);
+    const platformId = platformLabel.toLocaleLowerCase("en");
+    const tripleId = JSON.stringify([entityId, metricId, platformId]);
+
+    if (!triples.has(tripleId)) {
+      triples.set(tripleId, {
+        entityId, metricId, platformId,
+        entityLabel, entityType, metricKey, unit, scope, method,
+        platformLabel, count: 0
+      });
+    }
+    triples.get(tripleId).count += 1;
+    eligibleRows += 1;
+  }
+
+  const entityCounts = new Map();
+  const metricCounts = new Map();
+  const platformCounts = new Map();
+  for (const item of triples.values()) {
+    entityCounts.set(item.entityId, (entityCounts.get(item.entityId) || 0) + item.count);
+    metricCounts.set(item.metricId, (metricCounts.get(item.metricId) || 0) + item.count);
+    platformCounts.set(item.platformId, (platformCounts.get(item.platformId) || 0) + item.count);
+  }
+
+  const sorted = (counts, labels) => Array.from(counts, ([id, count]) => ({
+    id, count, label: labels.get(id) || id
+  })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const entityLabels = new Map();
+  const metricLabels = new Map();
+  const platformLabels = new Map();
+  for (const item of triples.values()) {
+    if (!entityLabels.has(item.entityId)) entityLabels.set(item.entityId, item.entityLabel);
+    if (!metricLabels.has(item.metricId)) metricLabels.set(item.metricId, item.metricKey + " · " + item.unit);
+    if (!platformLabels.has(item.platformId)) platformLabels.set(item.platformId, item.platformLabel);
+  }
+
+  const entities = sorted(entityCounts, entityLabels).slice(0, maxEntities);
+  const metricGroups = sorted(metricCounts, metricLabels).slice(0, maxMetricGroups);
+  const platforms = sorted(platformCounts, platformLabels).slice(0, maxPlatforms);
+  const entitySet = new Set(entities.map(item => item.id));
+  const metricSet = new Set(metricGroups.map(item => item.id));
+  const platformSet = new Set(platforms.map(item => item.id));
+
+  const entityMetric = new Map();
+  const metricPlatform = new Map();
+  let representedRecords = 0;
+  for (const item of triples.values()) {
+    if (!entitySet.has(item.entityId) || !metricSet.has(item.metricId) || !platformSet.has(item.platformId)) continue;
+    representedRecords += item.count;
+    const entityMetricId = JSON.stringify([item.entityId, item.metricId]);
+    const metricPlatformId = JSON.stringify([item.metricId, item.platformId]);
+    entityMetric.set(entityMetricId, (entityMetric.get(entityMetricId) || 0) + item.count);
+    metricPlatform.set(metricPlatformId, (metricPlatform.get(metricPlatformId) || 0) + item.count);
+  }
+
+  const decodePairs = (map, kind) => Array.from(map, ([key, count]) => {
+    const pair = JSON.parse(key);
+    return { source: pair[0], target: pair[1], count, kind };
+  });
+
+  return {
+    eligibleRows,
+    representedRecords,
+    syntheticRowsExcluded,
+    incompleteRowsExcluded,
+    invalidMetricRowsExcluded,
+    omittedRecords: Math.max(0, eligibleRows - representedRecords),
+    entities,
+    metricGroups,
+    platforms,
+    links: [
+      ...decodePairs(entityMetric, "entity-metric"),
+      ...decodePairs(metricPlatform, "metric-platform")
+    ]
+  };
+}
