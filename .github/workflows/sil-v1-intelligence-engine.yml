@@ -46,10 +46,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Install engine dependencies
         working-directory: packages/sil-v1-intelligence-engine
         run: npm install --no-audit --no-fund
+      - name: Install Chromium for browser acceptance tests
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npx playwright install --with-deps chromium
       - name: Install standalone runner dependencies
         working-directory: monitoring-runner
         run: npm install --no-audit --no-fund
@@ -80,6 +83,7 @@ jobs:
           node --check research-api/src/lib/intelligence-engine.js
           node --check research-api/src/lib/policy-date.js
           node --check packages/sil-v1-intelligence-engine/src/monitoring-schedule.js
+          node --check packages/sil-v1-intelligence-engine/tests/browser-acceptance.test.js
           node --check packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js
           node --check monitoring-runner/lib/runner.js
           node --check monitoring-runner/api/monitoring-runner.js
