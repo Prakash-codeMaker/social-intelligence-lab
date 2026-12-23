@@ -178,10 +178,14 @@ export async function verifyEvidencePassport(passport, hashText) {
     } else {
       try {
         const payload = buildEvidencePassportReceiptPayload(passport);
-        if (!payload || !SHA256_HEX.test(String(payload.manifest_sha256 || "")) ||
+        const validOptionalDigest = value => value === null || SHA256_HEX.test(String(value));
+        if (!payload || !Number.isSafeInteger(payload.version_number) || payload.version_number < 1 ||
+            !SHA256_HEX.test(String(payload.manifest_sha256 || "")) ||
             !SHA256_HEX.test(String(payload.research_dossier_sha256 || "")) ||
-            !SHA256_HEX.test(String(payload.previous_manifest_sha256 || "").length ? payload.previous_manifest_sha256 : "0".repeat(64)) ||
-            (payload.previous_chain_sha256 !== null && !SHA256_HEX.test(String(payload.previous_chain_sha256)))) {
+            !validOptionalDigest(payload.previous_manifest_sha256) ||
+            !validOptionalDigest(payload.previous_chain_sha256) ||
+            !validOptionalDigest(payload.review_snapshot_sha256) ||
+            (payload.review_event_id !== null && typeof payload.review_event_id !== "string")) {
           throw new TypeError("The receipt payload contains missing or malformed digest fields.");
         }
         const actual = String(await hashText(postgresJsonbText(payload)) || "").toLowerCase();
@@ -202,7 +206,7 @@ export async function verifyEvidencePassport(passport, hashText) {
 
   const mismatches = !manifestMatches || !countMatches || dossier.status === "mismatch" || receipt.status === "mismatch";
   const fullyVerified = manifestMatches && countMatches && dossier.status === "match" &&
-    (receipt.status === "match" || receipt.status === "unavailable");
+    receipt.status === "match";
   return {
     status: mismatches ? "mismatch" : fullyVerified ? "verified" : "partial",
     manifest: { status: manifestMatches ? "match" : "mismatch", expected: expectedManifest, actual: actualManifest },
