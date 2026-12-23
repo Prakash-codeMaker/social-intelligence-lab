@@ -1,10 +1,12 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
+import { worldLandPath, WORLD_LAND_VIEWBOX } from "./world-land.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
   buildEvidenceNetwork,
+  buildGeographicCoverage,
   parseCompetitorNames,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
@@ -1292,7 +1294,7 @@ async function exportDataset(datasetId) {
 }
 
 async function fetchReportRows(datasetId,cap=10000) {
-  const fields="record_id,record_fingerprint,import_id,source_connection_id,platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,collected_at,sample_size,data_scope,collection_method,coverage_note,quality_score,quality_flags,rights_status,permitted_uses,license_reference,source_reference,raw_content_retained,expires_at,created_at";
+  const fields="record_id,record_fingerprint,import_id,source_connection_id,platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,collected_at,sample_size,data_scope,collection_method,coverage_note,quality_score,quality_flags,rights_status,permitted_uses,license_reference,source_reference,raw_content_retained,expires_at,dimensions,created_at";
   const rows=[];
   const pageSize=500;
   for(let offset=0;offset<cap;offset+=pageSize){
@@ -1343,8 +1345,11 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     rights_status:r.rights_status||null,permitted_uses:Array.isArray(r.permitted_uses)?r.permitted_uses:[],
     license_reference:r.license_reference||null,source_reference:r.source_reference||null,
     raw_content_retained:r.raw_content_retained??null,expires_at:r.expires_at||null,
+    dimensions:canonicalSnapshotValue(r.dimensions||{}),
     record_created_at:r.created_at||null
   })).sort((a,b)=>String(a.record_fingerprint||a.record_id||"").localeCompare(String(b.record_fingerprint||b.record_id||"")));
+  const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis"});
+  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting"});
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
   const imports=await query(neon.from("dataset_imports")
     .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
@@ -1389,6 +1394,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     coverage:{
       ...passportCoverage(rows),truncated_at_product_limit:truncated,
       completeness_statement:truncated?"At least the listed records were included; the dataset contains more than the report retrieval cap.":"All records returned by the dataset query were included.",
+      geography:{workspace_analysis:geographicCoverage,client_reporting:clientGeographicCoverage},
       platform_values:uniqueValues(rows.map(r=>r.platform)),metric_keys:metricKeys,
       entity_types:uniqueValues(rows.map(r=>r.entity_type)),data_scopes:uniqueValues(rows.map(r=>r.data_scope)),
       collection_methods:uniqueValues(rows.map(r=>r.collection_method)),
@@ -1411,6 +1417,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
       {step:"Grouping",detail:"Report summaries are grouped by platform, metric key, unit, data scope and collection method."},
       {step:"Aggregation",detail:"Displayed means are unweighted arithmetic means of rows within each matching group. Minimum and maximum are observed row values."},
       {step:"Monthly view",detail:"Monthly groupings use period_start month and preserve platform, metric, unit, scope and method. At most 250 grouped month rows are displayed."},
+      {step:"Source geography",detail:"Optional geographic fields are accepted only when supplied with country code, source type, source reference, observation date and explicit usage permission. Coordinates are WGS84 centroids, limited to three decimal places. SIL does not geocode entity names."},
       {step:"Content minimization",detail:"The customer import schema prohibits raw post text retention. The passport lists the raw_content_retained flag for each included record."}
     ],
     verification:{
@@ -1426,6 +1433,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
       "The passport is not digitally signed by Social Intelligence Lab and does not certify a customer's rights or licenses.",
       "Source files and platform exports are customer-supplied; source claims and coverage are not independently verified.",
       "Sample-size presence does not establish adequacy or representativeness.",
+      "Geographic values are customer-declared source metadata and are not independently verified by SIL. Coordinates represent source-declared centroids, not precise entity or person locations.",
       "No causal inference, population estimate, purchase intent or willingness-to-pay conclusion is established.",
       "Metrics are not pooled across platforms or incompatible scopes, units, denominators or collection methods.",
       ...(truncated?["Record retrieval reached the current report limit; the passport is marked partial."]:[])
@@ -1810,17 +1818,71 @@ function renderEvidenceNetwork(rows) {
     + ". Invalid metric values excluded: " + network.invalidMetricRowsExcluded + '.</div></div>';
 }
 
-function renderGeographyReadiness() {
-  return '<div class="ag-geo-readiness"><div class="ag-geo-readiness-art" aria-hidden="true">'
-    + '<svg viewBox="0 0 320 150" role="presentation"><g fill="none" stroke="#aebfa3" stroke-width="1.5">'
-    + '<ellipse cx="160" cy="75" rx="104" ry="60"/><path d="M56 75 H264"/>'
-    + '<path d="M160 15 C115 40 115 110 160 135"/><path d="M160 15 C205 40 205 110 160 135"/>'
-    + '<path d="M68 50 Q160 35 252 50"/><path d="M68 100 Q160 115 252 100"/>'
-    + '</g><g fill="#81966e" font-family="Inter,Arial,sans-serif" font-size="9" letter-spacing="1.5">'
-    + '<text x="160" y="79" text-anchor="middle">NO VERIFIED PLACES</text></g></svg></div>'
-    + '<div class="ag-geo-readiness-copy"><div class="ag-geo-readiness-title"><b>Geographic intelligence</b><span class="ag-pill muted">Not available yet</span></div>'
-    + '<p>The current Evidence Passport snapshot manifest does not bind standardized country, region, city or coordinate fields. SIL will not guess a location from an entity name or account context.</p>'
-    + '<small>To enable maps responsibly, the import contract needs source-supplied geography, provenance, collection date, usage permission and an explicit confidence rule for any geocoding. This requires a separately reviewed schema and import change.</small></div></div>';
+function geographyLabel(point) {
+  return [point.locality_name,point.admin1_name,point.country_name||point.country_code].filter(Boolean).join(', ');
+}
+
+function geographyProject(latitude,longitude) {
+  return {x:(Number(longitude)+180)/360*960,y:(90-Number(latitude))/180*480};
+}
+
+function renderGeographySvg(coverage,{interactive=true,report=false}={}) {
+  const markers=coverage.points.map((point,index)=>{
+    const position=geographyProject(point.latitude,point.longitude);
+    const radius=Math.min(8,3.2+Math.log2(Number(point.record_count||1)+1));
+    const label=geographyLabel(point)+' · '+point.record_count+' records · '+point.precision;
+    const attrs=interactive?'class="ag-geography-marker" role="button" tabindex="0" aria-pressed="false" data-geo-point="'+index+'" data-geo-detail="'+esc(label)+'"':'class="ag-geography-marker report-marker"';
+    return '<g '+attrs+' aria-label="'+esc(label)+'"><circle cx="'+position.x.toFixed(2)+'" cy="'+position.y.toFixed(2)+'" r="'+radius.toFixed(2)+'"><title>'+esc(label)+'</title></circle></g>';
+  }).join('');
+  const graticule=[];
+  for(let lon=-150;lon<=150;lon+=30){const x=(lon+180)/360*960;graticule.push('<path d="M '+x.toFixed(1)+' 0 V 480"/>');}
+  for(let lat=-60;lat<=60;lat+=30){const y=(90-lat)/180*480;graticule.push('<path d="M 0 '+y.toFixed(1)+' H 960"/>');}
+  return '<svg class="ag-geography-svg'+(report?' report-geography-svg':'')+'" viewBox="'+WORLD_LAND_VIEWBOX+'" role="'+(interactive?'group':'img')+'" aria-label="Source-provided geographic centroids on a world map">'
+    +'<g class="ag-geography-graticule" aria-hidden="true">'+graticule.join('')+'</g>'
+    +'<path class="ag-geography-land" d="'+worldLandPath+'" aria-hidden="true"/>'+markers+'</svg>';
+}
+
+function renderGeographyReadiness(rows) {
+  const coverage=buildGeographicCoverage(rows,{purpose:'workspace_analysis'});
+  const reasons=[];
+  if(coverage.rows_with_geography===0)reasons.push('No normalized records contain source-declared geography.');
+  if(coverage.rows_without_coordinates)reasons.push(coverage.rows_without_coordinates+' rows contain country or region context but no centroid coordinates.');
+  if(coverage.permission_denied_rows)reasons.push(coverage.permission_denied_rows+' rows are withheld because the requested purpose is not permitted by both geography metadata and record rights.');
+  if(coverage.invalid_geography_rows)reasons.push(coverage.invalid_geography_rows+' rows contain invalid or incomplete geographic metadata.');
+  if(coverage.synthetic_rows_excluded)reasons.push(coverage.synthetic_rows_excluded+' synthetic demo rows were excluded.');
+  if(!coverage.map_available){
+    const explanation=reasons.length?reasons.join(' '):'No source-provided centroid coordinates are currently eligible for workspace analysis.';
+    return '<div class="ag-geo-readiness"><div class="ag-geo-readiness-art" aria-hidden="true"><svg viewBox="0 0 320 150" role="presentation"><g fill="none" stroke="#aebfa3" stroke-width="1.5"><ellipse cx="160" cy="75" rx="104" ry="60"/><path d="M56 75 H264 M160 15 C115 40 115 110 160 135 M160 15 C205 40 205 110 160 135 M68 50 Q160 35 252 50 M68 100 Q160 115 252 100"/></g><text x="160" y="79" text-anchor="middle" fill="#81966e" font-size="9">NO ELIGIBLE CENTROIDS</text></svg></div>
+      +'<div class="ag-geo-readiness-copy"><div class="ag-geo-readiness-title"><b>Geographic intelligence</b><span class="ag-pill muted">No map points</span></div><p>'+esc(explanation)+'</p><small>Use the optional geo_* CSV columns for source-provided centroids. SIL does not infer coordinates, geocode names or turn client/brand addresses into locations.</small></div></div>';
+  }
+  const placeRows=coverage.points.map((point,index)=>'<button class="ag-geography-place" type="button" data-geo-point="'+index+'"><span><b>'+esc(geographyLabel(point))+'</b><small>'+esc(point.precision)+' · '+esc(point.source_types.join(', '))+'</small></span><strong>'+point.record_count+'</strong></button>').join('');
+  const selected=coverage.points[0];
+  return '<div class="ag-geo-readiness"><div class="ag-geography-summary"><span><b>'+coverage.map_eligible_rows.toLocaleString('en-IN')+'</b><small>map-eligible records</small></span><span><b>'+coverage.unique_points+'</b><small>unique centroids</small></span><span><b>'+coverage.unique_countries+'</b><small>countries</small></span></div>'
+    +'<div class="ag-geography-map-wrap"><div class="ag-geography-map-controls"><span>Source-provided WGS84 centroids</span><button type="button" data-geo-view="global">Global view</button><button type="button" data-geo-view="fit">Fit points</button></div>'+renderGeographySvg(coverage,{interactive:true})+'</div>'
+    +'<p class="ag-geography-selection" data-geo-selection role="status" aria-live="polite">Selected: '+esc(geographyLabel(selected))+' · '+selected.record_count+' records · '+esc(selected.precision)+'. Source assertions are not independently verified.</p>'
+    +'<div class="ag-geography-place-list">'+placeRows+'</div><small class="ag-geography-disclaimer">Only rows permitted for workspace analysis are plotted. Markers are aggregated source-declared centroids, not exact addresses or person-level locations.</small></div>';
+}
+function selectGeographyPoint(indexValue) {
+  const root=document.querySelector('.ag-geo-readiness');if(!root)return;
+  const index=Number(indexValue);const svg=root.querySelector('.ag-geography-svg');const pointNodes=Array.from(svg?.querySelectorAll('[data-geo-point]')||[]);
+  const placeNodes=Array.from(root.querySelectorAll('.ag-geography-place'));
+  const point=placeNodes[index];if(!point)return;
+  pointNodes.forEach(node=>{const selected=Number(node.dataset.geoPoint)===index;node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',selected?'true':'false');});
+  placeNodes.forEach((node,i)=>node.classList.toggle('selected',i===index));
+  const output=root.querySelector('[data-geo-selection]');if(output)output.textContent='Selected: '+point.querySelector('b').textContent+' · '+point.querySelector('strong').textContent+' records. Source assertions are not independently verified.';
+}
+function setGeographyView(mode) {
+  const root=document.querySelector('.ag-geo-readiness');const svg=root?.querySelector('.ag-geography-svg');if(!svg)return;
+  if(mode!=='fit'){svg.setAttribute('viewBox',WORLD_LAND_VIEWBOX);return;}
+  const markers=Array.from(svg.querySelectorAll('.ag-geography-marker circle'));if(!markers.length)return;
+  const xs=markers.map(node=>Number(node.getAttribute('cx'))),ys=markers.map(node=>Number(node.getAttribute('cy')));
+  let minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const pad=Math.max(28,Math.max(maxX-minX,maxY-minY)*.35);
+  let width=Math.max(80,maxX-minX+pad*2),height=Math.max(60,maxY-minY+pad*2);
+  const ratio=960/480;if(width/height>ratio)height=width/ratio;else width=height*ratio;
+  const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
+  const x=Math.max(0,Math.min(960-width,centerX-width/2)),y=Math.max(0,Math.min(480-height,centerY-height/2));
+  svg.setAttribute('viewBox',[x,y,width,height].map(value=>value.toFixed(1)).join(' '));
 }
 function selectEvidenceNetworkNode(node) {
   const graph = node?.closest(".ag-evidence-network");
@@ -1910,7 +1972,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
         ${evidenceNetworkHtml}
       </div>
       <div class="ag-section-card ag-geography-card"><div class="ag-section-title"><h4>Location coverage</h4><span class="ag-pill muted">Schema gap</span></div>
-        ${renderGeographyReadiness()}
+        ${renderGeographyReadiness(records.rows)}
       </div>
     </div>
     <div class="ag-grid-two">
@@ -2142,6 +2204,10 @@ async function cancelAgencySubscription() {
 function handleClick(event) {
   const evidenceNode=event.target.closest("[data-evidence-node]");
   if(evidenceNode){selectEvidenceNetworkNode(evidenceNode);return;}
+  const geoView=event.target.closest("[data-geo-view]");
+  if(geoView){setGeographyView(geoView.dataset.geoView);return;}
+  const geoPoint=event.target.closest("[data-geo-point]");
+  if(geoPoint){selectGeographyPoint(geoPoint.dataset.geoPoint);return;}
   const mode=event.target.closest("[data-auth-mode]");
   if(mode){state.authMode=mode.dataset.authMode;renderAuthMode();return;}
   const tab=event.target.closest("[data-tab]");
@@ -2177,6 +2243,7 @@ document.addEventListener("keydown",event=>{
   event.preventDefault();
   selectEvidenceNetworkNode(node);
 });
+document.addEventListener("keydown",event=>{if(event.key!=="Enter"&&event.key!==" ")return;const node=event.target.closest?.(".ag-geography-marker");if(!node)return;event.preventDefault();selectGeographyPoint(node.dataset.geoPoint);});
 document.addEventListener("submit",async event=>{
   const form=event.target;
   if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
