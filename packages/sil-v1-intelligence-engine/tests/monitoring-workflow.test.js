@@ -234,13 +234,16 @@ test("Agency Desk supports multi-organization and multi-workspace navigation wit
 });
 
 test("Agency Desk presents the first report workflow before activity metrics and uses plain-language report actions", async () => {
-  const agency = await read("src/agency.js");
+  const [agency, workflow] = await Promise.all([
+    read("src/agency.js"),
+    read("src/client-workflow.js")
+  ]);
   const overview = agency.slice(agency.indexOf("function renderOverview()"), agency.indexOf("function renderClients()"));
   const reports = agency.slice(agency.indexOf("function renderReports()"), agency.indexOf("function latestMonitoringAlertEvents()"));
   assert.ok(overview.indexOf("${onboardingHtml}") < overview.indexOf("ag-card-grid"),
     "the first-report checklist should be the first major dashboard content");
   assert.match(overview, /Your brief is saved\. Review the evidence, approve the current snapshot and generate its Evidence Passport/);
-  assert.match(overview, /Approve and generate the report/);
+  assert.match(workflow, /title: "Approve and generate the report"/);
   assert.match(agency, /buildAgencyOnboardingProgress\(/);
   assert.match(agency, /reportEvents:state\.reportEvents/);
   assert.match(reports, /Review evidence/);
