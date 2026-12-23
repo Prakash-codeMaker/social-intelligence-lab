@@ -8,6 +8,29 @@ const organization = { org_id: "org-1" };
 const workspace = { workspace_id: "workspace-1" };
 
 
+
+test("dataset CSV export never upgrades unknown rights or retention to authorized false", async () => {
+  const csvText = buildDatasetExportCsv([{
+    platform: "instagram",
+    entity_type: "brand",
+    entity_name: "Legacy metadata gap",
+    metric_key: "post_views",
+    metric_value: 1,
+    metric_unit: "views",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    data_scope: "customer_export",
+    permitted_uses: ["workspace_analysis"]
+  }]);
+  const parsed = parseCsvText(csvText);
+  assert.equal(parsed[0].rights_status, "unknown");
+  assert.equal(parsed[0].raw_content_retained, "unknown");
+  const imported = await prepareCsvImport(csvText,dataset,{metrics,organization,workspace});
+  assert.equal(imported.prepared.length, 0);
+  assert.ok(imported.rejectedRows[0].fields.includes("rights_status"));
+  assert.ok(imported.rejectedRows[0].fields.includes("raw_content_retained"));
+});
+
 test("dataset CSV export preserves an empty permitted-use array as explicit none", () => {
   const csvText = buildDatasetExportCsv([{
     platform: "instagram",
