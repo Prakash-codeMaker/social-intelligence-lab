@@ -23,7 +23,10 @@ const mirrors = [
   ["csv-preflight.js", "src/csv-preflight.js"],
   ["report-insights.js", "src/report-insights.js"],
   ["monitoring-engine.js", "src/monitoring-engine.js"],
-  ["demo.html", "src/demo.html"]
+  ["demo.html", "src/demo.html"],
+  ["agency.css", "src/agency.css"],
+  ["demo.css", "src/demo.css"],
+  ["demo.js", "src/demo.js"]
 ];
 for (const [preview, source] of mirrors) {
   assert.equal(read(preview), fs.readFileSync(source, "utf8"), `Source/preview mismatch: ${source} vs agency-preview/${preview}`);
@@ -35,6 +38,27 @@ assert.match(app, /ep-morning-queen-bi9rvpd6\.apirest\./, "The staging app must 
 assert.doesNotMatch(app, /ep-billow(?:ing)?-wind-biexk7kx/, "The staging app must not contain the primary Neon endpoint");
 assert.match(app, /MONITORING_BRIDGE_ENABLED\s*=\s*false/, "The monitoring bridge must stay disabled for the manual-first pilot");
 assert.match(app, /runApprovedReportDelivery\s*\(/, "The report-delivery coordinator must be called by the Agency Desk");
+
+const agencyHtml = read("agency.html");
+const demoHtml = read("demo.html");
+const agencyCss = read("agency.css");
+const demoScript = read("demo.js");
+assert.match(agencyHtml, /<nav class="ag-sidebar-nav" aria-label="Workspace navigation">/, "The authenticated workspace needs a named navigation landmark");
+assert.match(agencyHtml, /id="workspaceAnnouncement"[^>]*aria-live="polite"/, "Workspace changes must be announced to assistive technology");
+assert.match(agencyCss, /\.ag-sr-only/, "The workspace announcement needs a visually-hidden utility");
+assert.match(agencyHtml, /aria-busy="true"/, "Workspace content must expose its initial loading state");
+assert.doesNotMatch(app, /onclick\s*=/i, "Generated reports must not rely on inline event handlers");
+assert.match(app, /id="printReport" type="button"/, "Generated report print control must be an explicit button");
+assert.match(app, /aria-current","page"/, "The active workspace section must be exposed to assistive technology");
+assert.match(demoHtml, /<nav class="demo-nav" aria-label="Workspace views">/, "The demo desktop navigation needs an accessible name");
+assert.match(demoHtml, /aria-controls="tourCallout" aria-expanded="false"/, "The guided tour control must expose its expanded state");
+assert.match(demoHtml, /id="reportPreview" role="region" aria-labelledby="reportPreviewTitle"/, "The sample report panel must have a programmatic name");
+for (const [label, html] of [["Agency Desk", agencyHtml], ["Public demo", demoHtml]]) {
+  const missingTypes = [...html.matchAll(/<button\b([^>]*)>/g)].filter((match) => !/\btype\s*=/.test(match[1]));
+  assert.equal(missingTypes.length, 0, `${label} contains buttons without explicit types`);
+}
+assert.match(demoScript, /function closeSampleReport\(/, "The report preview needs a focus-safe close handler");
+assert.match(demoScript, /prefers-reduced-motion: reduce/, "Demo navigation must respect reduced-motion preferences");
 
 const htmlFiles = fs.readdirSync(root).filter((file) => file.endsWith(".html"));
 const localReferences = [];

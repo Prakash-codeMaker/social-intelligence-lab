@@ -14,6 +14,7 @@ const tour = [
 ];
 let currentTourStep = 0;
 let tourOpen = false;
+let reportOpener = null;
 let toastTimer;
 
 function escapeHtml(value) {
@@ -38,13 +39,14 @@ function setView(view) {
   });
   document.querySelectorAll(".nav-item").forEach(button => {
     button.classList.toggle("active", button.dataset.view === view);
-    button.setAttribute("aria-current", button.dataset.view === view ? "page" : "false");
+    if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
   $("crumbLabel").textContent = view === "data" ? "Data Studio" : view.charAt(0).toUpperCase() + view.slice(1);
   $("viewTitle").innerHTML = titles[view][0];
   $("viewSubtitle").textContent = titles[view][1];
   if (tourOpen) renderTour();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 function renderSampleRows() {
   const body = $("sampleRows");
@@ -55,6 +57,7 @@ function renderSampleRows() {
 function renderTour() {
   const step = tour[currentTourStep];
   $("tourCallout").hidden = !tourOpen;
+  $("tourButton").setAttribute("aria-expanded", String(tourOpen));
   if (!tourOpen) return;
   $("tourStepNumber").textContent = String(currentTourStep + 1).padStart(2, "0");
   $("tourStepTitle").textContent = step.title;
@@ -73,7 +76,8 @@ function setViewWithoutTourRender(view) {
   });
   document.querySelectorAll(".nav-item").forEach(button => {
     button.classList.toggle("active", button.dataset.view === view);
-    button.setAttribute("aria-current", button.dataset.view === view ? "page" : "false");
+    if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
   $("crumbLabel").textContent = view === "data" ? "Data Studio" : view.charAt(0).toUpperCase() + view.slice(1);
   $("viewTitle").innerHTML = titles[view][0];
@@ -86,8 +90,11 @@ function startTour() {
   $("tourCallout").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 function closeTour() {
+  const restoreFocus = $("tourCallout").contains(document.activeElement);
   tourOpen = false;
   $("tourCallout").hidden = true;
+  $("tourButton").setAttribute("aria-expanded", "false");
+  if (restoreFocus) $("tourButton").focus();
 }
 function downloadSampleCsv() {
   const csv = serializeSampleCsv();
@@ -102,9 +109,23 @@ function downloadSampleCsv() {
   URL.revokeObjectURL(url);
   showToast("Downloaded 18 fictional rows. They are labelled synthetic_demo_only and are not client evidence.");
 }
-function openSampleReport() {
-  $("reportPreview").hidden = false;
-  $("reportPreview").scrollIntoView({ behavior: "smooth", block: "start" });
+function openSampleReport(opener = document.activeElement) {
+  const panel = $("reportPreview");
+  reportOpener = opener instanceof HTMLElement ? opener : $("openReport");
+  panel.hidden = false;
+  if (reportOpener) reportOpener.setAttribute("aria-expanded", "true");
+  const heading = $("reportPreviewTitle");
+  if (heading) heading.focus({ preventScroll: true });
+  panel.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+function closeSampleReport() {
+  const panel = $("reportPreview");
+  if (panel.hidden) return;
+  panel.hidden = true;
+  document.querySelectorAll("[data-open-report], #openReport, #reviewSample").forEach(button => button.setAttribute("aria-expanded", "false"));
+  const target = reportOpener && document.contains(reportOpener) ? reportOpener : $("openReport");
+  reportOpener = null;
+  if (target) target.focus();
 }
 document.addEventListener("click", event => {
   const nav = event.target.closest("[data-view]");
@@ -123,7 +144,7 @@ document.addEventListener("click", event => {
   if (openReport || event.target.closest("#openReport")) {
     closeTour();
     setView("reports");
-    openSampleReport();
+    openSampleReport(openReport || $("openReport"));
     return;
   }
 });
@@ -153,18 +174,23 @@ $("runPreflight").addEventListener("click", () => {
 });
 $("downloadCsv").addEventListener("click", downloadSampleCsv);
 $("openReport").addEventListener("click", () => {
-  openSampleReport();
+  openSampleReport(event.currentTarget);
   showToast("This sample report is fictional. Its review state is illustrative, not an approval.");
 });
 $("reviewSample").addEventListener("click", () => {
-  openSampleReport();
+  openSampleReport(event.currentTarget);
   showToast("The report preview shows the review context. No approval is recorded in this public demo.");
 });
 $("reviewFromReport").addEventListener("click", () => {
   showToast("In a real workspace, approval is saved to the private audit log and bound to this exact evidence snapshot.");
 });
 $("closeReport").addEventListener("click", () => {
-  $("reportPreview").hidden = true;
+  closeSampleReport();
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  if (tourOpen) closeTour();
+  else if (!$("reportPreview").hidden) closeSampleReport();
 });
 renderSampleRows();
 setView("overview");

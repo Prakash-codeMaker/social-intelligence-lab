@@ -107,21 +107,24 @@
       </div>
       <div class="ag-workspace-layout">
         <aside class="ag-sidebar">
-          <div class="ag-side-label">WORKSPACE</div>
-          <button class="ag-nav-item active" data-tab="overview"><span>◫</span> Overview</button>
-          <button class="ag-nav-item" data-tab="clients"><span>▦</span> Clients</button>
-          <button class="ag-nav-item" data-tab="data"><span>⌘</span> Data studio</button>
-          <button class="ag-nav-item" data-tab="reports"><span>▤</span> Reports</button>
-          <button class="ag-nav-item" data-tab="monitoring"><span>⌁</span> Monitoring</button>
-          <div class="ag-side-divider"></div>
-          <div class="ag-side-label">PLATFORM</div>
-          <button class="ag-nav-item" data-tab="api"><span>⌁</span> API & billing</button>
+          <nav class="ag-sidebar-nav" aria-label="Workspace navigation">
+            <div class="ag-side-label">WORKSPACE</div>
+            <button class="ag-nav-item active" type="button" data-tab="overview" aria-current="page"><span>◫</span> Overview</button>
+            <button class="ag-nav-item" type="button" data-tab="clients"><span>▦</span> Clients</button>
+            <button class="ag-nav-item" type="button" data-tab="data"><span>⌘</span> Data studio</button>
+            <button class="ag-nav-item" type="button" data-tab="reports"><span>▤</span> Reports</button>
+            <button class="ag-nav-item" type="button" data-tab="monitoring"><span>⌁</span> Monitoring</button>
+            <div class="ag-side-divider"></div>
+            <div class="ag-side-label">PLATFORM</div>
+            <button class="ag-nav-item" type="button" data-tab="api"><span>⌁</span> API & billing</button>
+          </nav>
           <div class="ag-sidebar-foot"><div class="ag-dot"></div><div><b>Evidence before inference</b><small>Source-governed data workspace</small></div></div>
         </aside>
-        <section class="ag-work-content" id="workspaceContent" aria-live="polite">
+        <section class="ag-work-content" id="workspaceContent" role="region" aria-label="Workspace content" aria-busy="true">
           <div class="ag-loading"><span class="ag-spinner"></span>Loading your workspace…</div>
         </section>
       </div>
+      <p class="ag-sr-only" id="workspaceAnnouncement" aria-live="polite" aria-atomic="true"></p>
     </section>
 
     <footer class="ag-footer"><span>Social Intelligence Lab <i>·</i> Agency Desk</span><span>Data rights and provenance travel with every dataset.</span></footer>

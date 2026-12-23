@@ -23,11 +23,11 @@
         <span class="switch-chevron">⌄</span>
       </div>
       <div class="nav-label">WORKSPACE</div>
-      <nav class="demo-nav">
-        <button class="nav-item active" data-view="overview"><span>◫</span> Overview <kbd>01</kbd></button>
-        <button class="nav-item" data-view="clients"><span>▦</span> Clients <kbd>02</kbd></button>
-        <button class="nav-item" data-view="data"><span>⌘</span> Data Studio <kbd>03</kbd></button>
-        <button class="nav-item" data-view="reports"><span>▤</span> Reports <kbd>04</kbd></button>
+      <nav class="demo-nav" aria-label="Workspace views">
+        <button class="nav-item active" type="button" data-view="overview" aria-current="page"><span>◫</span> Overview <kbd>01</kbd></button>
+        <button class="nav-item" type="button" data-view="clients"><span>▦</span> Clients <kbd>02</kbd></button>
+        <button class="nav-item" type="button" data-view="data"><span>⌘</span> Data Studio <kbd>03</kbd></button>
+        <button class="nav-item" type="button" data-view="reports"><span>▤</span> Reports <kbd>04</kbd></button>
       </nav>
       <div class="sidebar-spacer"></div>
       <div class="sidebar-note">
@@ -45,12 +45,12 @@
         <div class="breadcrumb">NORTHSTAR STUDIO <span>/</span> <b id="crumbLabel">Overview</b></div>
         <div class="topbar-actions">
           <span class="sample-badge"><i></i> FICTIONAL SAMPLE DATA</span>
-          <button class="tour-button" id="tourButton" type="button"><span>✧</span> Guided tour</button>
+          <button class="tour-button" id="tourButton" type="button" aria-controls="tourCallout" aria-expanded="false"><span>✧</span> Guided tour</button>
           <a class="topbar-cta" href="/agency.html">Use my own data <span>→</span></a>
         </div>
       </header>
       <nav class="mobile-nav" aria-label="Demo navigation">
-        <button class="nav-item active" data-view="overview" type="button">◫ <span>Overview</span></button>
+        <button class="nav-item active" data-view="overview" type="button" aria-current="page">◫ <span>Overview</span></button>
         <button class="nav-item" data-view="clients" type="button">▦ <span>Clients</span></button>
         <button class="nav-item" data-view="data" type="button">⌘ <span>Data</span></button>
         <button class="nav-item" data-view="reports" type="button">▤ <span>Reports</span></button>
@@ -60,7 +60,7 @@
         <section class="demo-welcome">
           <div>
             <div class="eyebrow"><span></span> SOCIAL INTELLIGENCE WORKSPACE</div>
-            <h1 id="viewTitle">Make better decisions<br><em>with evidence.</em></h1>
+            <h1 id="viewTitle" aria-live="polite" aria-atomic="true">Make better decisions<br><em>with evidence.</em></h1>
             <p id="viewSubtitle">Bring client data, competitor context and business outcomes into one clear workflow.</p>
           </div>
           <div class="welcome-meta">
@@ -97,10 +97,10 @@
             <article class="surface workflow-card">
               <div class="surface-heading"><div><span class="eyebrow">YOUR NEXT STEPS</span><h3>From data to decision</h3></div><span class="step-count">2/4</span></div>
               <div class="progress-line"><span style="width:50%"></span></div>
-              <button class="workflow-step done" data-open-view="clients"><span class="step-check">✓</span><span><b>Organize client work</b><small>Clients and reporting ownership</small></span><span>↗</span></button>
-              <button class="workflow-step done" data-open-view="data"><span class="step-check">✓</span><span><b>Prepare the evidence</b><small>Normalized sample dataset</small></span><span>↗</span></button>
-              <button class="workflow-step" data-open-view="reports"><span class="step-number">03</span><span><b>Review the intelligence</b><small>Compare only like-for-like metrics</small></span><span>→</span></button>
-              <button class="workflow-step" data-open-view="reports"><span class="step-number">04</span><span><b>Approve and deliver</b><small>Snapshot-bound analyst review</small></span><span>→</span></button>
+              <button class="workflow-step done" type="button" data-open-view="clients"><span class="step-check">✓</span><span><b>Organize client work</b><small>Clients and reporting ownership</small></span><span>↗</span></button>
+              <button class="workflow-step done" type="button" data-open-view="data"><span class="step-check">✓</span><span><b>Prepare the evidence</b><small>Normalized sample dataset</small></span><span>↗</span></button>
+              <button class="workflow-step" type="button" data-open-view="reports"><span class="step-number">03</span><span><b>Review the intelligence</b><small>Compare only like-for-like metrics</small></span><span>→</span></button>
+              <button class="workflow-step" type="button" data-open-view="reports"><span class="step-number">04</span><span><b>Approve and deliver</b><small>Snapshot-bound analyst review</small></span><span>→</span></button>
             </article>
           </div>
 
@@ -155,18 +155,18 @@
         </section>
 
         <section class="view-panel" id="view-reports" hidden>
-          <div class="section-heading"><div><span class="eyebrow">REPORTS & INTELLIGENCE</span><h2>Turn evidence into a decision</h2><p>Define the question, inspect comparable evidence, then review before delivery.</p></div><button class="primary-button" id="openReport" type="button">Open sample report →</button></div>
+          <div class="section-heading"><div><span class="eyebrow">REPORTS & INTELLIGENCE</span><h2>Turn evidence into a decision</h2><p>Define the question, inspect comparable evidence, then review before delivery.</p></div><button class="primary-button" id="openReport" type="button" aria-controls="reportPreview" aria-expanded="false">Open sample report →</button></div>
           <div class="surface report-brief">
             <div><span class="eyebrow">SAVED CLIENT BRIEF</span><h3>Which content formats are associated with stronger engagement?</h3><p>Client: Meridian Foods · Dataset: Instagram weekly performance</p><div class="brief-tags"><span>Brand performance</span><span>2-week sample</span><span>Customer supplied</span></div></div>
-            <div class="brief-progress"><span>WORKFLOW STATUS</span><b>Review required</b><small>Sample state · no live approval</small><button class="secondary-button" id="reviewSample" type="button">Inspect client workflow →</button></div>
+            <div class="brief-progress"><span>WORKFLOW STATUS</span><b>Review required</b><small>Sample state · no live approval</small><button class="secondary-button" id="reviewSample" type="button" aria-controls="reportPreview" aria-expanded="false">Inspect client workflow →</button></div>
           </div>
           <div class="report-list">
-            <div class="report-row"><span class="report-file">▤</span><div><b>Brand pulse · Meridian Foods</b><small>Brand performance · 18 observations · Draft</small></div><span class="tag tag-warning">Review required</span><button data-open-report type="button">View →</button></div>
-            <div class="report-row"><span class="report-file">▤</span><div><b>Category content scan</b><small>Category trends · 42 observations · Draft</small></div><span class="tag tag-context">Evidence check</span><button data-open-report type="button">View →</button></div>
-            <div class="report-row"><span class="report-file">▤</span><div><b>Creator format review</b><small>Creator benchmark · 26 observations · Draft</small></div><span class="tag tag-muted">Brief only</span><button data-open-report type="button">View →</button></div>
+            <div class="report-row"><span class="report-file">▤</span><div><b>Brand pulse · Meridian Foods</b><small>Brand performance · 18 observations · Draft</small></div><span class="tag tag-warning">Review required</span><button data-open-report type="button" aria-controls="reportPreview" aria-expanded="false">View →</button></div>
+            <div class="report-row"><span class="report-file">▤</span><div><b>Category content scan</b><small>Category trends · 42 observations · Draft</small></div><span class="tag tag-context">Evidence check</span><button data-open-report type="button" aria-controls="reportPreview" aria-expanded="false">View →</button></div>
+            <div class="report-row"><span class="report-file">▤</span><div><b>Creator format review</b><small>Creator benchmark · 26 observations · Draft</small></div><span class="tag tag-muted">Brief only</span><button data-open-report type="button" aria-controls="reportPreview" aria-expanded="false">View →</button></div>
           </div>
-          <div class="surface report-preview" id="reportPreview" hidden>
-            <div class="surface-heading"><div><span class="eyebrow">SAMPLE CLIENT REPORT</span><h3>Brand pulse · Meridian Foods</h3><p>Illustrative summary, not a market claim.</p></div><button class="close-preview" id="closeReport" type="button" aria-label="Close report preview">×</button></div>
+          <div class="surface report-preview" id="reportPreview" role="region" aria-labelledby="reportPreviewTitle" hidden>
+            <div class="surface-heading"><div><span class="eyebrow">SAMPLE CLIENT REPORT</span><h3 id="reportPreviewTitle" tabindex="-1">Brand pulse · Meridian Foods</h3><p>Illustrative summary, not a market claim.</p></div><button class="close-preview" id="closeReport" type="button" aria-label="Close report preview">×</button></div>
             <div class="report-answer"><span class="answer-label">THE QUESTION</span><b>Which content formats are associated with stronger engagement?</b><p>The sample CSV contains 18 rows, which normalize to 16 unique observations across two weeks after duplicate removal. The sample supports a workflow walkthrough, not a causal conclusion.</p></div>
             <div class="answer-grid"><div><small>BEST-SUPPORTED OBSERVATION</small><b>Instagram post views</b><strong>1,250 → 1,410</strong><p>+12.8% observed change in the sample.</p></div><div><small>WHAT IS MISSING</small><b>Source verification</b><strong>Not established</strong><p>References are customer supplied; underlying platform exports have not been independently authenticated.</p></div></div>
             <div class="comparison-demo">
