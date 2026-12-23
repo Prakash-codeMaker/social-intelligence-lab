@@ -176,7 +176,10 @@ export function reportDeliveryStatus(report, events = [], imports = [], datasets
   }
 
   const generatedAt = validTimestamp(generated.occurred_at);
-  if (generatedAt === null) return "invalid_generation_record";
+  const reviewedAt = validTimestamp(review.occurred_at);
+  if (generatedAt === null || reviewedAt === null || generatedAt <= reviewedAt) {
+    return "invalid_generation_record";
+  }
 
   const datasetId = String(report.report_config?.dataset_id ?? "");
   const dataset = datasets.find(item => String(item?.dataset_id ?? "") === datasetId);
