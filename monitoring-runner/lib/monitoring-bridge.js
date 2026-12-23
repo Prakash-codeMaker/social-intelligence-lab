@@ -29,6 +29,10 @@ function isAllowedOrigin(origin) {
   }
 }
 
+function isUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(value ?? ""));
+}
+
 function parseBearerJwt(value) {
   const match = String(value ?? "").match(/^Bearer\s+([A-Za-z0-9._~-]+)$/i);
   if (!match) {
@@ -77,7 +81,7 @@ function parseRequestBody(body) {
   }
   const sourceOrgId = String(body.org_id ?? "").trim();
   const sourceWorkspaceId = String(body.workspace_id ?? "").trim();
-  if (!/^[0-9a-f-]{36}$/i.test(sourceOrgId) || !/^[0-9a-f-]{36}$/i.test(sourceWorkspaceId)) {
+  if (!isUuid(sourceOrgId) || !isUuid(sourceWorkspaceId)) {
     throw new TypeError("Select a valid organization and workspace.");
   }
   const name = String(body.rule_name ?? "").trim();
@@ -205,8 +209,7 @@ export function createMonitoringBridgeHandler({
         sourceOrgId: String(req.query?.org_id ?? ""),
         sourceWorkspaceId: String(req.query?.workspace_id ?? "")
       };
-      if (!/^[0-9a-f-]{36}$/i.test(request.sourceOrgId)
-          || !/^[0-9a-f-]{36}$/i.test(request.sourceWorkspaceId)) {
+      if (!isUuid(request.sourceOrgId) || !isUuid(request.sourceWorkspaceId)) {
         return send(res, 400, { error: "Select a valid organization and workspace." });
       }
       await verifyWorkspaceMembership({
@@ -328,7 +331,7 @@ export function createMonitoringBridgeHandler({
         }
 
         const requestId = String(req.query?.request_id || "");
-        if (!/^[0-9a-f-]{36}$/i.test(requestId)) {
+        if (!isUuid(requestId)) {
           return send(res, 400, { error: "A valid request_id is required." });
         }
         const report = await pool.query(
