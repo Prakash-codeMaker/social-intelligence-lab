@@ -103,3 +103,22 @@ test("import rejects overlong fields instead of silently truncating scope or pro
     assert.match(result.errors.join(" "), new RegExp(field + " must be " + limit + " characters or fewer"));
   }
 });
+
+
+test("import rejects zero sample sizes while preserving zero-valued metric observations", async () => {
+  const csv = [
+    "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,sample_size",
+    "instagram,Brand,post_views,0,count,2026-12-01,2026-12-07,owned,0"
+  ].join("\\n");
+
+  const result = await prepareCsvImport(csv, dataset, { metrics, organization, workspace });
+  assert.equal(result.prepared.length, 0);
+  assert.equal(result.rejectedRows[0].fields.includes("sample_size"), true);
+  assert.match(result.errors.join(" "), /sample_size must be a positive whole number/);
+
+  const validZeroMetric = csv.replace(",owned,0", ",owned,1");
+  const accepted = await prepareCsvImport(validZeroMetric, dataset, { metrics, organization, workspace });
+  assert.equal(accepted.prepared.length, 1);
+  assert.equal(accepted.prepared[0].metric_value, 0);
+  assert.equal(accepted.prepared[0].sample_size, 1);
+});
