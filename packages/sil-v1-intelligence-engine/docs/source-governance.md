@@ -23,3 +23,9 @@ Optional geographic context may be imported only when it is present in the custo
 - Source-declared geography is not independently verified by SIL. A map marker is an aggregate centroid with record coverage, not an exact location, person, residence, post origin or proof of an entity's physical presence.
 - Keep synthetic demo rows out of geographic views. Do not infer geographic coverage, population, audience size, demand or causation from sparse selected records.
 - Geographic metadata is stored in the existing tenant-scoped sil.dataset_records.dimensions JSONB field under dimensions.geography, with schema version sil/geography/v1. The full dimensions object is bound into the Evidence Passport review snapshot so changes invalidate previous approval.
+
+
+## Spreadsheet-safe dataset exports
+
+- CSV export quotes every field and prefixes text values that begin with spreadsheet formula markers (=, +, - or @), including values preceded by ASCII whitespace/control characters. This is a defensive measure against spreadsheet formula execution when exported names or source references are opened in spreadsheet software.
+- Finite numeric values and numeric text literals remain unchanged; formula-like text is intentionally prefixed with an apostrophe so spreadsheet software treats it as text.

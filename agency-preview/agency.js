@@ -1311,17 +1311,32 @@ function downloadDemoCSV() {
 }
 function downloadFile(name,content,type) {
   const blob=new Blob([content],{type}), url=URL.createObjectURL(blob);
-  const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  // Some browsers begin consuming the Blob after the click handler returns.
+  window.setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 async function exportDataset(datasetId) {
-  const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
+  const organizationId=state.organization?.org_id;
+  const workspaceId=state.workspace?.workspace_id;
+  const dataset=state.datasets.find(x=>String(x.dataset_id)===String(datasetId));
+  if(!dataset||!organizationId||!workspaceId||
+      String(dataset.org_id)!==String(organizationId)||
+      String(dataset.workspace_id)!==String(workspaceId)) {
+    throw new Error("The selected dataset is not available in the active workspace.");
+  }
   const rows=await query(neon.from("dataset_records")
     .select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,dimensions")
+    .eq("org_id",organizationId)
+    .eq("workspace_id",workspaceId)
     .eq("dataset_id",datasetId)
     .order("period_start",{ascending:false})
     .limit(500));
+  if(String(state.organization?.org_id)!==String(organizationId)||
+      String(state.workspace?.workspace_id)!==String(workspaceId)) {
+    throw new Error("The active workspace changed during export. No file was downloaded; reopen the dataset and try again.");
+  }
   const csv=buildDatasetExportCsv(rows);
-  downloadFile(slugify(dataset?.name||"dataset")+"-latest-500.csv",csv,"text/csv;charset=utf-8");
+  downloadFile(slugify(dataset.name||"dataset")+"-latest-500.csv",csv,"text/csv;charset=utf-8");
   toast("Exported "+rows.length+" records with rights, permitted-use, expiry and source-geography metadata.");
 }
 function uniqueValues(values) {

@@ -394,3 +394,27 @@ test("CSV preflight keeps geography optional and rejects invalid supplied geogra
   assert.ok(rejected.rejectedRows[0].fields.includes("geo_latitude"));
   assert.match(rejected.errors.join(" "), /geo_latitude must be between -90 and 90/);
 });
+
+
+test("dataset CSV export neutralizes spreadsheet formulas in untrusted text cells", () => {
+  const csvText = buildDatasetExportCsv([{
+    platform: "=1+1",
+    entity_name: "\\t=HYPERLINK(\\"https://example.test\\",\\"open\\")",
+    entity_key: "@SUM(1,2)",
+    metric_key: "-SUM(1,2)",
+    metric_value: -17,
+    metric_unit: "views",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    data_scope: "customer_export",
+    source_reference: "+cmd|' /C calc'!A0"
+  }]);
+  const [row] = parseCsvText(csvText);
+
+  assert.equal(row.platform, "'=1+1");
+  assert.equal(row.entity_name, "'\\t=HYPERLINK(\\"https://example.test\\",\\"open\\")");
+  assert.equal(row.entity_key, "'@SUM(1,2)");
+  assert.equal(row.metric_key, "'-SUM(1,2)");
+  assert.equal(row.source_reference, "'+cmd|' /C calc'!A0");
+  assert.equal(row.metric_value, "-17");
+});

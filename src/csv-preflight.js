@@ -143,7 +143,17 @@ const DATASET_EXPORT_HEADERS = [
 
 export function buildDatasetExportCsv(rows = []) {
   if (!Array.isArray(rows)) throw new TypeError("Dataset export rows must be an array");
-  const quote = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  const quote = value => {
+    const raw = String(value ?? "");
+    const numericLiteral = (typeof value === "number" && Number.isFinite(value)) ||
+      (typeof value === "string" && raw.trim() !== "" && Number.isFinite(Number(raw)));
+    // Prefix dangerous text cells before CSV quoting so spreadsheet apps treat
+    // attacker-controlled names/references as text rather than formulas.
+    const safe = !numericLiteral && /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw)
+      ? "'" + raw
+      : raw;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
   const exported = rows.map(row => {
     const geography = row?.dimensions?.geography || {};
     const values = {
