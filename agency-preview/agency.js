@@ -9,7 +9,8 @@ import {
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
   buildAgencyOnboardingProgress,
-  validateOutcomeRecord
+  validateOutcomeRecord,
+  runApprovedReportDelivery
 } from "./client-workflow.js";
 
 const AUTH_URL = "https://ep-billowing-wind-biexk7kx.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
@@ -1590,60 +1591,39 @@ async function generateReport(reportId) {
   const datasetId=report.report_config?.dataset_id;
   const dataset=state.datasets.find(d=>d.dataset_id===datasetId);
   if(!dataset) throw new Error("The source dataset for this report is no longer available.");
-  toast("Preparing report and recording its version…");
-  const result=await fetchReportRows(datasetId,10000);
-  assertWorkspaceContext(context);
-  const reviewEvents=await query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at")
-    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
-    .eq("target_type","saved_report").eq("target_id",report.report_id)
-    .eq("action","report.analyst.reviewed").order("occurred_at",{ascending:false}).limit(100));
-  assertWorkspaceContext(context);
-  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,result.rows);
-  assertWorkspaceContext(context);
-  const reportInsights=buildReportInsights({rows:result.rows,metricDefinitions:state.metrics,truncated:result.truncated});
-  const reviewState=reviewStatusForSnapshot(reviewEvents,snapshotHash,{
-    truncated:result.truncated,syntheticDemoRows:reportInsights.syntheticDemoRows
-  });
-  if(reviewState.status!=="approved"){
-    const messages={
-      pending_review:"Client delivery is locked until an analyst approves this report in Client workflow.",
-      changes_requested:"The latest analyst review requested changes. Reopen Client workflow and complete a new review.",
-      stale_review:"The dataset or report brief changed after approval. Reopen Client workflow and approve the current evidence snapshot.",
-      incomplete_snapshot:"The current evidence set is incomplete or exceeds the retrieval limit. A complete snapshot is required before client delivery.",
-      synthetic_data:"This dataset contains synthetic demonstration rows. Remove all synthetic rows and re-review the complete customer evidence before client delivery."
-    };
-    throw new Error(messages[reviewState.status]||"A current analyst approval is required before generating this report.");
-  }
   const client=state.clients.find(c=>c.client_id===dataset.client_id)||null;
-  const passport=await buildEvidencePassport(report,dataset,client,result.rows,result.truncated);
-  assertWorkspaceContext(context);
-  passport.analyst_review={
-    review_event_id:reviewState.review.audit_event_id||null,
-    decision:reviewState.review.metadata.decision,
-    reviewer_label:reviewState.review.metadata.reviewer_label||"Workspace analyst",
-    reviewed_at:reviewState.review.occurred_at||null,
-    dataset_snapshot_sha256:snapshotHash,
-    snapshot_record_count:result.rows.length,
-    approval_scope:"exact_report_configuration_and_normalized_dataset_snapshot",
-    approval_is_current:true
-  };
-  try {
-    await persistReportVersion(report,passport,result.rows,result.truncated,context);
-  } catch(error) {
-    console.error("report_version_persistence_failed",error?.message||"unknown");
-    throw new Error("Report generation was stopped because its Evidence Passport could not be saved to the private workspace history. No report was downloaded. Check workspace access and try again.");
-  }
-  const workflowConfig=report.report_config||{};
-  const competitorComparisons=buildCompetitorComparisons({
-    rows:result.rows,
-    primaryEntityName:workflowConfig.primary_entity||client?.name||"",
-    competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
+  toast("Preparing report and recording its version…");
+
+  const delivery=await runApprovedReportDelivery({
+    context,report,dataset,client,metricDefinitions:state.metrics,
+    assertWorkspaceContext,
+    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000),
+    loadReviewEvents:(targetReportId,workspaceContext)=>query(neon.from("audit_events")
+      .select("audit_event_id,action,metadata,occurred_at")
+      .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
+      .eq("target_type","saved_report").eq("target_id",targetReportId)
+      .eq("action","report.analyst.reviewed").order("occurred_at",{ascending:false}).limit(100)),
+    buildSnapshotHash:buildWorkflowSnapshotHash,
+    buildInsights:buildReportInsights,
+    buildPassport:buildEvidencePassport,
+    persistPassport:(reportRecord,passport,rows,truncated,workspaceContext)=>
+      persistReportVersion(reportRecord,passport,rows,truncated,workspaceContext),
+    renderArtifact:({report:reportRecord,dataset:datasetRecord,client:clientRecord,rows,truncated,passport})=>{
+      const workflowConfig=reportRecord.report_config||{};
+      const competitorComparisons=buildCompetitorComparisons({
+        rows,
+        primaryEntityName:workflowConfig.primary_entity||clientRecord?.name||"",
+        competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
+      });
+      assertWorkspaceContext(context);
+      return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons);
+    },
+    deliverArtifact:(html)=>{
+      assertWorkspaceContext(context);
+      downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
+    }
   });
-  assertWorkspaceContext(context);
-  const html=buildReportHtml(report,dataset,client,result.rows,result.truncated,passport,competitorComparisons);
-  assertWorkspaceContext(context);
-  downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
-  toast("Report generated. Passport and version "+passport.report_version.version_number+" recorded in private history.");
+  toast("Report generated. Passport and version "+delivery.passport.report_version.version_number+" recorded in private history.");
 }
 
 
@@ -1673,6 +1653,7 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
   }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
+  assertWorkspaceContext(context);
   state.reportEvents.unshift(inserted);
   passport.report_version={report_id:report.report_id,version_number:versionNumber,
     previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
