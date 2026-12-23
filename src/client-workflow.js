@@ -121,6 +121,10 @@ export function buildCompetitorComparisons({
   purpose = "workspace_analysis", asOf = new Date()
 } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
+    throw new TypeError("Comparison purpose must be workspace_analysis or client_reporting");
+  }
+  useEvaluationTimestamp(asOf);
   const primaryName = String(primaryEntityName ?? "").trim();
   const primaryKey = normalizeName(primaryName);
   const competitorInput = Array.isArray(competitors) ? competitors.join("\n") : String(competitors ?? "");
@@ -327,7 +331,9 @@ export async function runApprovedReportDelivery({
     );
   }
 
-  const passport = await buildPassport(report, dataset, client, deliveryRows, result.truncated === true);
+  const passport = await buildPassport(
+    report, dataset, client, deliveryRows, result.truncated === true, deliverySummary
+  );
   checkpoint();
   passport.delivery_eligibility = deliverySummary;
   if (!Array.isArray(passport.limitations)) passport.limitations = [];
@@ -544,6 +550,10 @@ export function buildEvidenceNetwork({
   asOf = new Date()
 } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
+    throw new TypeError("Evidence-network purpose must be workspace_analysis or client_reporting");
+  }
+  useEvaluationTimestamp(asOf);
   for (const [name, value] of Object.entries({ maxEntities, maxMetricGroups, maxPlatforms })) {
     if (!Number.isInteger(value) || value < 1 || value > 50) {
       throw new TypeError(name + " must be an integer between 1 and 50");
