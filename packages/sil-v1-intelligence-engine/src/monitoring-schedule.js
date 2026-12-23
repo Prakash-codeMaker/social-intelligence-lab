@@ -2,8 +2,8 @@ const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function parseMonitoringSchedule(scheduleSpec) {
   const input = String(scheduleSpec ?? "").trim();
-  const daily = input.match(/^daily@(\\d{2}:\\d{2})\\s+(.+)$/);
-  const weekly = input.match(/^weekly@([A-Za-z]{3})-(\\d{2}:\\d{2})\\s+(.+)$/);
+  const daily = input.match(/^daily@(\d{2}:\d{2})\s+(.+)$/);
+  const weekly = input.match(/^weekly@([A-Za-z]{3})-(\d{2}:\d{2})\s+(.+)$/);
   const match = daily || weekly;
   if (!match) throw new TypeError("Unsupported monitoring schedule specification.");
   const cadence = daily ? "daily" : "weekly";
