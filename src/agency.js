@@ -1653,6 +1653,7 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
   }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
+  assertWorkspaceContext(context);
   state.reportEvents.unshift(inserted);
   passport.report_version={report_id:report.report_id,version_number:versionNumber,
     previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
