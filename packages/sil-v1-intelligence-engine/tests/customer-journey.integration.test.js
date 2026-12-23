@@ -26,8 +26,8 @@ const report = {
 };
 const metrics = [{ metric_key: "post_views", unit_family: "count" }];
 const csv = [
-  "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,source_reference",
-  "instagram,Northstar,post_views,120,count,2026-12-01,2026-12-07,owned,https://example.test/export/december"
+  "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,source_reference,rights_status,permitted_uses,license_reference,expires_at",
+  "instagram,Northstar,post_views,120,count,2026-12-01,2026-12-07,owned,https://example.test/export/december,authorized,client_reporting,license:customer-export,2027-12-31T00:00:00Z"
 ].join("\n");
 
 function snapshotHash(reportRecord, datasetRecord, rows) {
@@ -198,6 +198,12 @@ test("customer journey imports reviewed CSV, records scoped approval, persists P
   assert.equal(fixture.store.auditEvents.length, 2);
   assert.equal(result.reviewEventId, "review-a");
   assert.equal(result.recordCount, 1);
+  assert.equal(result.sourceRecordCount, 1);
+  assert.equal(result.withheldRecordCount, 0);
+  assert.equal(result.passport.delivery_eligibility.eligible_rows, 1);
+  assert.equal(result.passport.analyst_review.snapshot_record_count, 1);
+  assert.equal(result.passport.analyst_review.snapshot_eligible_record_count, 1);
+  assert.equal(renders[0].rows.length, 1);
   assert.equal(result.passport.analyst_review.dataset_snapshot_sha256, fixture.hash);
   assert.equal(result.passport.report_version.history_persisted, true);
   assert.equal(renders.length, 1);
@@ -205,6 +211,51 @@ test("customer journey imports reviewed CSV, records scoped approval, persists P
   assert.equal(reportDeliveryStatus(
     report, fixture.store.auditEvents, [], [dataset]
   ), "generated_current");
+});
+
+
+test("client report and Passport omit records without explicit client_reporting permission", async () => {
+  const fixture = await importedJourneyFixture();
+  fixture.rows.push({
+    ...fixture.rows[0],
+    record_id: "record-workspace-only",
+    record_fingerprint: "fingerprint-workspace-only",
+    entity_name: "Workspace-only evidence",
+    permitted_uses: ["workspace_analysis"]
+  });
+  fixture.hash = snapshotHash(report, dataset, fixture.rows);
+  const approval = fixture.store.auditEvents.find(event => event.action === "report.analyst.reviewed");
+  approval.metadata.dataset_snapshot_sha256 = fixture.hash;
+  const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
+
+  const result = await runApprovedReportDelivery(adapters);
+
+  assert.equal(result.sourceRecordCount, 2);
+  assert.equal(result.recordCount, 1);
+  assert.equal(result.withheldRecordCount, 1);
+  assert.equal(result.deliveryEligibility.reasons.permitted_use_missing, 1);
+  assert.equal(renders[0].rows.length, 1);
+  assert.equal(renders[0].rows[0].entity_name, "Northstar");
+  assert.equal(result.passport.records.length, 1);
+  assert.equal(result.passport.delivery_eligibility.withheld_rows, 1);
+  assert.equal(downloads.length, 1);
+});
+
+test("client delivery stops without persisting or rendering when no record permits client_reporting", async () => {
+  const fixture = await importedJourneyFixture();
+  fixture.rows[0].permitted_uses = ["workspace_analysis"];
+  fixture.hash = snapshotHash(report, dataset, fixture.rows);
+  const approval = fixture.store.auditEvents.find(event => event.action === "report.analyst.reviewed");
+  approval.metadata.dataset_snapshot_sha256 = fixture.hash;
+  const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
+
+  await assert.rejects(
+    runApprovedReportDelivery(adapters),
+    /no observations explicitly pass client_reporting rights, permitted-use and retention checks/
+  );
+  assert.equal(fixture.store.auditEvents.length, 1);
+  assert.equal(renders.length, 0);
+  assert.equal(downloads.length, 0);
 });
 
 test("a Passport-history persistence failure never renders or downloads a report", async () => {
