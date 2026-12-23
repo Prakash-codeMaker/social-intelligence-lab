@@ -282,6 +282,10 @@ test("CSV preflight validates record rights, explicit permitted uses, expiry and
     ["rights_status","third_party",/rights_status must be/],
     ["permitted_uses","workspace_analysis;admin",/permitted_uses may contain only/],
     ["expires_at","2027-02-30",/expires_at must be a real ISO date/],
+    ["expires_at","2027-02-30T23:59:59Z",/expires_at must be a real ISO date/],
+    ["expires_at","0100-02-29T00:00:00Z",/expires_at must be a real ISO date/],
+    ["expires_at","2027-12-31T24:00:00Z",/expires_at must be a real ISO date/],
+    ["expires_at","2027-12-31T12:00:00",/expires_at must be a real ISO date/],
     ["expires_at","2027-12-31T23:59:59.1234Z",/expires_at must be a real ISO date/],
     ["license_reference","x".repeat(501),/license_reference must be 500 characters or fewer/],
     ["raw_content_retained","true",/raw_content_retained must be false/]
@@ -417,4 +421,17 @@ test("dataset CSV export neutralizes spreadsheet formulas in untrusted text cell
   assert.equal(row.metric_key, "'-SUM(1,2)");
   assert.equal(row.source_reference, "'+cmd|' /C calc'!A0");
   assert.equal(row.metric_value, "-17");
+});
+
+
+test("CSV preflight accepts century leap days only under Gregorian leap-year rules", async () => {
+  const headers = [
+    "platform","entity_name","metric_key","metric_value","metric_unit","period_start","period_end","data_scope",
+    "rights_status","permitted_uses","expires_at","raw_content_retained"
+  ];
+  const row = ["instagram","Brand","post_views","12","count","2026-12-01","2026-12-07","customer_export",
+    "authorized","workspace_analysis","0400-02-29T00:00:00Z","false"];
+  const valid = await prepareCsvImport([headers.join(","),row.join(",")].join("\n"),dataset,{metrics,organization,workspace});
+  assert.equal(valid.prepared.length,1);
+  assert.equal(valid.prepared[0].expires_at,"0400-02-29T00:00:00.000Z");
 });
