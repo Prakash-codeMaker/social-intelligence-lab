@@ -8,6 +8,7 @@ import {
   latestWorkflowReview,
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
+  buildAgencyOnboardingProgress,
   validateOutcomeRecord
 } from "./client-workflow.js";
 
@@ -24,7 +25,7 @@ const state = {
   user: null, organization: null, workspace: null, organizations: [], workspaces: [],
   currentMemberRole: "", sessionToken: "", tab: "overview",
   clients: [], datasets: [], metrics: [], imports: [], reports: [], sources: [],
-  monitorEvents: [], monitorMembers: [], monitoringBridgeRequest: null,
+  monitorEvents: [], monitorMembers: [], reportEvents: [], monitoringBridgeRequest: null,
   recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: ""
 };
 const $ = (id) => document.getElementById(id);
@@ -153,9 +154,9 @@ async function loadWorkspaceData() {
   if(!state.organization?.org_id||!state.workspace?.workspace_id) return;
   const loadSequence=++workspaceLoadSequence;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading '+esc(state.workspace.name)+'…</div>';
-  let clients,datasets,metrics,imports,reports,sources,records,members;
+  let clients,datasets,metrics,imports,reports,sources,records,members,reportEvents;
   try {
-    [clients,datasets,metrics,imports,reports,sources,records,members]=await Promise.all([
+    [clients,datasets,metrics,imports,reports,sources,records,members,reportEvents]=await Promise.all([
       query(neon.from("clients").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
       query(neon.from("datasets").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
       query(neon.from("metric_definitions").select("*").eq("active",true).order("display_name")),
@@ -164,7 +165,14 @@ async function loadWorkspaceData() {
       query(neon.from("source_connections").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
       query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500)),
       query(neon.from("workspace_members").select("user_subject,member_role").eq("org_id",state.organization.org_id)
-        .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200))
+        .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200)),
+      reports.some(report => report.report_config?.schema !== "sil/monitoring-rule/v1")
+        ? query(neon.from("audit_events").select("audit_event_id,action,target_id,metadata,occurred_at")
+            .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+            .eq("target_type","saved_report")
+            .in("action",["report.analyst.reviewed","report.passport.generated"])
+            .order("occurred_at",{ascending:false}).limit(250))
+        : Promise.resolve([])
     ]);
   } catch(error) {
     if(loadSequence===workspaceLoadSequence) renderWorkspaceLoadError();
@@ -172,7 +180,7 @@ async function loadWorkspaceData() {
   }
   if(loadSequence!==workspaceLoadSequence) return;
   state.clients=clients; state.datasets=datasets; state.metrics=metrics; state.imports=imports; state.reports=reports; state.sources=sources;
-  state.monitorEvents=[]; state.monitorMembers=members;
+  state.reportEvents=reportEvents; state.monitorEvents=[]; state.monitorMembers=members;
   state.currentMemberRole=String(members.find(member=>String(member.user_subject)===String(state.user?.id||""))?.member_role||"");
   state.recordCount=records.length;
   syncWorkspaceSelectors();
@@ -206,7 +214,7 @@ async function switchOrganization(organizationId) {
   if(!next||next.org_id===state.organization?.org_id) return;
   state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
-  state.workspaces=[]; state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
+  state.workspaces=[]; state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
@@ -218,7 +226,7 @@ async function switchWorkspace(workspaceId) {
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
   state.workspace=next; state.currentMemberRole=""; state.tab="overview";
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
-  state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
+  state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
@@ -227,7 +235,7 @@ async function switchWorkspace(workspaceId) {
 }
 function renderWorkspaceLoadError() {
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[];
-  state.monitorEvents=[]; state.monitorMembers=[]; state.currentMemberRole=""; state.recordCount=0;
+  state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.currentMemberRole=""; state.recordCount=0;
   syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-section-card ag-workspace-load-error" role="alert"><span class="ag-kicker">WORKSPACE DATA UNAVAILABLE</span><h3>We could not load this workspace.</h3><p>Nothing from another workspace will be shown here. Check your connection or access, then try again.</p><button class="ag-button ag-button-primary" data-action="retry-workspace-load" type="button">Try again →</button></div>';
 }
@@ -292,16 +300,22 @@ function renderWorkspace() {
 function renderOverview() {
   const readyImports=state.imports.filter(x=>x.import_status==="completed").length;
   const pendingSources=state.sources.filter(x=>x.permission_status!=="authorized").length;
-
-  const setupSteps=[
-    {title:"Add your first client",copy:"Create the client record that will own the reporting work.",done:state.clients.length>0,action:"go-clients"},
-    {title:"Create a dataset",copy:"Give the authorized aggregate export a clear scope and reporting period.",done:state.datasets.length>0,action:"go-data"},
-    {title:"Import and validate a CSV",copy:"Review accepted, duplicate and rejected rows before reporting.",done:readyImports>0,action:"go-data"},
-    {title:"Save a report brief",copy:"Choose a dataset and define the client report you want to generate.",done:state.reports.some(r=>!isMonitoringRule(r)),action:"go-reports"}
-  ];
-  const setupDone=setupSteps.filter(step=>step.done).length;
-  const setupPercent=Math.round(setupDone/setupSteps.length*100);
-  const onboardingHtml='<div class="ag-section-card ag-onboarding"><div class="ag-section-title"><div><h4>Your first evidence-backed report</h4><small>'+setupDone+' of '+setupSteps.length+' setup steps complete</small></div><span class="ag-pill">'+setupDone+'/'+setupSteps.length+'</span></div><div class="ag-onboard-track"><span style="width:'+setupPercent+'%"></span></div><div class="ag-onboard-list">'+setupSteps.map((step,index)=>'<div class="ag-onboard-step '+(step.done?'is-done':'')+'"><span class="ag-onboard-index">'+(step.done?'&#10003;':String(index+1).padStart(2,"0"))+'</span><div><b>'+esc(step.title)+'</b><small>'+esc(step.copy)+'</small></div><button class="ag-button ag-button-quiet" data-action="'+step.action+'" type="button">'+(step.done?'Review':'Continue')+' &rarr;</button></div>').join("")+'</div><p class="ag-help">Once these steps are complete, review the evidence in Reports. An approved report can then be generated for your client.</p></div>';
+  const onboarding=buildAgencyOnboardingProgress({
+    clients:state.clients,
+    datasets:state.datasets,
+    imports:state.imports,
+    reports:state.reports,
+    reportEvents:state.reportEvents
+  });
+  const setupSteps=onboarding.steps;
+  const setupDone=onboarding.completedCount;
+  const setupPercent=onboarding.percent;
+  const deliveryCopy=onboarding.hasCurrentGeneratedReport
+    ?"A current approval is linked to the latest generated Evidence Passport."
+    :state.reports.some(report=>!isMonitoringRule(report))
+      ?"Your brief is saved. Review the evidence, approve the current snapshot and generate its Evidence Passport to complete setup."
+      :"Once your report brief is saved, review the evidence and generate an approved client report.";
+  const onboardingHtml='<div class="ag-section-card ag-onboarding"><div class="ag-section-title"><div><h4>Your first evidence-backed report</h4><small>'+setupDone+' of '+onboarding.total+' setup steps complete</small></div><span class="ag-pill">'+setupDone+'/'+onboarding.total+'</span></div><div class="ag-onboard-track"><span style="width:'+setupPercent+'%"></span></div><div class="ag-onboard-list">'+setupSteps.map((step,index)=>'<div class="ag-onboard-step '+(step.done?'is-done':'')+'"><span class="ag-onboard-index">'+(step.done?'&#10003;':String(index+1).padStart(2,"0"))+'</span><div><b>'+esc(step.title)+'</b><small>'+esc(step.copy)+'</small></div><button class="ag-button ag-button-quiet" data-action="'+step.action+'" type="button">'+(step.done?'Review':'Continue')+' &rarr;</button></div>').join("")+'</div><p class="ag-help">'+esc(deliveryCopy)+'</p></div>';
   return `
     <div class="ag-view-head"><div><h3>Workspace overview</h3><p>Your client portfolio, structured datasets and recent research activity.</p></div><span class="ag-pill">PRIVATE WORKSPACE</span></div>
     ${onboardingHtml}
@@ -1660,7 +1674,8 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
   const inserted=await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
-  }).select("audit_event_id").single());
+  }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
+  state.reportEvents.unshift(inserted);
   passport.report_version={report_id:report.report_id,version_number:versionNumber,
     previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
     history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log"};
@@ -1890,7 +1905,7 @@ async function recordAnalystReview(form) {
     throw new Error("Synthetic demo observations cannot be approved for client delivery. Remove the fabricated rows, then rerun the evidence review.");
   }
   assertWorkspaceContext(context);
-  await query(neon.from("audit_events").insert({
+  const reviewEvent=await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.analyst.reviewed",target_type:"saved_report",target_id:reportId,
     metadata:{
@@ -1905,7 +1920,8 @@ async function recordAnalystReview(form) {
       matched_comparison_groups:comparisons.length,
       evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
     }
-  }).select("audit_event_id").single());
+  }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
+  state.reportEvents.unshift(reviewEvent);
   assertWorkspaceContext(context);
   await openClientWorkflow(reportId);
   toast(decision==="approved"?"Internal analyst approval recorded.":"Changes requested and recorded.");
