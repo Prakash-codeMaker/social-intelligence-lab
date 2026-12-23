@@ -49,3 +49,7 @@ Daily and weekly cadence preferences can be saved, but automatic background exec
 A social signal is not automatically representative market demand, positive sentiment, purchase intent or revenue impact. Search-result counts and platform activity are platform-specific measures. Validate business decisions with customer research and authorized first-party search, CRM, support, advertising, product or transaction data.
 
 The engine is shared with `research-api/src/lib/decision-brief.js`, which adds V1 `insights` while retaining the existing `signals` field for compatibility. The `/api/data` route still serves published snapshots; this change does not publish snapshots, trigger collection, or alter the live Vercel deployment. The engine does not collect data, scrape platforms, invoke external APIs or read production credentials. Demo inputs are synthetic.
+
+## Authenticated staging handoff
+
+The Agency Desk includes a separate, synthetic-only staging handoff. Its bridge verifies the caller's Neon JWT against the existing workspace membership table through the RLS-protected Data API, permits only workspace admins and analysts, and writes only a fixed synthetic watch rule into the isolated staging schema. The bridge database role cannot read dataset records and cannot update or delete anything. The UI submit control stays disabled until the separate Vercel runner project is deployed. See [monitoring architecture and staging bridge](docs/monitoring.md).
