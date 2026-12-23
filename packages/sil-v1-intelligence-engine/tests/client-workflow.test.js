@@ -454,3 +454,29 @@ test("geography is part of the deterministic snapshot manifest", () => {
   const changed = [{ ...first[0], dimensions: { geography: { ...geo, latitude: 18.521 }, extra: { z: 2, a: 1 } } }];
   assert.notDeepEqual(buildReviewSnapshotManifest(first), buildReviewSnapshotManifest(changed));
 });
+
+test("geographic coverage fails closed for expired or malformed expiry timestamps", () => {
+  const geo = normalizeSourceGeography(validGeoCsvRow).geography;
+  const permitted = {
+    ...base,
+    dimensions: { geography: geo },
+    permitted_uses: ["workspace_analysis"],
+    rights_status: "customer_owned"
+  };
+  const asOf = "2026-12-23T12:00:00.000Z";
+  const rows = [
+    { ...permitted, record_id: "already-expired", expires_at: "2026-12-23T11:59:59.000Z" },
+    { ...permitted, record_id: "expires-now", expires_at: "2026-12-23T12:00:00.000Z" },
+    { ...permitted, record_id: "invalid-expiry", expires_at: "not-a-date" },
+    { ...permitted, record_id: "valid-future-expiry", expires_at: "2026-12-23T12:00:01.000Z" },
+    { ...permitted, record_id: "expired-rights-status", rights_status: "expired", expires_at: "2026-12-24T12:00:00.000Z" },
+    { ...permitted, record_id: "no-expiry" }
+  ];
+
+  const result = buildGeographicCoverage(rows, { purpose: "workspace_analysis", asOf });
+  assert.equal(result.map_eligible_rows, 2);
+  assert.equal(result.permission_denied_rows, 4);
+  assert.equal(result.expired_rows_excluded, 4);
+  assert.equal(result.points.reduce((sum, point) => sum + point.record_count, 0), 2);
+  assert.throws(() => buildGeographicCoverage([], { asOf: "not-a-date" }), /asOf/);
+});
