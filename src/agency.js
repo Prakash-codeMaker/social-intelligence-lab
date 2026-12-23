@@ -44,6 +44,7 @@ let csvPreflightSequence = 0;
 let workspaceLoadSequence = 0;
 let workspaceSelectionSequence = 0;
 let activeReportHistory = null;
+let reportHistoryLoadSequence = 0;
 const REPORT_HISTORY_PAGE_SIZE = 100;
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
 function toast(message, isError=false) {
