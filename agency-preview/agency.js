@@ -1899,7 +1899,7 @@ $("resendOtp").addEventListener("click",async()=>{
   }catch(error){toast(error.message||"Could not request a new code.",true);}
 });
 $("signOutButton").addEventListener("click",async()=>{
-  try{await neon.auth.signOut();state.user=null;state.organization=null;state.workspace=null;state.sessionToken="";showSection("auth");$("authForm").hidden=false;$("otpForm").hidden=true;toast("Signed out.");}
+  try{await neon.auth.signOut();state.user=null;state.organization=null;state.workspace=null;state.sessionToken="";state.monitoringBridgeRequest=null;showSection("auth");$("authForm").hidden=false;$("otpForm").hidden=true;toast("Signed out.");}
   catch(error){toast(error.message||"Sign out failed.",true);}
 });
 (async()=>{
