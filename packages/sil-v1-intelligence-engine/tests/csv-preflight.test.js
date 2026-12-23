@@ -66,3 +66,40 @@ test("import validation reports the physical start line of a multiline record", 
   assert.equal(result.rejectedRows[0].line, 3);
   assert.match(result.errors[0], /^Row 3:/);
 });
+
+
+test("import rejects overlong fields instead of silently truncating scope or provenance", async () => {
+  const headers = [
+    "platform", "entity_name", "metric_key", "metric_value", "metric_unit",
+    "period_start", "period_end", "data_scope", "source_reference"
+  ];
+  const base = {
+    platform: "instagram",
+    entity_name: "Brand",
+    metric_key: "post_views",
+    metric_value: "12",
+    metric_unit: "count",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    data_scope: "owned",
+    source_reference: "https://example.test/export/1"
+  };
+  const limits = {
+    entity_name: 180,
+    metric_unit: 48,
+    data_scope: 220,
+    source_reference: 500
+  };
+
+  for (const [field, limit] of Object.entries(limits)) {
+    const row = { ...base, [field]: "x".repeat(limit + 1) };
+    const csv = [
+      headers.join(","),
+      headers.map(header => row[header]).join(",")
+    ].join("\\n");
+    const result = await prepareCsvImport(csv, dataset, { metrics, organization, workspace });
+    assert.equal(result.prepared.length, 0, field + " must not be silently shortened");
+    assert.equal(result.rejectedRows[0].fields.includes(field), true);
+    assert.match(result.errors.join(" "), new RegExp(field + " must be " + limit + " characters or fewer"));
+  }
+});
