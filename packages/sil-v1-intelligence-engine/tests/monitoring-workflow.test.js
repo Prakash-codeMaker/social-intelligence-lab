@@ -203,3 +203,44 @@ test("Agency Desk enables the synthetic staging handoff only for workspace admin
   assert.match(source, /bridgeAvailable\?"Send synthetic staging rule/);
   assert.match(source, /MONITORING_BRIDGE_ENABLED = false/);
 });
+
+test("Agency Desk supports multi-organization and multi-workspace navigation without stale cross-workspace renders", async () => {
+  const [agency, preview, html, previewHtml, styles, previewStyles] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js"),
+    read("src/agency.html"),
+    read("agency-preview/agency.html"),
+    read("src/agency-premium.css"),
+    read("agency-preview/agency-premium.css")
+  ]);
+
+  assert.equal(agency, preview, "protected Agency Desk preview must match the source implementation");
+  assert.equal(html, previewHtml, "Agency Desk HTML must stay in sync");
+  assert.equal(styles, previewStyles, "Agency Desk presentation must stay in sync");
+  assert.match(html, /id="agencyHero"/);
+  assert.match(html, /id="organizationSwitcher"/);
+  assert.match(html, /id="workspaceSwitcher"/);
+  assert.match(html, /id="workspaceRoleChip"/);
+  assert.match(agency, /\$\("agencyHero"\)\.hidden = name!=="auth";/);
+  assert.match(agency, /async function loadOrganizationWorkspaces\(/);
+  assert.match(agency, /async function switchOrganization\(/);
+  assert.match(agency, /async function switchWorkspace\(/);
+  assert.match(agency, /workspaceSelectionSequence/);
+  assert.match(agency, /workspaceLoadSequence/);
+  assert.match(agency, /if\(loadSequence!==workspaceLoadSequence\) return;/);
+  assert.match(agency, /currentMemberRole=String\(members\.find/);
+  assert.match(styles, /\.ag-workspace-pickers/);
+  assert.match(styles, /\.ag-access-chip/);
+});
+
+test("Agency Desk presents the first report workflow before activity metrics and uses plain-language report actions", async () => {
+  const agency = await read("src/agency.js");
+  const overview = agency.slice(agency.indexOf("function renderOverview()"), agency.indexOf("function renderClients()"));
+  const reports = agency.slice(agency.indexOf("function renderReports()"), agency.indexOf("function latestMonitoringAlertEvents()"));
+  assert.ok(overview.indexOf("${onboardingHtml}") < overview.indexOf("ag-card-grid"),
+    "the first-report checklist should be the first major dashboard content");
+  assert.match(overview, /Once these steps are complete, review the evidence in Reports/);
+  assert.match(reports, /Review evidence/);
+  assert.match(reports, /Generate client report/);
+  assert.match(reports, /approved.*exact dataset and brief/i);
+});
