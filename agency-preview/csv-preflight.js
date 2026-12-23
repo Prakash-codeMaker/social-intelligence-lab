@@ -1,4 +1,4 @@
-import { normalizeSourceGeography } from "./client-workflow.js";
+import { normalizeSourceGeography, parseStrictExpiryTimestamp } from "./client-workflow.js";
 
 function parseCSV(text) {
   if (typeof text !== "string") throw new TypeError("CSV content must be text.");
@@ -221,21 +221,11 @@ function parseImportedRawContentRetained(value) {
 function normalizeImportedExpiry(value) {
   const raw = String(value ?? "").trim();
   if (!raw) return { value: null, problem: null };
-  let date;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    date = new Date(raw + "T00:00:00.000Z");
-    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw) {
-      return { value: null, problem: "expires_at must be a real ISO date or ISO date-time with a timezone" };
-    }
-  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw)) {
-    date = new Date(raw);
-    if (Number.isNaN(date.getTime())) {
-      return { value: null, problem: "expires_at must be a real ISO date or ISO date-time with a timezone" };
-    }
-  } else {
+  const timestamp = parseStrictExpiryTimestamp(raw);
+  if (timestamp === null) {
     return { value: null, problem: "expires_at must be a real ISO date or ISO date-time with a timezone" };
   }
-  return { value: date.toISOString(), problem: null };
+  return { value: new Date(timestamp).toISOString(), problem: null };
 }
 
 function quantile(values, fraction) {
