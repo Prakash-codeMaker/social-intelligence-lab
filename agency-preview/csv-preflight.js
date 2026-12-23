@@ -159,6 +159,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     const metricUnit=val(row,"metric_unit","unit");
     const start=val(row,"period_start","date"),end=val(row,"period_end","date");
     const dataScope=val(row,"data_scope","scope");
+    const sourceReference=val(row,"source_reference");
     const problems=[],problemFields=[];
     if(!platform){problems.push("platform is required");problemFields.push("platform");}
     if(!entityName){problems.push("entity_name is required");problemFields.push("entity_name");}
@@ -170,6 +171,10 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     if(!validDate(end)){problems.push("period_end must be a real YYYY-MM-DD date");problemFields.push("period_end");}
     if(validDate(start)&&validDate(end)&&end<start){problems.push("period_end cannot precede period_start");problemFields.push("period_start","period_end");}
     if(!dataScope){problems.push("data_scope is required");problemFields.push("data_scope");}
+    if(entityName.length>180){problems.push("entity_name must be 180 characters or fewer");problemFields.push("entity_name");}
+    if(metricUnit.length>48){problems.push("metric_unit must be 48 characters or fewer");problemFields.push("metric_unit");}
+    if(dataScope.length>220){problems.push("data_scope must be 220 characters or fewer");problemFields.push("data_scope");}
+    if(sourceReference.length>500){problems.push("source_reference must be 500 characters or fewer");problemFields.push("source_reference");}
     const metricDefinition=metrics.find(m=>m.metric_key===metricKey);
     if(metricDefinition?.unit_family==="count"&&(!Number.isSafeInteger(metricValue)||metricValue<0)){problems.push("metric_value must be a non-negative whole number for this metric");problemFields.push("metric_value");}
     if(metricDefinition?.unit_family==="ratio"&&metricValue<0){problems.push("metric_value must be non-negative for this metric");problemFields.push("metric_value");}
@@ -193,13 +198,13 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
       org_id:organization.org_id,workspace_id:workspace.workspace_id,dataset_id:dataset.dataset_id,
       client_id:dataset.client_id||null,import_id:null,source_connection_id:null,
       platform,entity_type:entityType,entity_key:val(row,"entity_key")||null,
-      entity_name:entityName.slice(0,180),topic_key:val(row,"topic_key")||null,
-      metric_key:metricKey,metric_value:metricValue,metric_unit:metricUnit.slice(0,48),
+      entity_name:entityName,topic_key:val(row,"topic_key")||null,
+      metric_key:metricKey,metric_value:metricValue,metric_unit:metricUnit,
       period_start:start,period_end:end,observed_at:observedDate.toISOString(),
-      sample_size:sample,data_scope:dataScope.slice(0,220),collection_method:"customer_upload",
+      sample_size:sample,data_scope:dataScope,collection_method:"customer_upload",
       coverage_note:"Customer-supplied aggregate metric; source coverage is not independently verified.",
       quality_score:null,rights_status:"customer_owned",permitted_uses:["workspace_analysis"],
-      license_reference:null,source_reference:(val(row,"source_reference")||"").slice(0,500)||null,
+      license_reference:null,source_reference:sourceReference||null,
       raw_content_retained:false,expires_at:null,
       dimensions:{},quality_flags:{origin:"customer_upload",source_claims_unverified:true}
     };
