@@ -41,7 +41,10 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   const metricGroups = new Set(data.map(row => [row.platform, row.metric_key, row.metric_unit, row.data_scope, row.collection_method].map(v => String(v ?? "")).join("|")));
   const starts = data.map(row => String(row.period_start || "")).filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)).sort();
   const ends = data.map(row => String(row.period_end || "")).filter(value => /^\d{4}-\d{2}-\d{2}$/.test(value)).sort();
-  const syntheticDemoRows = data.filter(row => row.data_scope === "synthetic_demo_only" || String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")).length;
+  const syntheticDemoRows = data.filter(row =>
+    String(row.data_scope || "").trim().toLowerCase() === "synthetic_demo_only" ||
+    String(row.source_reference || "").trim().toUpperCase().startsWith("SYNTHETIC-DEMO-NOT-REAL")
+  ).length;
   const rawContentRetainedRows = data.filter(row => row.raw_content_retained === true).length;
 
   const series = new Map();

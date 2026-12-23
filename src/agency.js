@@ -1,9 +1,19 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
-import { prepareCsvImport } from "./csv-preflight.js";
+import { withReportVersionLock } from "./report-version-lock.js";
+import { worldLandPath, WORLD_LAND_VIEWBOX } from "./world-land.js";
+import { prepareCsvImport, buildDatasetExportCsv } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
+  assertWorkspaceContextMatches,
+  evaluateReportHistoryLinks,
+  buildReportHistoryCursorFilter,
+  verifyReportHistoryReceiptDigests,
   buildCompetitorComparisons,
+  buildEvidenceNetwork,
+  buildGeographicCoverage,
+  buildEligibleMonthlyBuckets,
+  summarizeRecordUseEligibility,
   parseCompetitorNames,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
@@ -34,6 +44,9 @@ let activeCsvPreflight = null;
 let csvPreflightSequence = 0;
 let workspaceLoadSequence = 0;
 let workspaceSelectionSequence = 0;
+let activeReportHistory = null;
+let reportHistoryLoadSequence = 0;
+const REPORT_HISTORY_PAGE_SIZE = 100;
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
 function toast(message, isError=false) {
   const el=$("agencyToast"); el.textContent=message; el.classList.toggle("error",isError); el.classList.add("show");
@@ -44,6 +57,51 @@ function resultData(result) {
   return result?.data ?? [];
 }
 async function query(promise) { return resultData(await promise); }
+
+const REPORT_RECORD_LIMIT = 10000;
+const REPORT_RECORD_SELECT = [
+  "record_id","record_fingerprint","org_id","workspace_id","dataset_id","import_id","source_connection_id",
+  "platform","entity_type","entity_key","entity_name","topic_key","metric_key","metric_value","metric_unit",
+  "period_start","period_end","observed_at","collected_at","sample_size","data_scope","collection_method",
+  "coverage_note","quality_score","quality_flags","rights_status","permitted_uses","license_reference",
+  "source_reference","raw_content_retained","expires_at","dimensions","created_at"
+].join(",");
+
+/**
+ * Loads one complete, deterministic report snapshot from the active tenant.
+ * Fetches one extra row so the caller can distinguish exactly-at-limit from
+ * truncated data instead of silently approving a partial snapshot.
+ */
+async function fetchReportRows(datasetId, requestedLimit=REPORT_RECORD_LIMIT, context=captureWorkspaceContext()) {
+  if(!context?.orgId||!context?.workspaceId||!context?.userId) {
+    throw new Error("A signed-in workspace is required to read report observations.");
+  }
+  const requested=Number(requestedLimit);
+  if(!Number.isSafeInteger(requested)||requested<1) {
+    throw new TypeError("Report row limit must be a positive whole number.");
+  }
+  const limit=Math.min(requested,REPORT_RECORD_LIMIT);
+  const dataset=state.datasets.find(item=>
+    String(item.dataset_id)===String(datasetId)&&
+    String(item.org_id)===context.orgId&&
+    String(item.workspace_id)===context.workspaceId
+  );
+  if(!dataset) {
+    throw new Error("The requested dataset is not available in the active organization and workspace.");
+  }
+  assertWorkspaceContext(context);
+  const fetched=await query(neon.from("dataset_records")
+    .select(REPORT_RECORD_SELECT)
+    .eq("org_id",context.orgId)
+    .eq("workspace_id",context.workspaceId)
+    .eq("dataset_id",dataset.dataset_id)
+    .order("period_start",{ascending:true})
+    .order("record_id",{ascending:true})
+    .limit(limit+1));
+  assertWorkspaceContext(context);
+  const truncated=fetched.length>limit;
+  return {rows:truncated?fetched.slice(0,limit):fetched,truncated};
+}
 function slugify(value) {
   return value.toLowerCase().trim().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48) || "workspace";
 }
@@ -102,11 +160,7 @@ function captureWorkspaceContext() {
   };
 }
 function assertWorkspaceContext(context) {
-  if(!context||context.orgId!==String(state.organization?.org_id||"")
-    ||context.workspaceId!==String(state.workspace?.workspace_id||"")
-    ||context.userId!==String(state.user?.id||"")) {
-    throw new Error("This action was interrupted because the active workspace changed. Reopen the item in the current workspace and try again.");
-  }
+  return assertWorkspaceContextMatches(context,captureWorkspaceContext());
 }
 async function loadWorkspace() {
   showSection("workspace");
@@ -212,6 +266,7 @@ function syncWorkspaceIdentity() {
   $("workspaceRoleChip").textContent=roleLabels[state.currentMemberRole]||"Access not verified";
 }
 async function switchOrganization(organizationId) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   const next=state.organizations.find(item=>item.org_id===organizationId);
   if(!next||next.org_id===state.organization?.org_id) return;
   state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
@@ -224,6 +279,7 @@ async function switchOrganization(organizationId) {
   if(state.organization?.org_id===next.org_id&&state.workspace) toast("Opened "+next.name+".");
 }
 async function switchWorkspace(workspaceId) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   const next=state.workspaces.find(item=>item.workspace_id===workspaceId);
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
   state.workspace=next; state.currentMemberRole=""; state.tab="overview";
@@ -281,6 +337,7 @@ async function createOrganizationAndWorkspace(form) {
   finally { setBusy(btn,false); }
 }
 function navTo(tab) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   activeCsvPreflight=null;csvPreflightSequence++;
   state.tab=tab;
   document.querySelectorAll(".ag-nav-item").forEach(btn=>{const active=btn.dataset.tab===tab;btn.classList.toggle("active",active);if(active)btn.setAttribute("aria-current","page");else btn.removeAttribute("aria-current");});
@@ -402,7 +459,7 @@ function renderDataStudio() {
         </form>
       </div>
       <div class="ag-section-card"><div class="ag-section-title"><h4>Import aggregate CSV</h4><small>Up to 2,000 rows per file</small></div>
-        ${state.datasets.length?'<form id="importForm"><label class="ag-field">Target dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><div class="ag-field"><label for="csvImportFile">CSV file</label><div class="ag-drop"><input id="csvImportFile" type="file" name="file" accept=".csv,text/csv" required><div class="ag-help" style="margin-top:8px">Choose a file to run a local preflight. Nothing is imported until you review and confirm.</div></div></div><div id="csvPreflight" class="ag-csv-preflight" hidden aria-live="polite"></div><div class="ag-form-actions"><button class="ag-text-button" type="button" data-action="download-template">Download CSV template ↓</button><button class="ag-button ag-button-primary" id="importSubmitButton" type="submit" disabled>Review a CSV first</button></div></form>':empty("Create a dataset first","Once you create a dataset, this panel will let you import an aggregate CSV.")}
+        ${state.datasets.length?'<form id="importForm"><label class="ag-field">Target dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><div class="ag-field"><label for="csvImportFile">CSV file</label><div class="ag-drop"><input id="csvImportFile" type="file" name="file" accept=".csv,text/csv" required><div class="ag-help" style="margin-top:8px">Choose a file for local preflight. Nothing is imported until you confirm. Blank permitted_uses defaults to workspace_analysis only; client reporting requires an explicit client_reporting value. Geographic permission never grants record-level sharing rights.</div></div></div><div id="csvPreflight" class="ag-csv-preflight" hidden aria-live="polite"></div><div class="ag-form-actions"><button class="ag-text-button" type="button" data-action="download-template">Download CSV template ↓</button><button class="ag-button ag-button-primary" id="importSubmitButton" type="submit" disabled>Review a CSV first</button></div></form>':empty("Create a dataset first","Once you create a dataset, this panel will let you import an aggregate CSV.")}
       </div>
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Datasets</h4><small>${state.datasets.length} collections</small></div>
@@ -753,7 +810,7 @@ async function runMonitoringRule(reportId) {
   const config=report.report_config.monitoring_rule;
   const dataset=state.datasets.find(item=>item.dataset_id===config.dataset_id);
   if(!dataset)throw new Error("The dataset connected to this rule is no longer available.");
-  const result=await fetchReportRows(dataset.dataset_id,10000);
+  const result=await fetchReportRows(dataset.dataset_id,10000,context);
   assertWorkspaceContext(context);
   if(result.truncated)throw new Error("This dataset exceeds the 10,000-row evaluation cap. Narrow the dataset before running this rule.");
   const evaluated=evaluateMonitoringRule({rule:config,rows:result.rows,now:new Date()});
@@ -1003,7 +1060,24 @@ const CSV_CORRECTION_FIELDS = {
   data_scope:["Data scope","Describe the customer-authorized export scope"],
   observed_at:["Observed at","Optional date-time, e.g. 2026-11-15T23:00:00Z"],
   sample_size:["Sample size","Optional non-negative whole number"],
-  source_reference:["Source reference","Optional export file, source URL or other record reference"]
+  source_reference:["Source reference","Optional export file, source URL or other record reference"],
+  rights_status:["Record rights status","Choose authorized, restricted, research_only, customer_owned or expired"],
+  permitted_uses:["Record permitted uses","Use workspace_analysis;client_reporting, workspace_analysis, client_reporting or none. Client reporting must be explicit."],
+  license_reference:["License reference","Optional source license or authorization reference (up to 500 characters)"],
+  expires_at:["Record expiry","Optional ISO date or ISO date-time with timezone. Date-only means 00:00 UTC at the start of that date; expired records are withheld."],
+  raw_content_retained:["Raw content retained","Must be false. SIL accepts aggregate records only; any retained raw content is rejected."],
+  geo_country_code:["Country code","Two-letter ISO-style country code from the source export"],
+  geo_country_name:["Country name","Country label supplied by the source"],
+  geo_admin1_name:["Region / state","Region or first-level administrative name supplied by the source"],
+  geo_admin1_code:["Region code","Optional source-supplied region code"],
+  geo_locality_name:["Locality","City or locality label supplied by the source"],
+  geo_latitude:["Centroid latitude","WGS84 source-supplied centroid only; range -90 to 90, max 3 decimals"],
+  geo_longitude:["Centroid longitude","WGS84 source-supplied centroid only; range -180 to 180, max 3 decimals"],
+  geo_precision:["Coordinate precision","Declare whether coordinates represent a country, region or locality centroid"],
+  geo_source_type:["Geography source type","Choose customer_export, platform_export or licensed_dataset"],
+  geo_source_reference:["Geography source reference","Required export reference, source URL or licensed dataset reference"],
+  geo_observed_at:["Geography observed at","Date or date-time from the source; not the upload time"],
+  geo_usage_permission:["Geography usage permission","Choose none, workspace_analysis or client_reporting explicitly"]
 };
 const CSV_ENTITY_TYPES=["brand","product","creator","topic","campaign","content_group","audience_segment","other"];
 function serializePreflightCsv(rows) {
@@ -1026,10 +1100,20 @@ function renderCsvCorrectionEditors(review) {
           control='<select data-csv-field="'+key+'"><option value="">Choose entity type</option>'+CSV_ENTITY_TYPES.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else if(key==="metric_key"){
           control='<select data-csv-field="'+key+'"><option value="">Choose metric definition</option>'+(value&&!state.metrics.some(metric=>metric.metric_key===value)?'<option value="'+esc(value)+'" selected>Current value: '+esc(value)+' (not recognized)</option>':'')+state.metrics.map(metric=>'<option value="'+esc(metric.metric_key)+'" '+(value===metric.metric_key?'selected':'')+'>'+esc(metric.display_name)+' / '+esc(metric.metric_key)+'</option>').join("")+'</select>';
+        }else if(["geo_precision","geo_source_type","geo_usage_permission","rights_status","raw_content_retained"].includes(key)){
+          const options=key==="geo_precision"?["country_centroid","region_centroid","locality_centroid"]
+            :key==="geo_source_type"?["customer_export","platform_export","licensed_dataset"]
+              :key==="geo_usage_permission"?["none","workspace_analysis","client_reporting"]
+                :key==="rights_status"?["authorized","restricted","research_only","customer_owned","expired"]
+                  :["false"];
+          control='<select data-csv-field="'+key+'"><option value="">Choose '+esc(config[0].toLowerCase())+'</option>'+options.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else{
-          const type=key==="period_start"||key==="period_end"?"date":key==="metric_value"?"number":key==="sample_size"?"number":"text";
-          const step=key==="metric_value"?"any":key==="sample_size"?"1":"";
-          control='<input type="'+type+'" '+(step?'step="'+step+'"':'')+' '+(key==="sample_size"?'min="0"':'')+' data-csv-field="'+key+'" value="'+esc(value)+'" placeholder="'+esc(config[1])+'">';
+          const isCoordinate=key==="geo_latitude"||key==="geo_longitude";
+          const type=key==="period_start"||key==="period_end"?"date":key==="metric_value"||key==="sample_size"||isCoordinate?"number":"text";
+          const step=key==="metric_value"||isCoordinate?"any":key==="sample_size"?"1":"";
+          const minimum=key==="sample_size"?"0":key==="geo_latitude"?"-90":key==="geo_longitude"?"-180":"";
+          const maximum=key==="geo_latitude"?"90":key==="geo_longitude"?"180":"";
+          control='<input type="'+type+'" '+(step?'step="'+step+'"':'')+' '+(minimum?'min="'+minimum+'"':'')+' '+(maximum?'max="'+maximum+'"':'')+' data-csv-field="'+key+'" value="'+esc(value)+'" placeholder="'+esc(config[1])+'">';
         }
         return '<label class="ag-correction-field"><span>'+esc(config[0])+'</span>'+control+'<small>'+esc(config[1])+'</small></label>';
       }).join("");
@@ -1077,7 +1161,7 @@ function renderCsvPreflight(review,file,preflight=null) {
     renderCsvMetadataEditors(review)+
     (preflight?.correctionCount?'<div class="ag-preflight-correction-success"><div><b>Corrections rechecked / '+preflight.correctionCount+' field edits</b><span>These exact changes are in the local working copy. The original CSV has not been changed.</span><ul>'+(preflight.correctionLog||[]).slice(-12).map(change=>'<li><b>Row '+change.line+' / '+esc(CSV_CORRECTION_FIELDS[change.field]?.[0]||change.field)+'</b><span>'+esc(change.before||"(blank)")+' <span aria-hidden="true">to</span> '+esc(change.after||"(blank)")+'</span></li>').join("")+'</ul>'+(preflight.correctionLog?.length>12?'<small>Showing the latest 12 of '+preflight.correctionLog.length+' edits.</small>':'')+'</div></div>':'')+
     '<p class="ag-preflight-note">The original CSV stays in your browser. Corrections create a local working copy; only normalized aggregate records and import metadata are sent after confirmation. Existing dataset duplicates are checked again during import.</p>'+
-    (canProceed?'<label class="ag-preflight-confirm"><input type="checkbox" id="importReviewConfirmed"><span><b>I reviewed this preview and confirm I am authorized to import these aggregate metrics.</b><small>Rejected rows will not be imported. Repeated rows in this file will be skipped.</small></span></label>':'<div class="ag-preflight-alert hold"><b>No importable records</b><span>Correct the file or choose a different CSV before continuing.</span></div>');
+    (canProceed?'<label class="ag-preflight-confirm"><input type="checkbox" id="importReviewConfirmed"><span><b>I reviewed this preview and confirm I am authorized to import these aggregate metrics and have accurately supplied their record-level rights and permitted uses.</b><small>client_reporting must be explicit in permitted_uses; geography permission alone does not authorize client sharing. Declarations are not independently verified by SIL. Rejected rows will not be imported; repeated rows in this file will be skipped.</small></span></label>':'<div class="ag-preflight-alert hold"><b>No importable records</b><span>Correct the file or choose a different CSV before continuing.</span></div>');
 }
 function updateImportReviewButton(form) {
   const button=form?.querySelector("#importSubmitButton"),check=form?.querySelector("#importReviewConfirmed");
@@ -1091,18 +1175,23 @@ async function previewCsvSelection(form) {
   const panel=form.querySelector("#csvPreflight"),button=form.querySelector("#importSubmitButton");
   const file=form.querySelector('input[type="file"][name="file"]')?.files?.[0];
   const datasetId=String(form.querySelector('select[name="dataset_id"]')?.value||"");
+  const context=captureWorkspaceContext();
   const requestId=++csvPreflightSequence;
   activeCsvPreflight=null;if(button)button.disabled=true;if(!panel)return;
   if(!file){panel.hidden=true;panel.innerHTML="";return;}
   panel.hidden=false;panel.innerHTML='<div class="ag-preflight-loading">Reading and checking the CSV locally...</div>';
   try {
+    assertWorkspaceContext(context);
     if(file.size>5*1024*1024)throw new Error("CSV files are limited to 5 MB in this beta.");
-    const dataset=state.datasets.find(d=>d.dataset_id===datasetId);
-    if(!dataset)throw new Error("Choose a target dataset before reviewing the CSV.");
+    const dataset=state.datasets.find(d=>String(d.dataset_id)===datasetId&&
+      String(d.org_id)===context.orgId&&String(d.workspace_id)===context.workspaceId);
+    if(!dataset)throw new Error("Choose a dataset in the active workspace before reviewing the CSV.");
     const csvText=await file.text();
+    assertWorkspaceContext(context);
     const review=await prepareCsvImport(csvText,dataset,{metrics:state.metrics,organization:state.organization,workspace:state.workspace});
+    assertWorkspaceContext(context);
     if(requestId!==csvPreflightSequence||!form.isConnected||form.querySelector('input[type="file"][name="file"]')?.files?.[0]!==file||String(form.querySelector('select[name="dataset_id"]')?.value||"")!==datasetId)return;
-    activeCsvPreflight={file,datasetId,originalCsvText:csvText,csvText,review,correctionCount:0};
+    activeCsvPreflight={file,datasetId,context:{...context},originalCsvText:csvText,csvText,review,correctionCount:0};
     panel.innerHTML=renderCsvPreflight(review,file,activeCsvPreflight);updateImportReviewButton(form);
   } catch(error) {
     if(requestId!==csvPreflightSequence||!form.isConnected)return;
@@ -1114,6 +1203,7 @@ async function previewCsvSelection(form) {
 async function applyCsvCorrection(button) {
   const form=button.closest("#importForm"),preflight=activeCsvPreflight;
   if(!form||!preflight)throw new Error("Run the CSV preflight again before editing.");
+  assertWorkspaceContext(preflight.context);
   const file=form.querySelector('input[type="file"][name="file"]')?.files?.[0];
   const datasetId=String(form.querySelector('select[name="dataset_id"]')?.value||"");
   if(file!==preflight.file||datasetId!==preflight.datasetId)throw new Error("The selected file or dataset changed. Review it again before correcting rows.");
@@ -1135,9 +1225,11 @@ async function applyCsvCorrection(button) {
   button.disabled=true;button.textContent="Rechecking...";
   const csvText=serializePreflightCsv(workingRows);
   if(new Blob([csvText]).size>5*1024*1024)throw new Error("The corrected working copy would exceed the 5 MB import limit.");
-  const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
-  if(!dataset)throw new Error("Select a valid dataset.");
+  const dataset=state.datasets.find(item=>String(item.dataset_id)===datasetId&&
+    String(item.org_id)===preflight.context.orgId&&String(item.workspace_id)===preflight.context.workspaceId);
+  if(!dataset)throw new Error("Select a valid dataset in the reviewed workspace.");
   const review=await prepareCsvImport(csvText,dataset,{metrics:state.metrics,organization:state.organization,workspace:state.workspace});
+  assertWorkspaceContext(preflight.context);
   if(activeCsvPreflight!==preflight||requestId!==csvPreflightSequence||!form.isConnected||form.querySelector('input[type="file"][name="file"]')?.files?.[0]!==file||String(form.querySelector('select[name="dataset_id"]')?.value||"")!==datasetId)return;
   preflight.csvText=csvText;
   preflight.review=review;
@@ -1163,76 +1255,58 @@ document.addEventListener("change",event=>{
   if(event.target.id==="importReviewConfirmed")updateImportReviewButton(form);
 });
 async function importCSV(form,preflight) {
+  const context=captureWorkspaceContext();
+  assertWorkspaceContext(context);
   const fd=new FormData(form), datasetId=String(fd.get("dataset_id")||"");
   const file=fd.get("file");
   if(!file||!file.name) throw new Error("Choose a CSV file.");
   if(file.size>5*1024*1024) throw new Error("CSV files are limited to 5 MB in this beta.");
+  if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||
+      !preflight.context||!assertWorkspaceContextMatches(preflight.context,context)) {
+    throw new Error("The file, dataset or active workspace changed after review. Please run the preflight again.");
+  }
   const originalCsvText=await file.text();
-  const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
-  if(!dataset) throw new Error("Select a valid dataset.");
-  if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||preflight.originalCsvText!==originalCsvText)throw new Error("The selected file or dataset changed after review. Please run the preflight again.");
+  assertWorkspaceContext(context);
+  const dataset=state.datasets.find(x=>String(x.dataset_id)===datasetId&&
+    String(x.org_id)===context.orgId&&String(x.workspace_id)===context.workspaceId);
+  if(!dataset) throw new Error("Select a valid dataset in the active workspace.");
+  if(preflight.originalCsvText!==originalCsvText)throw new Error("The selected file changed after review. Please run the preflight again.");
+
   const csvText=preflight.csvText;
   const {rawRows,prepared,errors,duplicateRowsInFile}=preflight.review;
   const importHash=await sha256(csvText);
+  assertWorkspaceContext(context);
   const validRowsBeforeDatabaseCheck=prepared.length+duplicateRowsInFile;
+  const candidates=[...prepared];
   const alreadyPresent=new Set();
-  for(let i=0;i<prepared.length;i+=100){
-    const fingerprints=prepared.slice(i,i+100).map(record=>record.record_fingerprint);
-    const existing=await query(neon.from("dataset_records").select("record_fingerprint").eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
-    for(const record of existing) alreadyPresent.add(record.record_fingerprint);
-  }
-  const alreadyImportedRows=alreadyPresent.size;
-  const newRecords=prepared.filter(record=>!alreadyPresent.has(record.record_fingerprint));
-  prepared.length=0; prepared.push(...newRecords);
-  const duplicateRowsSkipped=duplicateRowsInFile+alreadyImportedRows;
-  const importRow=await query(neon.from("dataset_imports").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,
-    client_id:dataset.client_id||null,dataset_id:dataset.dataset_id,created_by:state.user.id,
-    file_name:file.name.slice(0,240),file_sha256:importHash,file_format:"csv",
-    import_status:"queued",total_rows:rawRows.length,imported_rows:0,rejected_rows:errors.length,
-    validation_report:{
-      valid_rows:validRowsBeforeDatabaseCheck,
-      new_rows:prepared.length,
-      duplicate_rows_in_file:duplicateRowsInFile,
-      duplicate_rows_already_in_dataset:alreadyImportedRows,
-      duplicate_rows_skipped:duplicateRowsSkipped,
-      rejected_rows:errors.length,
-      preview_errors:errors.slice(0,20),
-      raw_csv_not_stored:true
-    }
-  }).select("*").single());
-  if(!prepared.length){
-    await query(neon.from("dataset_imports").update({
-      import_status:"completed",
-      completed_at:new Date().toISOString(),
-      validation_report:{
-        valid_rows:validRowsBeforeDatabaseCheck,
-        imported_rows:0,
-        duplicate_rows_in_file:duplicateRowsInFile,
-        duplicate_rows_already_in_dataset:alreadyImportedRows,
-        duplicate_rows_skipped:duplicateRowsSkipped,
-        rejected_rows:errors.length,
-        preview_errors:errors.slice(0,20),
-        raw_csv_not_stored:true
-      }
-    }).eq("import_id",importRow.import_id).select("import_id"));
-    await loadWorkspace();navTo("data");
-    toast("Nothing new to import. "+duplicateRowsSkipped+" duplicate rows were skipped and "+errors.length+" invalid rows were rejected.");
-    return;
-  }
+  let alreadyImportedRows=0;
+  let duplicateRowsSkipped=0;
+  let importRow=null;
   let imported=0;
+
   try {
-    for(let i=0;i<prepared.length;i+=100){
-      const batch=prepared.slice(i,i+100).map(r=>({...r,import_id:importRow.import_id}));
-      const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
-      imported+=inserted.length;
+    for(let i=0;i<candidates.length;i+=100){
+      assertWorkspaceContext(context);
+      const fingerprints=candidates.slice(i,i+100).map(record=>record.record_fingerprint);
+      const existing=await query(neon.from("dataset_records").select("record_fingerprint")
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+        .eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
+      assertWorkspaceContext(context);
+      for(const record of existing)alreadyPresent.add(record.record_fingerprint);
     }
-    await query(neon.from("dataset_imports").update({
-      import_status:"completed",imported_rows:imported,rejected_rows:errors.length,
-      completed_at:new Date().toISOString(),
+    alreadyImportedRows=alreadyPresent.size;
+    const newRecords=candidates.filter(record=>!alreadyPresent.has(record.record_fingerprint));
+    duplicateRowsSkipped=duplicateRowsInFile+alreadyImportedRows;
+
+    assertWorkspaceContext(context);
+    importRow=await query(neon.from("dataset_imports").insert({
+      org_id:context.orgId,workspace_id:context.workspaceId,
+      client_id:dataset.client_id||null,dataset_id:dataset.dataset_id,created_by:context.userId,
+      file_name:file.name.slice(0,240),file_sha256:importHash,file_format:"csv",
+      import_status:"queued",total_rows:rawRows.length,imported_rows:0,rejected_rows:errors.length,
       validation_report:{
         valid_rows:validRowsBeforeDatabaseCheck,
-        imported_rows:imported,
+        new_rows:newRecords.length,
         duplicate_rows_in_file:duplicateRowsInFile,
         duplicate_rows_already_in_dataset:alreadyImportedRows,
         duplicate_rows_skipped:duplicateRowsSkipped,
@@ -1240,25 +1314,90 @@ async function importCSV(form,preflight) {
         preview_errors:errors.slice(0,20),
         raw_csv_not_stored:true
       }
-    }).eq("import_id",importRow.import_id).select("import_id"));
-  } catch(error) {
-    await neon.from("dataset_imports").update({
-      import_status:"failed",imported_rows:imported,rejected_rows:errors.length,
-      validation_report:{
-        reason:error.message,
-        imported_rows:imported,
-        duplicate_rows_skipped:duplicateRowsSkipped,
-        rejected_rows:errors.length,
-        partial_import_failure:true
+    }).select("*").single());
+    assertWorkspaceContext(context);
+
+    if(!newRecords.length){
+      await query(neon.from("dataset_imports").update({
+        import_status:"completed",
+        completed_at:new Date().toISOString(),
+        validation_report:{
+          valid_rows:validRowsBeforeDatabaseCheck,
+          imported_rows:0,
+          duplicate_rows_in_file:duplicateRowsInFile,
+          duplicate_rows_already_in_dataset:alreadyImportedRows,
+          duplicate_rows_skipped:duplicateRowsSkipped,
+          rejected_rows:errors.length,
+          preview_errors:errors.slice(0,20),
+          raw_csv_not_stored:true
+        }
+      }).eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("import_id",importRow.import_id).select("import_id"));
+    } else {
+      for(let i=0;i<newRecords.length;i+=100){
+        assertWorkspaceContext(context);
+        const batch=newRecords.slice(i,i+100).map(record=>({
+          ...record,org_id:context.orgId,workspace_id:context.workspaceId,
+          dataset_id:dataset.dataset_id,import_id:importRow.import_id
+        }));
+        const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
+        imported+=inserted.length;
+        assertWorkspaceContext(context);
       }
-    }).eq("import_id",importRow.import_id);
-    throw new Error("Import stopped after "+imported+" rows: "+error.message);
+      await query(neon.from("dataset_imports").update({
+        import_status:"completed",imported_rows:imported,rejected_rows:errors.length,
+        completed_at:new Date().toISOString(),
+        validation_report:{
+          valid_rows:validRowsBeforeDatabaseCheck,
+          imported_rows:imported,
+          duplicate_rows_in_file:duplicateRowsInFile,
+          duplicate_rows_already_in_dataset:alreadyImportedRows,
+          duplicate_rows_skipped:duplicateRowsSkipped,
+          rejected_rows:errors.length,
+          preview_errors:errors.slice(0,20),
+          raw_csv_not_stored:true
+        }
+      }).eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("import_id",importRow.import_id).select("import_id"));
+    }
+  } catch(error) {
+    if(importRow?.import_id){
+      try{
+        await query(neon.from("dataset_imports").update({
+          import_status:"failed",imported_rows:imported,rejected_rows:errors.length,
+          validation_report:{
+            reason:String(error?.message||"Import interrupted").slice(0,1000),
+            imported_rows:imported,
+            duplicate_rows_skipped:duplicateRowsSkipped,
+            rejected_rows:errors.length,
+            partial_import_failure:imported>0,
+            interrupted_by_workspace_change:
+              String(state.organization?.org_id||"")!==context.orgId||
+              String(state.workspace?.workspace_id||"")!==context.workspaceId||
+              String(state.user?.id||"")!==context.userId
+          }
+        }).eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("import_id",importRow.import_id));
+      }catch(statusError){
+        // Do not replace the original import failure with a secondary status-write failure.
+      }
+    }
+    throw new Error("Import stopped after "+imported+" rows: "+String(error?.message||"Unknown import error"));
   }
-  await loadWorkspace(); navTo("data");
-  toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows rejected.");
+
+  const stillInOriginalWorkspace=
+    String(state.organization?.org_id||"")===context.orgId&&
+    String(state.workspace?.workspace_id||"")===context.workspaceId&&
+    String(state.user?.id||"")===context.userId;
+  if(stillInOriginalWorkspace){
+    await loadWorkspace();
+    if(String(state.organization?.org_id||"")===context.orgId&&
+        String(state.workspace?.workspace_id||"")===context.workspaceId)navTo("data");
+    if(newRecords.length)toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows were rejected.");
+    else toast("Nothing new to import. "+duplicateRowsSkipped+" duplicate rows were skipped and "+errors.length+" invalid rows were rejected.");
+  }else{
+    toast("The import completed in its original workspace. Switch back to that workspace to review its import history.");
+  }
 }
 function downloadTemplate() {
-  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference";
+  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,geo_country_code,geo_country_name,geo_admin1_name,geo_admin1_code,geo_locality_name,geo_latitude,geo_longitude,geo_precision,geo_source_type,geo_source_reference,geo_observed_at,geo_usage_permission";
   downloadFile("social-intelligence-import-template.csv",header+"\n","text/csv;charset=utf-8");
 }
 function downloadDemoCSV() {
@@ -1279,33 +1418,34 @@ function downloadDemoCSV() {
 }
 function downloadFile(name,content,type) {
   const blob=new Blob([content],{type}), url=URL.createObjectURL(blob);
-  const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  // Some browsers begin consuming the Blob after the click handler returns.
+  window.setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 async function exportDataset(datasetId) {
-  const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
-  const rows=await query(neon.from("dataset_records").select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,collection_method,source_reference").eq("dataset_id",datasetId).order("period_start",{ascending:false}).limit(500));
-  const headers=["platform","entity_type","entity_name","entity_key","topic_key","metric_key","metric_value","metric_unit","period_start","period_end","observed_at","sample_size","data_scope","rights_status","collection_method","source_reference"];
-  const csv=[headers.join(","),...rows.map(r=>headers.map(h=>'"'+String(r[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
-  downloadFile(slugify(dataset?.name||"dataset")+"-latest-500.csv",csv,"text/csv;charset=utf-8");
-  toast("Exported "+rows.length+" records with metric and source metadata.");
-}
-
-async function fetchReportRows(datasetId,cap=10000) {
-  const fields="record_id,record_fingerprint,import_id,source_connection_id,platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,collected_at,sample_size,data_scope,collection_method,coverage_note,quality_score,quality_flags,rights_status,permitted_uses,license_reference,source_reference,raw_content_retained,expires_at,created_at";
-  const rows=[];
-  const pageSize=500;
-  for(let offset=0;offset<cap;offset+=pageSize){
-    const page=await query(neon.from("dataset_records").select(fields)
-      .eq("dataset_id",datasetId)
-      .order("period_start",{ascending:false})
-      .order("observed_at",{ascending:false})
-      .range(offset,Math.min(offset+pageSize,cap)-1));
-    rows.push(...page);
-    if(page.length<pageSize) return {rows,truncated:false};
+  const organizationId=state.organization?.org_id;
+  const workspaceId=state.workspace?.workspace_id;
+  const dataset=state.datasets.find(x=>String(x.dataset_id)===String(datasetId));
+  if(!dataset||!organizationId||!workspaceId||
+      String(dataset.org_id)!==String(organizationId)||
+      String(dataset.workspace_id)!==String(workspaceId)) {
+    throw new Error("The selected dataset is not available in the active workspace.");
   }
-  return {rows,truncated:true};
+  const rows=await query(neon.from("dataset_records")
+    .select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,dimensions")
+    .eq("org_id",organizationId)
+    .eq("workspace_id",workspaceId)
+    .eq("dataset_id",datasetId)
+    .order("period_start",{ascending:false})
+    .limit(500));
+  if(String(state.organization?.org_id)!==String(organizationId)||
+      String(state.workspace?.workspace_id)!==String(workspaceId)) {
+    throw new Error("The active workspace changed during export. No file was downloaded; reopen the dataset and try again.");
+  }
+  const csv=buildDatasetExportCsv(rows);
+  downloadFile(slugify(dataset.name||"dataset")+"-latest-500.csv",csv,"text/csv;charset=utf-8");
+  toast("Exported "+rows.length+" records with rights, permitted-use, expiry and source-geography metadata.");
 }
-
 function uniqueValues(values) {
   return Array.from(new Set(values.filter(v=>v!==null&&v!==undefined&&v!=="").map(v=>String(v)))).sort();
 }
@@ -1327,8 +1467,10 @@ function passportCoverage(rows) {
     raw_content_retained_records:count(r=>r.raw_content_retained===true)
   };
 }
-async function buildEvidencePassport(report,dataset,client,rows,truncated) {
+async function buildEvidencePassport(report,dataset,client,rows,truncated,deliveryEligibility=null,workspaceContext=captureWorkspaceContext()) {
+  assertWorkspaceContext(workspaceContext);
   const generatedAt=new Date().toISOString();
+  const mapAsOf=deliveryEligibility?.evaluated_at||generatedAt;
   const recordManifest=rows.map(r=>({
     record_id:r.record_id||null,record_fingerprint:r.record_fingerprint||null,
     import_id:r.import_id||null,source_connection_id:r.source_connection_id||null,
@@ -1342,15 +1484,26 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     rights_status:r.rights_status||null,permitted_uses:Array.isArray(r.permitted_uses)?r.permitted_uses:[],
     license_reference:r.license_reference||null,source_reference:r.source_reference||null,
     raw_content_retained:r.raw_content_retained??null,expires_at:r.expires_at||null,
+    dimensions:canonicalSnapshotValue(r.dimensions||{}),
     record_created_at:r.created_at||null
   })).sort((a,b)=>String(a.record_fingerprint||a.record_id||"").localeCompare(String(b.record_fingerprint||b.record_id||"")));
+  const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis",asOf:mapAsOf});
+  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting",asOf:mapAsOf});
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
-  const imports=await query(neon.from("dataset_imports")
+  const allImports=await query(neon.from("dataset_imports")
     .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
+    .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
     .eq("dataset_id",dataset.dataset_id)
     .order("created_at",{ascending:false}).limit(100));
+  assertWorkspaceContext(workspaceContext);
+  const referencedImportIds=new Set(rows.map(r=>r.import_id).filter(Boolean));
+  const imports=allImports.filter(batch=>referencedImportIds.has(batch.import_id));
   const referencedConnectionIds=new Set(rows.map(r=>r.source_connection_id).filter(Boolean));
-  const sourceConnections=(state.sources||[]).filter(s=>referencedConnectionIds.has(s.source_connection_id)).map(s=>({
+  const sourceConnections=(state.sources||[]).filter(s=>
+    String(s.org_id||"")===workspaceContext.orgId &&
+    String(s.workspace_id||"")===workspaceContext.workspaceId &&
+    referencedConnectionIds.has(s.source_connection_id)
+  ).map(s=>({
     source_connection_id:s.source_connection_id,platform:s.platform||null,connector_key:s.connector_key||null,
     source_mode:s.source_mode||null,connection_status:s.connection_status||null,
     permission_status:s.permission_status||null,permitted_uses:Array.isArray(s.permitted_uses)?s.permitted_uses:[],
@@ -1375,6 +1528,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     for(const flag of flags)qualityFlagCounts[String(flag)]=(qualityFlagCounts[String(flag)]||0)+1;
   }
   const manifestId=(await sha256([report.report_id,dataset.dataset_id,generatedAt,manifestSha256].join("|"))).slice(0,24);
+  assertWorkspaceContext(workspaceContext);
   return {
     passport_schema:"social-intelligence-lab/evidence-passport/v1",
     passport_id:"SIL-EP-"+manifestId.toUpperCase(),generated_at:generatedAt,
@@ -1388,6 +1542,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     coverage:{
       ...passportCoverage(rows),truncated_at_product_limit:truncated,
       completeness_statement:truncated?"At least the listed records were included; the dataset contains more than the report retrieval cap.":"All records returned by the dataset query were included.",
+      geography:{workspace_analysis:geographicCoverage,client_reporting:clientGeographicCoverage},
       platform_values:uniqueValues(rows.map(r=>r.platform)),metric_keys:metricKeys,
       entity_types:uniqueValues(rows.map(r=>r.entity_type)),data_scopes:uniqueValues(rows.map(r=>r.data_scope)),
       collection_methods:uniqueValues(rows.map(r=>r.collection_method)),
@@ -1410,6 +1565,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
       {step:"Grouping",detail:"Report summaries are grouped by platform, metric key, unit, data scope and collection method."},
       {step:"Aggregation",detail:"Displayed means are unweighted arithmetic means of rows within each matching group. Minimum and maximum are observed row values."},
       {step:"Monthly view",detail:"Monthly groupings use period_start month and preserve platform, metric, unit, scope and method. At most 250 grouped month rows are displayed."},
+      {step:"Source geography",detail:"Optional geographic fields are accepted only when supplied with country code, source type, source reference, observation date and explicit usage permission. Coordinates are WGS84 centroids, limited to three decimal places. SIL does not geocode entity names."},
       {step:"Content minimization",detail:"The customer import schema prohibits raw post text retention. The passport lists the raw_content_retained flag for each included record."}
     ],
     verification:{
@@ -1425,6 +1581,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
       "The passport is not digitally signed by Social Intelligence Lab and does not certify a customer's rights or licenses.",
       "Source files and platform exports are customer-supplied; source claims and coverage are not independently verified.",
       "Sample-size presence does not establish adequacy or representativeness.",
+      "Geographic values are customer-declared source metadata and are not independently verified by SIL. Coordinates represent source-declared centroids, not precise entity or person locations.",
       "No causal inference, population estimate, purchase intent or willingness-to-pay conclusion is established.",
       "Metrics are not pooled across platforms or incompatible scopes, units, denominators or collection methods.",
       ...(truncated?["Record retrieval reached the current report limit; the passport is marked partial."]:[])
@@ -1435,11 +1592,19 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
 function buildEvidencePassportSection(passport) {
   const h=reportHtmlEscape,v=passport.verification,c=passport.coverage;
   const json=JSON.stringify(passport).replace(/</g,"\\u003c").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029");
+  const delivery=passport.delivery_eligibility||{};
+  const deliveryReasons=Object.entries(delivery.reasons||{}).map(([reason,count])=>
+    "<li>"+h(reason.replace(/_/g," "))+": <b>"+h(count)+"</b></li>"
+  ).join("");
   const values=[
     ["Passport ID",passport.passport_id],
     ["Report version",passport.report_version?.version_number??"History not saved"],
     ["Dataset ID",passport.dataset.dataset_id],
     ["Included records",c.records],
+    ["Source records assessed",delivery.total_rows??passport.analyst_review?.snapshot_record_count??c.records],
+    ["Client-eligible records",delivery.eligible_rows??c.records],
+    ["Source records withheld",delivery.withheld_rows??0],
+    ["Eligibility evaluated at",delivery.evaluated_at||"—"],
     ["Source-reference coverage",c.source_reference.coverage_percent+"%"],
     ["Sample-size coverage",c.sample_size.coverage_percent+"%"],
     ["Source-connection coverage",c.source_connection.coverage_percent+"%"],
@@ -1451,10 +1616,15 @@ function buildEvidencePassportSection(passport) {
     ["Reviewed snapshot SHA-256",passport.analyst_review?.dataset_snapshot_sha256||"—"],
     ["Review audit event",passport.analyst_review?.review_event_id||"—"],
     ["Version receipt digest",passport.report_version?.chain_sha256||"Not recorded"],
+    ["Research dossier ID",passport.report_version?.research_dossier_id||"—"],
+    ["Research dossier SHA-256",passport.report_version?.research_dossier_sha256||"—"],
     ["Digital signature",v.digitally_signed?"Signed":"Not signed"]
   ];
   const table=values.map(([k,val])=>"<tr><td>"+h(k)+"</td><td>"+h(val)+"</td></tr>").join("");
   const limits=passport.limitations.map(x=>"<li>"+h(x)+"</li>").join("");
+  const withheldHtml=Number(delivery.withheld_rows||0)>0
+    ? "<h3>Client-delivery exclusions</h3><p>Withheld observations are not included in this report or its record manifest. Only aggregate reason counts are disclosed here.</p><ul>"+deliveryReasons+"</ul>"
+    : "";
   const importRows=(passport.imports||[]).map(batch=>{
     const validation=batch.validation_report||{};
     const linked=(passport.records||[]).filter(record=>record.import_id===batch.import_id).length;
@@ -1470,7 +1640,7 @@ function buildEvidencePassportSection(passport) {
   const importHtml="<h3>Import and validation trail</h3><p>Each observation references its import batch. Original CSVs are not stored in this report; the file SHA-256 and retained validation summary identify the imported artifact and its checks.</p><div class=\"table-wrap\"><table><thead><tr><th>Import ID</th><th>File</th><th>Status</th><th>Linked records</th><th>Valid rows</th><th>Duplicates skipped</th><th>Rejected</th><th>Original CSV SHA-256</th></tr></thead><tbody>"+(importRows||"<tr><td colspan=\"8\">No import batches were found for this dataset.</td></tr>")+"</tbody></table></div>";
   const connectionHtml="<h3>Source connector and permission trail</h3><div class=\"table-wrap\"><table><thead><tr><th>Connection ID</th><th>Platform</th><th>Connector / mode</th><th>Connection / permission</th><th>Permitted uses</th><th>Permission reviewed</th><th>Retention days</th></tr></thead><tbody>"+(connectionRows||"<tr><td colspan=\"7\">No source-connection records are linked to the included observations.</td></tr>")+"</tbody></table></div>";
   const metricHtml="<h3>Metric definition trail</h3><div class=\"table-wrap\"><table><thead><tr><th>Metric</th><th>Description</th><th>Formula / denominator</th><th>Scope definition</th><th>Cross-platform flag</th></tr></thead><tbody>"+(metricRows||"<tr><td colspan=\"5\">No active metric definitions matched the included observations.</td></tr>")+"</tbody></table></div>";
-  return '<section class="section passport"><h2>Evidence Passport</h2><p>A machine-readable record of the dataset, import batches, normalized observations, metric definitions, transformations, coverage and verification boundaries associated with this report.</p><div class="passport-banner"><b>Integrity check available · Source authenticity not certified.</b><br>The SHA-256 digest covers the included normalized record manifest only. This passport is not digitally signed by Social Intelligence Lab.</div><div class="table-wrap"><table><tbody>'+table+'</tbody></table></div>'+importHtml+connectionHtml+metricHtml+'<h3>What was and was not verified</h3><ul><li>Included records and manifest digest were generated from the selected customer dataset.</li><li>Source platform authenticity: not independently verified.</li><li>Data rights and license claims: not independently verified.</li><li>Sample representativeness: not assessed.</li><li>Cross-platform equivalence: not established.</li></ul><h3>Interpretation limits</h3><ul>'+limits+'</ul><div class="passport-actions"><button id="downloadEvidencePassport" type="button">Download machine-readable Evidence Passport (.json)</button> <a href="/verify.html" target="_blank" rel="noopener noreferrer">Verify this passport ↗</a></div></section><script type="application/json" id="sil-evidence-passport">'+json+'</script><script>(function(){var b=document.getElementById("downloadEvidencePassport"),n=document.getElementById("sil-evidence-passport");if(!b||!n)return;b.addEventListener("click",function(){var blob=new Blob([JSON.stringify(JSON.parse(n.textContent),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="social-intelligence-evidence-passport.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);});})();</script>';
+  return '<section class="section passport"><h2>Evidence Passport</h2><p>A machine-readable record of the dataset, import batches, normalized observations, metric definitions, transformations, coverage and verification boundaries associated with this report.</p><div class="passport-banner"><b>Integrity check available · Source authenticity not certified.</b><br>The SHA-256 digest covers the included client-eligible normalized record manifest only. The analyst review digest still binds the complete source snapshot. This passport is not digitally signed by Social Intelligence Lab.</div><div class="table-wrap"><table><tbody>'+table+'</tbody></table></div>'+withheldHtml+importHtml+connectionHtml+metricHtml+'<h3>What was and was not verified</h3><ul><li>Included records and manifest digest were generated from the selected customer dataset.</li><li>Source platform authenticity: not independently verified.</li><li>Data rights and license claims: not independently verified.</li><li>Sample representativeness: not assessed.</li><li>Cross-platform equivalence: not established.</li></ul><h3>Interpretation limits</h3><ul>'+limits+'</ul><div class="passport-actions"><button id="downloadEvidencePassport" type="button">Download machine-readable Evidence Passport (.json)</button> <a href="/verify.html" target="_blank" rel="noopener noreferrer">Verify this passport ↗</a></div></section><script type="application/json" id="sil-evidence-passport">'+json+'</script><script>(function(){var b=document.getElementById("downloadEvidencePassport"),n=document.getElementById("sil-evidence-passport");if(!b||!n)return;b.addEventListener("click",function(){var blob=new Blob([JSON.stringify(JSON.parse(n.textContent),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="social-intelligence-evidence-passport.json";document.body.appendChild(a);a.click();a.remove();window.setTimeout(function(){URL.revokeObjectURL(url);},60000);});})();</script>';
 }
 function reportNumber(n) {
   return Number(n).toLocaleString("en-IN",{maximumFractionDigits:4});
@@ -1516,6 +1686,13 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     return '<div class="coverage-row"><div class="coverage-copy"><b>'+h(item.label)+'</b><small>'+h(item.note)+'</small></div><div class="coverage-value"><strong>'+item.present.toLocaleString("en-IN")+' / '+insights.total.toLocaleString("en-IN")+'</strong><div class="coverage-meter"><span style="width:'+width+'%"></span></div><small>'+label+'</small></div></div>';
   }).join("");
   const warningsHtml=insights.warnings.map(item=>'<div class="review-warning '+h(item.severity)+'"><b>'+h(item.title)+'</b><span>'+h(item.detail)+'</span></div>').join("");
+  const deliveryEligibility=passport.delivery_eligibility||{};
+  const deliveryReasonRows=Object.entries(deliveryEligibility.reasons||{}).map(([reason,count])=>
+    '<li>'+h(reason.replace(/_/g," "))+' · '+h(count.toLocaleString("en-IN"))+'</li>'
+  ).join("");
+  const deliveryBoundaryHtml=deliveryEligibility.total_rows!==undefined
+    ? '<div class="brief-panel delivery-eligibility"><h3>Client-sharing eligibility</h3><p>All '+Number(deliveryEligibility.total_rows).toLocaleString("en-IN")+' source rows were covered by the analyst-approved snapshot. Only observations that independently passed record rights, client_reporting permitted use and retention checks are included in this deliverable.</p><div class="delivery-eligibility-stats"><span><b>'+Number(deliveryEligibility.eligible_rows||0).toLocaleString("en-IN")+'</b><small>included</small></span><span><b>'+Number(deliveryEligibility.withheld_rows||0).toLocaleString("en-IN")+'</b><small>withheld</small></span></div>'+(deliveryReasonRows?'<ul>'+deliveryReasonRows+'</ul>':'<p class="brief-footnote">No source rows were withheld by the record-level client-sharing gate.</p>')+'<small class="brief-footnote">Withheld record details are not copied into this client report or its machine-readable Passport.</small></div>'
+    : "";
   const competitorNames=Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[];
   const competitorRowsHtml=competitorComparisons.map(item=>{
     const percent=item.percentDifference===null?"Not calculated":(item.percentDifference>0?"+":"")+reportNumber(item.percentDifference)+"%";
@@ -1538,7 +1715,7 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     const sparkline='<div class="movement-sparkline" role="img" aria-label="Monthly means from '+h(item.firstMonth)+' to '+h(item.latestMonth)+'">'+bars+'</div>';
     return '<tr><td><b>'+h(metricNames.get(item.metricKey)||item.metricKey)+'</b><small>'+h(item.platform)+' / '+h(item.scope)+'</small></td><td>'+h(item.firstMonth)+' to '+h(item.latestMonth)+'</td><td>'+sparkline+'</td><td>'+reportNumber(item.startMean)+' '+h(item.unit)+' to '+reportNumber(item.latestMean)+' '+h(item.unit)+'</td><td><b>'+h(delta)+'</b><small>'+h(change)+' relative change</small></td><td>'+item.startCount+' to '+item.latestCount+'</td></tr>';
   }).join("");
-  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div><div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
+  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div>'+deliveryBoundaryHtml+'<div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
   const aggregateHtml=groupRows.map((g,index)=>'<tr><td>'+h(g.platform)+'</td><td>'+h(metricNames.get(g.metric)||g.metric)+'</td><td>'+h(g.scope)+'</td><td>'+h(g.method)+'</td><td>'+g.count.toLocaleString("en-IN")+'</td><td>'+reportNumber(g.sum/g.count)+' '+h(g.unit)+'</td><td>'+reportNumber(g.min)+'–'+reportNumber(g.max)+' '+h(g.unit)+'</td><td>'+g.entities.size.toLocaleString("en-IN")+'</td><td><button class="trace-action" type="button" data-trace-group="'+index+'">Trace '+g.count+' rows ↓</button></td></tr>').join("");
   const monthlyHtml=monthRows.map(m=>'<tr><td>'+h(m.month)+'</td><td>'+h(m.platform)+'</td><td>'+h(metricNames.get(m.metric)||m.metric)+'</td><td>'+h(m.scope)+'</td><td>'+m.count+'</td><td>'+reportNumber(m.sum/m.count)+' '+h(m.unit)+'</td></tr>').join("");
   const detailRows=rows.map(r=>{
@@ -1552,12 +1729,20 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   const generated=new Date().toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
   const reportType=(report.report_type||"custom_research").replace(/_/g," ");
   const evidencePassportSection=buildEvidencePassportSection(passport);
+  const clientGeographicCoverage=buildGeographicCoverage(rows,{
+    purpose:"client_reporting",
+    asOf:passport.delivery_eligibility?.evaluated_at||new Date()
+  });
+  const geographyPlaceRows=clientGeographicCoverage.points.map(point=>'<li>'+h([point.locality_name,point.admin1_name,point.country_name||point.country_code].filter(Boolean).join(", "))+' · '+point.record_count.toLocaleString("en-IN")+' records · '+h(point.precision)+'</li>').join("");
+  const geographyReportHtml=clientGeographicCoverage.map_available
+    ? '<section class="section geography-report"><h2>Geographic coverage</h2><p>Only source-provided WGS84 centroids explicitly permitted for client reporting are included. SIL does not infer locations from entity names, addresses or account context. These source declarations have not been independently verified.</p><div class="geography-report-map">'+renderGeographySvg(clientGeographicCoverage,{interactive:false,report:true})+'</div><ul class="geography-report-places">'+geographyPlaceRows+'</ul><p class="note">'+clientGeographicCoverage.map_eligible_rows.toLocaleString("en-IN")+' eligible records · '+clientGeographicCoverage.unique_points+' unique centroid locations · '+clientGeographicCoverage.unique_countries+' countries · '+clientGeographicCoverage.permission_denied_rows.toLocaleString("en-IN")+' rows withheld by map permissions · '+clientGeographicCoverage.expired_rows_excluded.toLocaleString("en-IN")+' expired or invalid-expiry rows excluded. Centroids are not exact addresses or person-level positions.</p></section>'
+    : '<section class="section geography-report"><h2>Geographic coverage</h2><p>No source-provided centroids are currently eligible for client reporting.</p><p class="note">'+clientGeographicCoverage.rows_with_geography.toLocaleString("en-IN")+' rows contain geographic metadata; '+clientGeographicCoverage.rows_without_coordinates.toLocaleString("en-IN")+' are country/region-only, '+clientGeographicCoverage.permission_denied_rows.toLocaleString("en-IN")+' are withheld by usage or rights permissions, '+clientGeographicCoverage.expired_rows_excluded.toLocaleString("en-IN")+' have expired or invalid expiry metadata, '+clientGeographicCoverage.invalid_geography_rows.toLocaleString("en-IN")+' are invalid and '+clientGeographicCoverage.synthetic_rows_excluded.toLocaleString("en-IN")+' synthetic rows are excluded. No locations were inferred.</p></section>';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${h(report.report_name)} · Social Intelligence Lab</title>
 <style>
 :root{font-family:Inter,Arial,sans-serif;color:#17212b;background:#f5f7f8}*{box-sizing:border-box}body{margin:0;padding:36px;line-height:1.5}.page{max-width:1200px;margin:auto;background:#fff;padding:42px;border:1px solid #e0e7e9;border-radius:18px}.top{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #17212b;padding-bottom:22px}.eyebrow{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#52706b;font-weight:800}.brand{font-size:12px;font-weight:800;letter-spacing:.12em}.top small,.muted{color:#62717a}.top h1{font-size:34px;line-height:1.15;margin:12px 0 8px}.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0}.stat{padding:16px;background:#f1f5f4;border:1px solid #e0e8e5;border-radius:12px}.stat small{display:block;color:#60716d;font-size:10px;letter-spacing:.1em;text-transform:uppercase}.stat b{display:block;font-size:23px;margin-top:6px}.evidence-review{padding:24px;border:1px solid #dce6df;border-radius:18px;background:#f8faf7}.brief-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:18px}.brief-intro h2{font-size:24px;margin:7px 0}.brief-intro p{max-width:680px}.brief-stamp{min-width:190px;padding:13px 15px;border:1px solid #d9e5da;border-radius:10px;background:#fff}.brief-stamp b,.brief-stamp span{display:block}.brief-stamp b{font-size:11px;color:#315e4b}.brief-stamp span{font-size:10px;color:#69777a;margin-top:4px}.brief-columns{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}.brief-panel{min-width:0;padding:17px;border:1px solid #e0e8e2;border-radius:12px;background:#fff}.brief-panel h3{font-size:14px;margin:0 0 5px}.brief-panel>p{margin:0 0 12px}.coverage-list{display:grid;gap:12px}.coverage-row{display:grid;grid-template-columns:1fr minmax(110px,150px);gap:12px;align-items:center}.coverage-copy b,.coverage-copy small,.coverage-value strong,.coverage-value small{display:block}.coverage-copy b{font-size:11px}.coverage-copy small,.coverage-value small{font-size:9px;color:#738078;margin-top:2px}.coverage-value{text-align:right}.coverage-value strong{font-size:10px}.coverage-meter{height:5px;background:#edf1ed;border-radius:99px;overflow:hidden;margin-top:5px}.coverage-meter span{display:block;height:100%;background:#668b70;border-radius:99px}.review-list{display:grid;gap:8px}.review-warning{padding:10px 11px;border:1px solid #e6e9e6;border-left:3px solid #82928a;border-radius:8px;background:#fbfcfa}.review-warning b,.review-warning span{display:block}.review-warning b{font-size:10px;margin-bottom:3px}.review-warning span{font-size:10px;color:#68756f}.review-warning.hold{border-left-color:#bd8051;background:#fffaf5}.review-warning.review{border-left-color:#9a9861;background:#fffdf4}.review-warning.context{border-left-color:#7892a1;background:#f8fbfc}.review-warning.note{border-left-color:#668b70;background:#f8fbf8}.brief-footnote{font-size:10px!important;color:#748078!important;margin:12px 0 0!important}.movement-panel{margin-top:14px}.movement-panel td small{display:block;color:#6d7973;margin-top:3px;font-size:9px}.movement-panel td b{font-size:11px}.movement-sparkline{height:38px;min-width:92px;display:flex;align-items:flex-end;gap:3px}.movement-sparkline span{display:block;flex:1;min-width:3px;background:#668b70;border-radius:3px 3px 0 0}.plan-list{display:grid;gap:8px}.plan-item{padding:10px 12px;border:1px solid #e0e8e2;border-left:3px solid #7892a1;border-radius:8px;background:#fff}.plan-item.blocker{border-left-color:#bd8051}.plan-item.review{border-left-color:#9a9861}.plan-item.investigate{border-left-color:#668b70}.plan-item b,.plan-item small{display:block}.plan-item b{font-size:10px}.plan-item small,.plan-item p{font-size:10px;color:#68756f;margin:4px 0 0}.plan-item p{line-height:1.45}@media print{.evidence-review{background:#fff;border-color:#cbd5ce;padding:16px}.brief-panel{break-inside:avoid}.review-warning{break-inside:avoid}}@media(max-width:720px){.brief-intro{flex-direction:column}.brief-stamp{width:100%}.brief-columns{grid-template-columns:1fr}.coverage-row{grid-template-columns:1fr 110px}.evidence-review{padding:16px}.movement-panel .table-wrap{overflow:visible}.movement-panel table{font-size:9px}}.section{margin:30px 0}.section h2{font-size:17px;margin:0 0 12px}.section p,.note{font-size:12px;color:#52616a}.table-wrap{overflow:auto;border:1px solid #e3e9eb;border-radius:10px}table{border-collapse:collapse;width:100%;font-size:11px}th{text-align:left;background:#eef2f2;color:#43525a;font-size:9px;letter-spacing:.08em;text-transform:uppercase}th,td{padding:9px 10px;border-bottom:1px solid #e7edef;vertical-align:top}tr:last-child td{border-bottom:0}.quality{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.quality>div{padding:15px;border:1px solid #e1e8e9;border-radius:10px}.quality ul{margin:8px 0 0;padding-left:18px;font-size:11px}.callout{padding:15px;background:#fff8e9;border:1px solid #ead9af;border-radius:10px;font-size:12px;color:#5d4c27}.trace-action{background:#edf5ef;border:1px solid #c7d9ca;color:#244a35;border-radius:7px;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}.trace-control{margin:0 0 12px}.trace-action:hover{background:#dcebe0}.passport{border:1px solid #cfded1;background:#f7faf6;padding:18px;border-radius:12px}.passport h3{font-size:13px;margin:18px 0 6px}.passport ul{font-size:11px;color:#52616a;padding-left:18px}.passport-banner{background:#eef5ed;border:1px solid #d7e4d6;border-radius:8px;padding:12px;margin:12px 0;font-size:11px;color:#425e48}.passport-actions button{background:#244a35;color:#fff;border:0;border-radius:7px;padding:11px 15px;font-weight:750;cursor:pointer;margin-top:9px}.actions{display:flex;justify-content:flex-end;margin-bottom:18px}.actions button{background:#17212b;color:white;border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer}@media print{body{padding:0;background:#fff}.page{border:0;border-radius:0;padding:0;max-width:none}.actions,.passport-actions,.trace-control,.trace-action{display:none}.section{break-inside:avoid}.table-wrap{overflow:visible}table{font-size:8px}th,td{padding:5px}.detail{break-before:page}}@media(max-width:720px){body{padding:10px}.page{padding:18px}.top{flex-direction:column}.meta{grid-template-columns:repeat(2,1fr)}.quality{grid-template-columns:1fr}}
-</style></head><body><main class="page">
+.geography-report-map{border:1px solid #dce6df;border-radius:12px;background:#f4f8f1;overflow:hidden;padding:12px;margin:14px 0}.geography-report-map .ag-geography-svg{display:block;width:100%;height:auto;max-height:380px}.geography-report-map .ag-geography-land{fill:#dce8d4;stroke:#b8c8ad;stroke-width:.7}.geography-report-map .ag-geography-graticule path{stroke:#d9e3d5;stroke-width:.6;fill:none}.geography-report-map .ag-geography-marker circle{fill:#587b52;stroke:#fff;stroke-width:1.8}.geography-report-places{columns:2;column-gap:24px;color:#52645a;font-size:11px;line-height:1.8}.geography-report .note{color:#748477;font-size:10px;line-height:1.6}@media(max-width:720px){.geography-report-places{columns:1}}</style></head><body><main class="page">
 <div class="actions"><button id="printReport" type="button">Print / Save as PDF</button></div>
 <header class="top"><div><div class="eyebrow">Social Intelligence Lab · Research report</div><h1>${h(report.report_name)}</h1><div class="muted">${h(reportType)} · ${h(client?.name||dataset?.name||"Workspace dataset")}</div></div><div style="text-align:right"><div class="brand">SOCIAL INTELLIGENCE LAB</div><small>Generated ${h(generated)}</small><br><small>Customer workspace report</small></div></header>
 <div class="meta">
@@ -1575,6 +1760,7 @@ ${competitorHtml}
 <div><b>Source coverage</b><ul><li>Sample size supplied: ${sampleRows.toLocaleString("en-IN")} / ${rows.length.toLocaleString("en-IN")} rows</li><li>Source reference supplied: ${sourceRows.toLocaleString("en-IN")} / ${rows.length.toLocaleString("en-IN")} rows</li><li>Distinct data scopes: ${scopes.size}</li><li>Collection methods: ${methods.size}</li><li>Synthetic demo rows: ${syntheticDemoRows.toLocaleString("en-IN")}</li></ul></div>
 <div><b>Rights labels in supplied records</b><ul>${rightRows||"<li>Not specified</li>"}</ul></div>
 </div></section>
+${geographyReportHtml}
 ${evidencePassportSection}
 <section class="section"><h2>Methodology and interpretation</h2>${syntheticDemoRows?'<div class="callout"><b>SYNTHETIC DEMO DATA — NOT REAL PERFORMANCE.</b> '+syntheticDemoRows.toLocaleString("en-IN")+' included rows are fabricated solely to test the import and reporting workflow. They are not observed platform data, benchmarks, estimates or recommendations.</div>':""}<div class="callout"><b>Evidence limitation.</b> These observations were supplied by the customer and are marked customer-owned. The source claims and collection coverage have not been independently verified by Social Intelligence Lab. A sampled social metric is not equivalent to total platform activity, market size, demand or purchase intent.</div><p>Metrics are kept separate by platform, metric key, unit, data scope and collection method. Mean values are unweighted and descriptive only. The report does not infer causation, sentiment, audience representativeness or willingness to pay.</p></section>
 <section class="section detail" id="observationRegister"><h2>Observation register and lineage</h2><p id="traceStatus">Showing all ${rows.length.toLocaleString("en-IN")} normalized observation rows. Raw post text, captions and comments are not included.</p><button class="trace-action trace-control" id="clearTraceFilter" type="button">Clear group filter</button><div class="table-wrap"><table><thead><tr><th>Record ID</th><th>Fingerprint</th><th>Import batch ID</th><th>Source connection ID</th><th>Period</th><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Sample size</th><th>Scope</th><th>Collection method</th><th>Observed at</th><th>Collected at</th><th>Rights</th><th>Permitted uses</th><th>Source reference</th><th>Quality flags</th></tr></thead><tbody id="observationRows">${detailRows||'<tr><td colspan="18">No observation records.</td></tr>'}</tbody></table></div></section>
@@ -1605,7 +1791,7 @@ async function generateReport(reportId) {
   const delivery=await runApprovedReportDelivery({
     context,report,dataset,client,metricDefinitions:state.metrics,
     assertWorkspaceContext,
-    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000),
+    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000,context),
     loadReviewEvents:(targetReportId,workspaceContext)=>query(neon.from("audit_events")
       .select("audit_event_id,action,metadata,occurred_at")
       .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
@@ -1621,7 +1807,8 @@ async function generateReport(reportId) {
       const competitorComparisons=buildCompetitorComparisons({
         rows,
         primaryEntityName:workflowConfig.primary_entity||clientRecord?.name||"",
-        competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
+        competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[],
+        purpose:"client_reporting"
       });
       assertWorkspaceContext(context);
       return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons);
@@ -1631,44 +1818,135 @@ async function generateReport(reportId) {
       downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
     }
   });
-  toast("Report generated. Passport and version "+delivery.passport.report_version.version_number+" recorded in private history.");
+  toast("Report generated with "+delivery.recordCount+" client-eligible records; "+delivery.withheldRecordCount+" source rows withheld. Passport and version "+delivery.passport.report_version.version_number+" recorded in private history.");
 }
 
 
 async function persistReportVersion(report,passport,rows,truncated,context=captureWorkspaceContext()) {
-  assertWorkspaceContext(context);
-  const prior=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
-    .eq("target_type","saved_report").eq("target_id",report.report_id)
-    .eq("action","report.passport.generated")
-    .order("occurred_at",{ascending:false}).limit(100));
-  assertWorkspaceContext(context);
-  const latest=prior[0]?.metadata||{};
-  const versionNumber=(Number(latest.version_number)||0)+1;
-  const previousManifestSha256=latest.manifest_sha256||null;
-  const receipt={report_id:report.report_id,version_number:versionNumber,passport_id:passport.passport_id,
-    manifest_sha256:passport.verification.manifest_sha256,previous_manifest_sha256:previousManifestSha256,
-    review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
-    review_event_id:passport.analyst_review?.review_event_id||null,generated_at:passport.generated_at};
-  const chainSha256=await sha256(JSON.stringify(receipt));
-  const metadata={...receipt,chain_sha256:chainSha256,dataset_id:passport.dataset.dataset_id,
-    record_count:rows.length,partial:truncated===true,
-    review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
-    review_event_id:passport.analyst_review?.review_event_id||null,
-    history_schema:"social-intelligence-lab/report-version/v1"};
-  assertWorkspaceContext(context);
-  const inserted=await query(neon.from("audit_events").insert({
-    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
-    action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
-  }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
-  assertWorkspaceContext(context);
-  state.reportEvents.unshift(inserted);
-  passport.report_version={report_id:report.report_id,version_number:versionNumber,
-    previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
-    history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log"};
-  passport.verification.history_chain_sha256=chainSha256;
-  return passport;
+  const lockName=["sil-report-version",context.orgId,context.workspaceId,report.report_id].join(":");
+  return withReportVersionLock(lockName,async()=>{
+    assertWorkspaceContext(context);
+    const response=await query(neon.rpc("append_report_passport_version",{
+      p_org_id:context.orgId,
+      p_workspace_id:context.workspaceId,
+      p_report_id:report.report_id,
+      p_passport:passport,
+      p_record_count:rows.length,
+      p_partial:truncated===true
+    }));
+    assertWorkspaceContext(context);
+    const inserted=Array.isArray(response)?response[0]:response;
+    if(!inserted?.audit_event_id||!inserted?.metadata) {
+      throw new Error("The database could not verify your workspace access or append the Evidence Passport version. No report was downloaded.");
+    }
+    const metadata=inserted.metadata;
+    const versionNumber=Number(metadata.version_number);
+    if(!Number.isSafeInteger(versionNumber)||versionNumber<1||
+       metadata.history_schema!=="social-intelligence-lab/report-version/v2"||
+       metadata.research_dossier_id!==passport.passport_id||
+       !/^[0-9a-f]{64}$/.test(String(metadata.research_dossier_sha256||""))||
+       !/^[0-9a-f]{64}$/.test(String(metadata.chain_sha256||""))||
+       metadata.chain_hash_canonicalization!=="PostgreSQL jsonb::text UTF-8 SHA-256") {
+      throw new Error("The database returned an invalid Evidence Passport version receipt. No report was downloaded.");
+    }
+    state.reportEvents.unshift(inserted);
+    passport.report_version={report_id:report.report_id,version_number:versionNumber,
+      previous_manifest_sha256:metadata.previous_manifest_sha256||null,
+      previous_chain_sha256:metadata.previous_chain_sha256||null,
+      chain_sha256:metadata.chain_sha256,history_persisted:true,
+      history_event_id:inserted.audit_event_id,history_storage:"private_workspace_audit_log",
+      version_lock_strategy:metadata.version_lock_strategy,
+      research_dossier_id:metadata.research_dossier_id,
+      research_dossier_sha256:metadata.research_dossier_sha256,
+      chain_hash_canonicalization:metadata.chain_hash_canonicalization};
+    passport.verification.history_chain_sha256=metadata.chain_sha256;
+    passport.verification.history_chain_canonicalization=metadata.chain_hash_canonicalization;
+    return passport;
+  });
 }
+
+async function fetchReportHistoryPage(reportId, context, cursor=null) {
+  assertWorkspaceContext(context);
+  let request=neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+    .eq("target_type","saved_report").eq("target_id",reportId)
+    .eq("action","report.passport.generated");
+  if(cursor)request=request.or(buildReportHistoryCursorFilter(cursor));
+  const fetched=await query(request
+    .order("occurred_at",{ascending:false})
+    .order("audit_event_id",{ascending:false})
+    .limit(REPORT_HISTORY_PAGE_SIZE+1));
+  assertWorkspaceContext(context);
+  const hasMore=fetched.length>REPORT_HISTORY_PAGE_SIZE;
+  const events=fetched.slice(0,REPORT_HISTORY_PAGE_SIZE);
+  const last=events[events.length-1]||null;
+  if(hasMore&&(!last?.occurred_at||!last?.audit_event_id)) {
+    throw new Error("The database returned an incomplete report-history cursor. No older page was loaded.");
+  }
+  return {
+    events,
+    hasMore,
+    cursor:last?{occurred_at:last.occurred_at,audit_event_id:last.audit_event_id}:null
+  };
+}
+
+function renderReportHistoryPanel(panel, history) {
+  const {report,events,hasMore,loading,error}=history;
+  if(!events.length) {
+    if(loading) {
+      panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>Loading private audit records…</small></div>';
+      return;
+    }
+    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">'+(error?esc(error):'Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.')+'</p><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button>';
+    return;
+  }
+  const integrity=evaluateReportHistoryLinks(events,{hasMore});
+  const integrityLabel=integrity.status==="linked"?"CHAIN LINKS MATCH":
+    integrity.status==="broken"?"CHAIN LINK MISMATCH":"CHAIN INCOMPLETE";
+  const integrityClass=integrity.status==="linked"?"ag-pill":"ag-pill warn";
+  const digestChecks=Array.isArray(history.digestChecks)?history.digestChecks:[];
+  const digestByEvent=new Map(digestChecks.map(item=>[String(item.audit_event_id),item]));
+  const mismatchCount=digestChecks.filter(item=>item.status==="mismatch").length;
+  const matchCount=digestChecks.filter(item=>item.status==="match").length;
+  const digestUnverifiableCount=Math.max(0,events.length-matchCount-mismatchCount);
+  const digestLabel=mismatchCount
+    ? "RECEIPT DIGEST MISMATCH"
+    : history.digestError
+      ? "DIGEST CHECK UNAVAILABLE"
+      : digestUnverifiableCount
+        ? "DIGEST CHECK INCOMPLETE"
+        : "RECEIPT DIGESTS MATCH";
+  const digestClass=mismatchCount||history.digestError||digestUnverifiableCount
+    ? "ag-pill warn":"ag-pill";
+  const orderedEvents=[...events].sort((a,b)=>{
+    const versionDifference=Number(b.metadata?.version_number||0)-Number(a.metadata?.version_number||0);
+    if(versionDifference!==0)return versionDifference;
+    const timeDifference=Date.parse(b.occurred_at||"")-Date.parse(a.occurred_at||"");
+    if(Number.isFinite(timeDifference)&&timeDifference!==0)return timeDifference;
+    return String(b.audit_event_id||"").localeCompare(String(a.audit_event_id||""));
+  });
+  const rows=orderedEvents.map((event,index)=>{
+    const m=event.metadata||{};
+    const parsedDate=event.occurred_at?new Date(event.occurred_at):null;
+    const when=parsedDate&&!Number.isNaN(parsedDate.getTime())?parsedDate.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"—";
+    const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),previousChain=String(m.previous_chain_sha256||""),chain=String(m.chain_sha256||"");
+    const check=digestByEvent.get(String(event.audit_event_id));
+    const digestStatus=check?.status==="match"
+      ? '<span class="ag-pill">MATCH</span>'
+      : check?.status==="mismatch"
+        ? '<span class="ag-pill warn">MISMATCH</span>'
+        : '<span class="ag-pill muted">NOT AVAILABLE</span>';
+    return '<tr><td><b>v'+esc(m.version_number??"—")+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(previousChain)+'">'+esc(previousChain?previousChain.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td><td>'+digestStatus+'</td></tr>';
+  }).join("");
+  const pageStatus=hasMore
+    ? "Showing "+events.length+" loaded receipts · older versions are available."
+    : "All available report-history pages have been loaded.";
+  const olderButton=hasMore
+    ? '<button class="ag-button ag-button-secondary" data-action="load-older-report-history" type="button" '+(loading?'disabled':'')+'>'+(loading?'Loading older versions…':'Load older versions')+'</button>'
+    : '<span class="ag-pill muted">END OF HISTORY</span>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' loaded version'+(events.length===1?"":"s")+' · <span class="'+integrityClass+'" title="'+esc(integrity.message)+'">'+integrityLabel+'</span> · <span class="'+digestClass+'" title="Recomputed SHA-256 over the canonical PostgreSQL jsonb::text receipt payload">'+digestLabel+'</span></small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th><th>Digest recomputation</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="ag-section-title"><small>'+esc(pageStatus)+'</small>'+olderButton+'</div>'+(history.digestError?'<p class="ag-help" role="alert">'+esc(history.digestError)+'</p>':'')+(error?'<p class="ag-help" role="alert">'+esc(error)+'</p>':'')+'<p class="ag-help">'+esc(integrity.message)+' Each v2 receipt digest is recomputed using the canonical PostgreSQL jsonb::text receipt fields. Legacy or unsupported receipts are left unverified. The Evidence Passport dossier digest cannot be recomputed from history alone because the Passport contents are not stored in the audit event. Matching receipt digests do not establish a digital signature or authenticate the original source data.</p>';
+}
+
 async function viewReportHistory(reportId) {
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
@@ -1676,25 +1954,85 @@ async function viewReportHistory(reportId) {
   if(!panel)throw new Error("Report history panel is unavailable. Reopen the Reports tab.");
   const report=state.reports.find(r=>r.report_id===reportId);
   if(!report)throw new Error("Saved report not found.");
+  const history={
+    reportId,report,context,events:[],cursor:null,hasMore:false,
+    loading:true,error:null,sequence:++reportHistoryLoadSequence
+  };
+  activeReportHistory=history;
   panel.hidden=false;
-  panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>Loading private audit records…</small></div>';
-  const events=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
-    .eq("target_type","saved_report").eq("target_id",reportId)
-    .eq("action","report.passport.generated")
-    .order("occurred_at",{ascending:false}).limit(100));
-  assertWorkspaceContext(context);
-  if(!events.length){
-    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>';
-    return;
+  renderReportHistoryPanel(panel,history);
+  try {
+    const page=await fetchReportHistoryPage(reportId,context);
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(context);
+    history.events=page.events;
+    history.cursor=page.cursor;
+    history.hasMore=page.hasMore;
+    try {
+      history.digestChecks=await verifyReportHistoryReceiptDigests(history.events,sha256);
+    } catch(digestError) {
+      history.digestError="Receipt digest recomputation was unavailable: "+(digestError.message||"cryptographic check failed")+".";
+      history.digestChecks=[];
+    }
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(context);
+  } catch(error) {
+    if(activeReportHistory!==history)return;
+    history.error=error.message||"Could not load report history.";
+  } finally {
+    if(activeReportHistory===history) {
+      history.loading=false;
+      renderReportHistoryPanel(panel,history);
+    }
   }
-  const rows=events.map((event,index)=>{
-    const m=event.metadata||{};
-    const when=event.occurred_at?new Date(event.occurred_at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"—";
-    const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),chain=String(m.chain_sha256||"");
-    return '<tr><td><b>v'+esc(m.version_number??(events.length-index))+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
-  }).join("");
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+}
+
+async function loadOlderReportHistory() {
+  const history=activeReportHistory;
+  if(!history||!history.hasMore||history.loading)return;
+  const panel=$("reportHistoryPanel");
+  if(!panel)return;
+  assertWorkspaceContext(history.context);
+  history.loading=true;
+  history.error=null;
+  renderReportHistoryPanel(panel,history);
+  try {
+    const page=await fetchReportHistoryPage(history.reportId,history.context,history.cursor);
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(history.context);
+    const knownIds=new Set(history.events.map(event=>String(event.audit_event_id)));
+    const duplicates=page.events.filter(event=>knownIds.has(String(event.audit_event_id)));
+    if(duplicates.length) {
+      throw new Error("The report-history page repeated previously loaded events. The cursor was not advanced; retry this page.");
+    }
+    if(history.hasMore&&!page.events.length) {
+      throw new Error("The report-history page was empty while the database indicated older events. The cursor was not advanced.");
+    }
+    const combinedEvents=[...history.events,...page.events];
+    let digestChecks=[];
+    let digestError=null;
+    try {
+      digestChecks=await verifyReportHistoryReceiptDigests(combinedEvents,sha256);
+    } catch(checkError) {
+      digestError="Receipt digest recomputation was unavailable: "+(checkError.message||"cryptographic check failed")+".";
+    }
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(history.context);
+    history.events=combinedEvents;
+    history.digestChecks=digestChecks;
+    history.digestError=digestError;
+    history.cursor=page.cursor;
+    history.hasMore=page.hasMore;
+  } catch(error) {
+    if(activeReportHistory!==history)return;
+    history.error=error.message||"Could not load older report versions.";
+    toast(history.error,true);
+  } finally {
+    if(activeReportHistory===history) {
+      history.loading=false;
+      renderReportHistoryPanel(panel,history);
+    }
+  }
 }
 
 async function createReport(form) {
@@ -1713,13 +2051,205 @@ async function createReport(form) {
 function workflowNumber(value) {
   return Number(value).toLocaleString("en-IN",{maximumFractionDigits:2});
 }
+
+function truncateEvidenceLabel(value, limit = 24) {
+  const text = String(value ?? "");
+  return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
+}
+
+function renderEvidenceNetwork(rows) {
+  const network = buildEvidenceNetwork({ rows, maxEntities: 8, maxMetricGroups: 10, maxPlatforms: 6 });
+  if (!network.representedRecords || !network.entities.length || !network.metricGroups.length || !network.platforms.length) {
+    return '<div class="ag-evidence-network-empty">' + empty(
+      "Not enough structured evidence to draw a network",
+      "SIL needs a numeric observation with an entity, metric and platform. Missing links are not inferred."
+    ) + '</div>';
+  }
+
+  const width = 960, nodeWidth = 226, nodeHeight = 46, step = 66;
+  const columns = [
+    { key: "entities", title: "ENTITIES", x: 24 },
+    { key: "metricGroups", title: "METRIC GROUPS", x: 367 },
+    { key: "platforms", title: "PLATFORMS", x: 710 }
+  ];
+  const maxCount = Math.max(1, ...network.links.map(link => link.count));
+  const maxNodes = Math.max(network.entities.length, network.metricGroups.length, network.platforms.length);
+  const height = Math.max(220, 90 + maxNodes * step);
+  const positions = { entities: new Map(), metricGroups: new Map(), platforms: new Map() };
+
+  for (const column of columns) {
+    network[column.key].forEach((item, index) => {
+      positions[column.key].set(item.id, { x: column.x, y: 48 + index * step + nodeHeight / 2 });
+    });
+  }
+
+  const pathFor = (source, target) => {
+    const bend = Math.max(28, (target.x - (source.x + nodeWidth)) * .42);
+    return "M " + (source.x + nodeWidth) + " " + source.y
+      + " C " + (source.x + nodeWidth + bend) + " " + source.y
+      + ", " + (target.x - bend) + " " + target.y
+      + ", " + target.x + " " + target.y;
+  };
+  const links = network.links.map(link => {
+    const source = link.kind === "entity-metric"
+      ? positions.entities.get(link.source) : positions.metricGroups.get(link.source);
+    const target = link.kind === "entity-metric"
+      ? positions.metricGroups.get(link.target) : positions.platforms.get(link.target);
+    if (!source || !target) return "";
+    const stroke = link.kind === "entity-metric" ? "#8da66d" : "#83a3a0";
+    const strokeWidth = Math.min(5.5, 1.2 + Math.log2(link.count + 1) * 1.3);
+    const title = link.count + " observed record" + (link.count === 1 ? "" : "s");
+    return '<path class="ag-evidence-edge ' + link.kind + '" d="' + pathFor(source, target)
+      + '" stroke="' + stroke + '" stroke-width="' + strokeWidth.toFixed(1) + '"><title>'
+      + esc(title) + '</title></path>';
+  }).join("");
+
+  const nodeMarkup = (column, item) => {
+    const pos = positions[column.key].get(item.id);
+    const x = pos.x, y = pos.y - nodeHeight / 2;
+    const subtitle = item.count + " observed record" + (item.count === 1 ? "" : "s");
+    let detail = item.label + " · " + subtitle;
+    if (column.key === "entities") {
+      detail += " · Entity type: " + JSON.parse(item.id)[0];
+    } else if (column.key === "metricGroups") {
+      const parts = JSON.parse(item.id);
+      detail += " · Scope: " + parts[2] + " · Collection method: " + parts[3]
+        + " · Platform: " + parts[4] + " · Period: " + parts[5] + " to " + parts[6];
+    } else {
+      detail += " · Platform appearing in the selected evidence rows";
+    }
+    const label = truncateEvidenceLabel(item.label, column.key === "metricGroups" ? 27 : 25);
+    const accessibleColumnLabel = column.key === "entities" ? "Entity"
+      : column.key === "metricGroups" ? "Metric group" : "Platform";
+    const aria = accessibleColumnLabel + ": " + detail;
+    return '<g class="ag-evidence-node ' + column.key + '" role="button" tabindex="0" aria-pressed="false"'
+      + ' data-evidence-node="' + column.key + '" data-evidence-detail="' + esc(detail) + '" aria-label="' + esc(aria) + '">'
+      + '<rect x="' + x + '" y="' + y + '" width="' + nodeWidth + '" height="' + nodeHeight + '" rx="10"></rect>'
+      + '<circle cx="' + (x + 17) + '" cy="' + pos.y + '" r="4.5"></circle>'
+      + '<text class="ag-evidence-node-label" x="' + (x + 30) + '" y="' + (y + 19) + '">' + esc(label) + '</text>'
+      + '<text class="ag-evidence-node-meta" x="' + (x + 30) + '" y="' + (y + 34) + '">' + esc(subtitle) + '</text>'
+      + '<title>' + esc(detail) + '</title></g>';
+  };
+  const headings = columns.map(column =>
+    '<text class="ag-evidence-column-label" x="' + column.x + '" y="22">' + column.title + '</text>'
+  ).join("");
+  const nodes = columns.map(column => network[column.key].map(item => nodeMarkup(column, item)).join("")).join("");
+  const svg = '<svg class="ag-evidence-network-svg" viewBox="0 0 ' + width + ' ' + height
+    + '" role="group" aria-label="Evidence coverage network. Select a node to inspect its observed records.">'
+    + headings + '<g aria-hidden="true">' + links + '</g>' + nodes + '</svg>';
+  const omissions = network.omittedRecords
+    ? " · " + network.omittedRecords + " lower-volume records are outside this compact view" : "";
+  return '<div class="ag-evidence-network"><div class="ag-network-legend">'
+    + '<span><i class="entity"></i> Entity</span><span><i class="metric"></i> Metric group</span><span><i class="platform"></i> Platform</span></div>'
+    + '<div class="ag-evidence-network-scroll">' + svg + '</div>'
+    + '<p class="ag-evidence-network-selection" data-evidence-selection role="status" aria-live="polite">Select any node to inspect its record count and evidence dimensions.</p>'
+    + '<div class="ag-network-footnote">' + network.representedRecords.toLocaleString("en-IN") + " records represented"
+    + omissions + ". Synthetic rows excluded: " + network.syntheticRowsExcluded
+    + ". Rights, permitted-use or retention exclusions: " + network.policyExcludedRows
+    + ". Incomplete rows excluded: " + network.incompleteRowsExcluded
+    + ". Invalid metric values excluded: " + network.invalidMetricRowsExcluded + '.</div></div>';
+}
+
+function geographyLabel(point) {
+  return [point.locality_name,point.admin1_name,point.country_name||point.country_code].filter(Boolean).join(', ');
+}
+
+function geographyProject(latitude,longitude) {
+  return {x:(Number(longitude)+180)/360*960,y:(90-Number(latitude))/180*480};
+}
+
+function renderGeographySvg(coverage,{interactive=true,report=false}={}) {
+  const markers=coverage.points.map((point,index)=>{
+    const position=geographyProject(point.latitude,point.longitude);
+    const radius=Math.min(8,3.2+Math.log2(Number(point.record_count||1)+1));
+    const label=geographyLabel(point)+' · '+point.record_count+' records · '+point.precision;
+    const attrs=interactive?'class="ag-geography-marker" role="button" tabindex="0" aria-pressed="false" data-geo-point="'+index+'" data-geo-detail="'+esc(label)+'"':'class="ag-geography-marker report-marker"';
+    return '<g '+attrs+' aria-label="'+esc(label)+'"><circle cx="'+position.x.toFixed(2)+'" cy="'+position.y.toFixed(2)+'" r="'+radius.toFixed(2)+'"><title>'+esc(label)+'</title></circle></g>';
+  }).join('');
+  const graticule=[];
+  for(let lon=-150;lon<=150;lon+=30){const x=(lon+180)/360*960;graticule.push('<path d="M '+x.toFixed(1)+' 0 V 480"/>');}
+  for(let lat=-60;lat<=60;lat+=30){const y=(90-lat)/180*480;graticule.push('<path d="M 0 '+y.toFixed(1)+' H 960"/>');}
+  return '<svg class="ag-geography-svg'+(report?' report-geography-svg':'')+'" viewBox="'+WORLD_LAND_VIEWBOX+'" role="'+(interactive?'group':'img')+'" aria-label="Source-provided geographic centroids on a world map">'
+    +'<g class="ag-geography-graticule" aria-hidden="true">'+graticule.join('')+'</g>'
+    +'<path class="ag-geography-land" d="'+worldLandPath+'" aria-hidden="true"/>'+markers+'</svg>';
+}
+
+function renderGeographyReadiness(rows) {
+  const coverage=buildGeographicCoverage(rows,{purpose:'workspace_analysis'});
+  const reasons=[];
+  if(coverage.rows_with_geography===0)reasons.push('No normalized records contain source-declared geography.');
+  if(coverage.rows_without_coordinates)reasons.push(coverage.rows_without_coordinates+' rows contain country or region context but no centroid coordinates.');
+  if(coverage.permission_denied_rows)reasons.push(coverage.permission_denied_rows+' rows are withheld because the requested purpose is not permitted by both geography metadata and record rights.');
+  if(coverage.expired_rows_excluded)reasons.push(coverage.expired_rows_excluded+' rows are withheld because their record rights or expiry timestamp has expired or is invalid.');
+  if(coverage.invalid_geography_rows)reasons.push(coverage.invalid_geography_rows+' rows contain invalid or incomplete geographic metadata.');
+  if(coverage.synthetic_rows_excluded)reasons.push(coverage.synthetic_rows_excluded+' synthetic demo rows were excluded.');
+  if(!coverage.map_available){
+    const explanation=reasons.length?reasons.join(' '):'No source-provided centroid coordinates are currently eligible for workspace analysis.';
+    return '<div class="ag-geo-readiness"><div class="ag-geo-readiness-art" aria-hidden="true"><svg viewBox="0 0 320 150" role="presentation"><g fill="none" stroke="#aebfa3" stroke-width="1.5"><ellipse cx="160" cy="75" rx="104" ry="60"/><path d="M56 75 H264 M160 15 C115 40 115 110 160 135 M160 15 C205 40 205 110 160 135 M68 50 Q160 35 252 50 M68 100 Q160 115 252 100"/></g><text x="160" y="79" text-anchor="middle" fill="#81966e" font-size="9">NO ELIGIBLE CENTROIDS</text></svg></div>'
+      +'<div class="ag-geo-readiness-copy"><div class="ag-geo-readiness-title"><b>Geographic intelligence</b><span class="ag-pill muted">No map points</span></div><p>'+esc(explanation)+'</p><small>Use the optional geo_* CSV columns for source-provided centroids. SIL does not infer coordinates, geocode names or turn client/brand addresses into locations.</small></div></div>';
+  }
+  const placeRows=coverage.points.map((point,index)=>'<button class="ag-geography-place" type="button" data-geo-point="'+index+'"><span><b>'+esc(geographyLabel(point))+'</b><small>'+esc(point.precision)+' · '+esc(point.source_types.join(', '))+'</small></span><strong>'+point.record_count+'</strong></button>').join('');
+  const selected=coverage.points[0];
+  return '<div class="ag-geo-readiness"><div class="ag-geography-summary"><span><b>'+coverage.map_eligible_rows.toLocaleString('en-IN')+'</b><small>map-eligible records</small></span><span><b>'+coverage.unique_points+'</b><small>unique centroids</small></span><span><b>'+coverage.unique_countries+'</b><small>countries</small></span></div>'
+    +'<div class="ag-geography-map-wrap"><div class="ag-geography-map-controls"><span>Source-provided WGS84 centroids</span><button type="button" data-geo-view="global">Global view</button><button type="button" data-geo-view="fit">Fit points</button></div>'+renderGeographySvg(coverage,{interactive:true})+'</div>'
+    +'<p class="ag-geography-selection" data-geo-selection role="status" aria-live="polite">Selected: '+esc(geographyLabel(selected))+' · '+selected.record_count+' records · '+esc(selected.precision)+'. Source assertions are not independently verified.</p>'
+    +'<div class="ag-geography-place-list">'+placeRows+'</div>'
+    +(reasons.length?'<p class="ag-geography-policy-summary">'+esc(reasons.join(' '))+'</p>':'')
+    +'<small class="ag-geography-disclaimer">Only rows permitted for workspace analysis are plotted. Markers are aggregated source-declared centroids, not exact addresses or person-level locations.</small></div>';
+}
+function selectGeographyPoint(indexValue) {
+  const root=document.querySelector('.ag-geo-readiness');if(!root)return;
+  const index=Number(indexValue);const svg=root.querySelector('.ag-geography-svg');const pointNodes=Array.from(svg?.querySelectorAll('[data-geo-point]')||[]);
+  const placeNodes=Array.from(root.querySelectorAll('.ag-geography-place'));
+  const point=placeNodes[index];if(!point)return;
+  pointNodes.forEach(node=>{const selected=Number(node.dataset.geoPoint)===index;node.classList.toggle('selected',selected);node.setAttribute('aria-pressed',selected?'true':'false');});
+  placeNodes.forEach((node,i)=>node.classList.toggle('selected',i===index));
+  const output=root.querySelector('[data-geo-selection]');if(output)output.textContent='Selected: '+point.querySelector('b').textContent+' · '+point.querySelector('strong').textContent+' records. Source assertions are not independently verified.';
+}
+function setGeographyView(mode) {
+  const root=document.querySelector('.ag-geo-readiness');const svg=root?.querySelector('.ag-geography-svg');if(!svg)return;
+  if(mode!=='fit'){svg.setAttribute('viewBox',WORLD_LAND_VIEWBOX);return;}
+  const markers=Array.from(svg.querySelectorAll('.ag-geography-marker circle'));if(!markers.length)return;
+  const xs=markers.map(node=>Number(node.getAttribute('cx'))),ys=markers.map(node=>Number(node.getAttribute('cy')));
+  let minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const pad=Math.max(28,Math.max(maxX-minX,maxY-minY)*.35);
+  let width=Math.max(80,maxX-minX+pad*2),height=Math.max(60,maxY-minY+pad*2);
+  const ratio=960/480;if(width/height>ratio)height=width/ratio;else width=height*ratio;
+  const centerX=(minX+maxX)/2,centerY=(minY+maxY)/2;
+  const x=Math.max(0,Math.min(960-width,centerX-width/2)),y=Math.max(0,Math.min(480-height,centerY-height/2));
+  svg.setAttribute('viewBox',[x,y,width,height].map(value=>value.toFixed(1)).join(' '));
+}
+function selectEvidenceNetworkNode(node) {
+  const graph = node?.closest(".ag-evidence-network");
+  if (!graph) return;
+  graph.querySelectorAll("[data-evidence-node]").forEach(item => {
+    const selected = item === node;
+    item.classList.toggle("selected", selected);
+    item.setAttribute("aria-pressed", selected ? "true" : "false");
+  });
+  const output = graph.querySelector("[data-evidence-selection]");
+  if (output) output.textContent = node.dataset.evidenceDetail || "Selected evidence node.";
+}
+
 function renderClientWorkflow(report, dataset, client, records, comparisons, events, snapshotHash) {
   const panel=$("reportHistoryPanel");
   const config=report.report_config||{};
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
-  const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const workspaceMonthlyBuckets=buildEligibleMonthlyBuckets(records.rows,{purpose:"workspace_analysis"});
+  const insights=buildReportInsights({
+    rows:records.rows,
+    monthBuckets:workspaceMonthlyBuckets,
+    metricDefinitions:state.metrics,
+    truncated:records.truncated
+  });
+  const clientEligibility=summarizeRecordUseEligibility(records.rows,{purpose:"client_reporting"});
+  const clientEligibilityReasons=Object.entries(clientEligibility.reasons).map(([reason,count])=>
+    esc(reason.replace(/_/g," "))+" · "+esc(count.toLocaleString("en-IN"))
+  ).join(", ");
+  const clientEligibilityHtml='<div class="ag-preflight-alert '+(clientEligibility.eligible_rows>0?"info":"hold")+'"><b>Client-sharing eligibility · '+clientEligibility.eligible_rows+' of '+clientEligibility.total_rows+' records</b><span>'+clientEligibility.withheld_rows+' source rows are withheld by independent rights, permitted-use or retention checks. '+(clientEligibilityReasons?'Reasons: '+clientEligibilityReasons+'. ':'')+'A map permission does not grant record-level client_reporting. The report generator repeats this check immediately before creating the client artifact.</span></div>';
+  const evidenceNetworkHtml=renderEvidenceNetwork(records.rows);
   const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
     truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows
   });
@@ -1782,6 +2312,15 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
       <p class="ag-help">Bars show monthly means for the same platform, metric, unit, scope and collection method. Direction is descriptive only and is not a performance verdict.</p>
       ${trendHtml?'<div class="ag-trend-grid">'+trendHtml+'</div>':empty("Not enough monthly history","A metric group needs at least two distinct months before SIL describes movement.")}
     </div>
+    <div class="ag-grid-two ag-evidence-intelligence-grid">
+      <div class="ag-section-card ag-evidence-network-card"><div class="ag-section-title"><div><h4>Evidence coverage network</h4><small>Observed links across entities, metric groups and platforms</small></div><span class="ag-pill muted">Evidence only</span></div>
+        <p class="ag-help">A connection means at least one normalized record contains this entity, metric group and platform combination. It is not a claim of affiliation, influence, causation or a real-world relationship.</p>
+        ${evidenceNetworkHtml}
+      </div>
+      <div class="ag-section-card ag-geography-card"><div class="ag-section-title"><h4>Location coverage</h4><span class="ag-pill muted">Centroids only</span></div>
+        ${renderGeographyReadiness(records.rows)}
+      </div>
+    </div>
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Brief definition</h4><span class="ag-pill muted">Saved scope</span></div>
         <p class="ag-help"><b>Business question:</b> ${esc(config.business_question||"Not specified")}</p>
@@ -1802,6 +2341,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span></div>
         <div class="ag-preflight-alert ${workflowStatus==="approved"?"info":"review"}"><b>Snapshot-bound approval</b><span>${esc(reviewGuidance)} Approval covers the report configuration and every included normalized record, including its measurement and provenance fields.</span></div>
+        ${clientEligibilityHtml}
         <form id="analystReviewForm" class="ag-form">
           <input type="hidden" name="report_id" value="${esc(report.report_id)}">
           <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="changes_requested">Request changes</option><option value="approved">Approve for client delivery</option></select></label>
@@ -1829,6 +2369,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
 }
 
 async function openClientWorkflow(reportId) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const panel=$("reportHistoryPanel");
@@ -1840,7 +2381,7 @@ async function openClientWorkflow(reportId) {
   panel.hidden=false;
   panel.innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading evidence, comparisons and review history…</div>';
   const [records,events]=await Promise.all([
-    fetchReportRows(dataset.dataset_id,10000),
+    fetchReportRows(dataset.dataset_id,10000,context),
     query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at,actor_subject")
       .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
       .eq("target_type","saved_report").eq("target_id",reportId)
@@ -1870,7 +2411,7 @@ async function recordAnalystReview(form) {
   if(notes.length<10||notes.length>2000)throw new Error("Reviewer notes must be between 10 and 2,000 characters.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
-  const records=await fetchReportRows(dataset.dataset_id,10000);
+  const records=await fetchReportRows(dataset.dataset_id,10000,context);
   assertWorkspaceContext(context);
   if(decision==="approved"&&(records.truncated||records.rows.length===0)){
     throw new Error(records.truncated
@@ -2009,6 +2550,12 @@ async function cancelAgencySubscription() {
 }
 
 function handleClick(event) {
+  const evidenceNode=event.target.closest("[data-evidence-node]");
+  if(evidenceNode){selectEvidenceNetworkNode(evidenceNode);return;}
+  const geoView=event.target.closest("[data-geo-view]");
+  if(geoView){setGeographyView(geoView.dataset.geoView);return;}
+  const geoPoint=event.target.closest("[data-geo-point]");
+  if(geoPoint){selectGeographyPoint(geoPoint.dataset.geoPoint);return;}
   const mode=event.target.closest("[data-auth-mode]");
   if(mode){state.authMode=mode.dataset.authMode;renderAuthMode();return;}
   const tab=event.target.closest("[data-tab]");
@@ -2031,12 +2578,21 @@ function handleClick(event) {
   if(name==="export-dataset")exportDataset(action.dataset.id).catch(e=>toast(e.message,true));
   if(name==="generate-report")generateReport(action.dataset.id).catch(e=>toast(e.message||"Report generation failed.",true));
   if(name==="view-report-history")viewReportHistory(action.dataset.id).catch(e=>toast(e.message||"Could not load report history.",true));
+  if(name==="load-older-report-history")loadOlderReportHistory().catch(e=>toast(e.message||"Could not load older report versions.",true));
   if(name==="open-client-workflow")openClientWorkflow(action.dataset.id).catch(e=>toast(e.message||"Could not open client workflow.",true));
-  if(name==="close-report-history"){const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;}
+  if(name==="close-report-history"){activeReportHistory=null;reportHistoryLoadSequence++;const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;}
   if(name==="billing-start") startAgencySubscription().catch(e=>toast(e.message||"Checkout could not start.",true));
   if(name==="billing-cancel") cancelAgencySubscription().catch(e=>toast(e.message||"Cancellation failed.",true));
 }
 document.addEventListener("click",handleClick);
+document.addEventListener("keydown",event=>{
+  if(event.key!=="Enter"&&event.key!==" ")return;
+  const node=event.target.closest?.("[data-evidence-node]");
+  if(!node)return;
+  event.preventDefault();
+  selectEvidenceNetworkNode(node);
+});
+document.addEventListener("keydown",event=>{if(event.key!=="Enter"&&event.key!==" ")return;const node=event.target.closest?.(".ag-geography-marker");if(!node)return;event.preventDefault();selectGeographyPoint(node.dataset.geoPoint);});
 document.addEventListener("submit",async event=>{
   const form=event.target;
   if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;

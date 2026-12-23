@@ -39,6 +39,19 @@ test("invalid sample sizes are separate from missing values", () => {
   assert.equal(insights.actions[0].priority, "review");
 });
 
+
+test("synthetic demo detection is case-insensitive across scope and source reference", () => {
+  const insights = buildReportInsights({
+    rows: [
+      { ...baseRow, data_scope: "SYNTHETIC_DEMO_ONLY" },
+      { ...baseRow, source_reference: "synthetic-demo-not-real:fixture-2" }
+    ],
+    metricDefinitions
+  });
+  assert.equal(insights.syntheticDemoRows, 2);
+  assert.ok(insights.warnings.some(item => item.title === "Synthetic demo observations are included"));
+});
+
 test("action plan links metadata gaps to concrete next steps", () => {
   const insights = buildReportInsights({ rows: [{ ...baseRow, rights_status: "", permitted_uses: [] }], metricDefinitions });
   const rightsAction = insights.actions.find(item => item.title === "Rights and permitted-use labels are incomplete");

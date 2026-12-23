@@ -26,8 +26,8 @@ const report = {
 };
 const metrics = [{ metric_key: "post_views", unit_family: "count" }];
 const csv = [
-  "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,source_reference",
-  "instagram,Northstar,post_views,120,count,2026-12-01,2026-12-07,owned,https://example.test/export/december"
+  "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,source_reference,rights_status,permitted_uses,license_reference,expires_at",
+  "instagram,Northstar,post_views,120,count,2026-12-01,2026-12-07,owned,https://example.test/export/december,authorized,client_reporting,license:customer-export,2027-12-31T00:00:00Z"
 ].join("\n");
 
 function snapshotHash(reportRecord, datasetRecord, rows) {
@@ -144,7 +144,10 @@ function makeDeliveryAdapters(fixture, hooks = {}) {
       row.data_scope === "synthetic_demo_only" ||
       String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")
     ).length }),
-    buildPassport: async () => structuredClone(passport),
+    buildPassport: async (_report, _dataset, _client, rows) => ({
+      ...structuredClone(passport),
+      records: rows.map(row => ({ record_id: row.record_id || null }))
+    }),
     persistPassport: async (reportRecord, generatedPassport, rows, truncated, context) => {
       assertWorkspaceContext(context);
       if (hooks.persistPassport) return hooks.persistPassport({
@@ -198,6 +201,12 @@ test("customer journey imports reviewed CSV, records scoped approval, persists P
   assert.equal(fixture.store.auditEvents.length, 2);
   assert.equal(result.reviewEventId, "review-a");
   assert.equal(result.recordCount, 1);
+  assert.equal(result.sourceRecordCount, 1);
+  assert.equal(result.withheldRecordCount, 0);
+  assert.equal(result.passport.delivery_eligibility.eligible_rows, 1);
+  assert.equal(result.passport.analyst_review.snapshot_record_count, 1);
+  assert.equal(result.passport.analyst_review.snapshot_eligible_record_count, 1);
+  assert.equal(renders[0].rows.length, 1);
   assert.equal(result.passport.analyst_review.dataset_snapshot_sha256, fixture.hash);
   assert.equal(result.passport.report_version.history_persisted, true);
   assert.equal(renders.length, 1);
@@ -205,6 +214,51 @@ test("customer journey imports reviewed CSV, records scoped approval, persists P
   assert.equal(reportDeliveryStatus(
     report, fixture.store.auditEvents, [], [dataset]
   ), "generated_current");
+});
+
+
+test("client report and Passport omit records without explicit client_reporting permission", async () => {
+  const fixture = await importedJourneyFixture();
+  fixture.rows.push({
+    ...fixture.rows[0],
+    record_id: "record-workspace-only",
+    record_fingerprint: "fingerprint-workspace-only",
+    entity_name: "Workspace-only evidence",
+    permitted_uses: ["workspace_analysis"]
+  });
+  fixture.hash = snapshotHash(report, dataset, fixture.rows);
+  const approval = fixture.store.auditEvents.find(event => event.action === "report.analyst.reviewed");
+  approval.metadata.dataset_snapshot_sha256 = fixture.hash;
+  const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
+
+  const result = await runApprovedReportDelivery(adapters);
+
+  assert.equal(result.sourceRecordCount, 2);
+  assert.equal(result.recordCount, 1);
+  assert.equal(result.withheldRecordCount, 1);
+  assert.equal(result.deliveryEligibility.reasons.permitted_use_missing, 1);
+  assert.equal(renders[0].rows.length, 1);
+  assert.equal(renders[0].rows[0].entity_name, "Northstar");
+  assert.equal(result.passport.records.length, 1);
+  assert.equal(result.passport.delivery_eligibility.withheld_rows, 1);
+  assert.equal(downloads.length, 1);
+});
+
+test("client delivery stops without persisting or rendering when no record permits client_reporting", async () => {
+  const fixture = await importedJourneyFixture();
+  fixture.rows[0].permitted_uses = ["workspace_analysis"];
+  fixture.hash = snapshotHash(report, dataset, fixture.rows);
+  const approval = fixture.store.auditEvents.find(event => event.action === "report.analyst.reviewed");
+  approval.metadata.dataset_snapshot_sha256 = fixture.hash;
+  const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
+
+  await assert.rejects(
+    runApprovedReportDelivery(adapters),
+    /no observations explicitly pass client_reporting rights, permitted-use and retention checks/
+  );
+  assert.equal(fixture.store.auditEvents.length, 1);
+  assert.equal(renders.length, 0);
+  assert.equal(downloads.length, 0);
 });
 
 test("a Passport-history persistence failure never renders or downloads a report", async () => {
@@ -283,9 +337,13 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   const importStart = agency.indexOf("async function importCSV(");
   const importEnd = agency.indexOf("\nasync function ", importStart + 1);
   const importBlock = agency.slice(importStart, importEnd);
-  assert.match(importBlock, /org_id:state\.organization\.org_id,workspace_id:state\.workspace\.workspace_id/);
+  assert.match(importBlock, /org_id:context\.orgId,workspace_id:context\.workspaceId/);
+  assert.match(importBlock, /preflight\.context[\s\S]*?assertWorkspaceContext\(context\)/);
+  assert.match(importBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)\s*\.eq\("dataset_id",dataset\.dataset_id\)/);
   assert.match(importBlock, /neon\.from\("dataset_records"\)\.insert\(batch\)/);
-  assert.match(importBlock, /\.eq\("import_id",importRow\.import_id\)/);
+  assert.match(importBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)\.eq\("import_id",importRow\.import_id\)/);
+  assert.match(importBlock, /interrupted_by_workspace_change/);
+  assert.match(importBlock, /partial_import_failure:imported>0/);
 
   const reviewStart = agency.indexOf("async function recordAnalystReview(");
   const reviewEnd = agency.indexOf("\nasync function recordOutcome(", reviewStart);
@@ -304,6 +362,8 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   const persistenceStart = agency.indexOf("async function persistReportVersion(");
   const persistenceEnd = agency.indexOf("\nasync function viewReportHistory(", persistenceStart);
   const persistenceBlock = agency.slice(persistenceStart, persistenceEnd);
-  assert.match(persistenceBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
-  assert.match(persistenceBlock, /assertWorkspaceContext\(context\);\s*state\.reportEvents\.unshift\(inserted\)/);
+  assert.match(persistenceBlock, /p_org_id:context\.orgId[\s\S]*?p_workspace_id:context\.workspaceId[\s\S]*?p_report_id:report\.report_id/);
+  assert.match(persistenceBlock, /neon\.rpc\("append_report_passport_version"/);
+  assert.match(persistenceBlock, /assertWorkspaceContext\(context\)[\s\S]*?state\.reportEvents\.unshift\(inserted\)/);
+  assert.match(persistenceBlock, /metadata\.research_dossier_id!==passport\.passport_id/);
 });

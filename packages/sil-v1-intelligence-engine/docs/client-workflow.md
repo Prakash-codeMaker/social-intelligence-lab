@@ -36,4 +36,30 @@ The Agency Desk report workflow connects a customer question to source-aware evi
 
 ## Test coverage
 
-The pure helper tests cover competitor-name validation, exact-dimension comparison, no-match behavior, latest review selection, deterministic evidence snapshot manifests, stale/partial approval invalidation and outcome validation. Report-insight tests cover invalid sample-size values, evidence-led next steps, bounded monthly trend points and conservative interpretation. CI also syntax-checks both the source Agency Desk and its isolated static Preview bundle.
+The pure helper tests cover competitor-name validation, exact-dimension comparison, no-match behavior, latest review selection, deterministic evidence snapshot manifests, stale/partial approval invalidation, outcome validation and evidence-network construction. The evidence network excludes synthetic and invalid observations and draws links only from observed entity/metric/platform/period combinations, with unit, scope and collection method retained in each metric-group identity. Report-insight tests cover invalid sample-size values, evidence-led next steps, bounded monthly trend points and conservative interpretation. The Agency Desk includes an interactive entity → metric group → platform coverage network. Its links describe observed records only; they do not claim social relationships, influence or causality. The Evidence Passport binds the complete geographic dimensions object; maps are available only for source-declared centroid records that pass provenance and purpose-specific permission checks. CI also syntax-checks both the source Agency Desk and its isolated static Preview bundle.
+
+## Geographic coverage
+
+The Agency Desk accepts optional source-declared geographic fields on aggregate CSV rows. Geographic metadata is stored under dataset_records.dimensions.geography with schema sil/geography/v1; the existing JSONB column is used, so this feature does not add a table or change row-level access policies.
+
+Required provenance fields: country code, supported source class, source reference, source observation date/time and explicit usage permission. Optional geography fields include country name, first-level administrative region, locality and centroid coordinates. Coordinates must be WGS84 and no more precise than three decimal places, with an explicit centroid precision (country_centroid, region_centroid or locality_centroid). A region centroid requires a region name; a locality centroid requires a locality name.
+
+Record-level usage is independent from geographic usage. For workspace analysis, a record must have an allowed rights status and permitted_uses must explicitly include workspace_analysis. For client delivery, rights_status must be authorized or customer_owned and permitted_uses must explicitly include client_reporting. restricted, expired, research_only (for client delivery), unknown rights statuses, retained or unknown raw-content status, missing use permissions, malformed expiry timestamps and already-expired records are withheld. A blank CSV permitted_uses defaults to workspace_analysis only; a geography usage declaration never grants client-sharing rights. Date-only expires_at values are interpreted as 00:00 UTC at the start of that date; timestamps must declare a timezone. Monthly movement cards aggregate only records that pass the requested use and retention gate. The uploader's import confirmation is an attestation, not independent source verification. raw_content_retained must be explicitly false for a row to contribute to the network, trends, maps or client deliverables. Dataset CSV exports preserve permitted_uses, license_reference, expires_at and flattened source geography so rights and map permissions survive an export/import round trip.
+
+Map eligibility is purpose-specific and fail-closed:
+- Workspace maps require geo_usage_permission = workspace_analysis and permitted_uses to include workspace_analysis.
+- Client report maps require geo_usage_permission = client_reporting and permitted_uses to include client_reporting.
+- restricted, expired and (for client reporting) research_only rows are withheld. The separate record-level expires_at timestamp is also enforced: values at or before the evaluation time are withheld, and a non-empty malformed timestamp is withheld fail-closed. A missing expires_at is allowed only when every other geography, rights and purpose check passes. Synthetic demo rows, malformed geography and records without coordinate pairs are never plotted.
+- Country/region-only context may be retained in the passport, but it does not produce a map marker without coordinates.
+- The map uses bundled Natural Earth land outlines and source-supplied centroids only. It makes no geocoding or tile requests.
+
+The Evidence Passport stores normalized geography inside each record manifest and exposes aggregate geography coverage for workspace-analysis and client-report purposes. Because dimensions is included in the deterministic review manifest, changing any geographic field or source permission invalidates the previous analyst approval.
+
+Geography is customer-declared metadata, not an SIL verification or certification. Centroids must never be presented as exact addresses or person-level positions. The user interface must say when the data is absent, incomplete, invalid or permission-ineligible instead of filling the gap through inference.
+
+
+## Workspace-bound CSV import
+
+- CSV preflight records the organization, workspace and signed-in user that were active when the file was reviewed. Corrections and import confirmation must match that exact context; a switch invalidates the reviewed working copy.
+- Duplicate checks, import rows, data batches and import-status updates are explicitly scoped to the captured organization, workspace and dataset. The captured context is rechecked after each asynchronous read or batch insert before another write can start.
+- If the workspace changes during a multi-batch import, the operation stops before the next batch and attempts to mark the original import as failed with its inserted-row count and interruption flag. Any already committed batches remain visible in the original workspace for reconciliation; the import path does not claim transaction rollback.

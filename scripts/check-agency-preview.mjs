@@ -8,7 +8,7 @@ const exists = (relative) => fs.existsSync(path.resolve(root, relative));
 
 const required = [
   "index.html", "agency.html", "agency.js", "agency.css", "agency-premium.css",
-  "client-workflow.js", "csv-preflight.js", "report-insights.js", "monitoring-engine.js",
+  "client-workflow.js", "evidence-passport-verifier.js", "evidence-passport-verifier-page.js", "report-version-lock.js", "csv-preflight.js", "report-insights.js", "monitoring-engine.js", "world-land.js",
   "demo.html", "demo.js", "demo.css", "demo-data.js", "verify.html"
 ];
 for (const file of required) assert.ok(exists(file), `Agency preview is missing required file: ${file}`);
@@ -20,6 +20,11 @@ assert.equal(read("verify.html"), fs.readFileSync("src/verify.html", "utf8"), "T
 const mirrors = [
   ["agency.js", "src/agency.js"],
   ["client-workflow.js", "src/client-workflow.js"],
+  ["evidence-passport-verifier.js", "src/evidence-passport-verifier.js"],
+  ["evidence-passport-verifier-page.js", "src/evidence-passport-verifier-page.js"],
+  ["report-version-lock.js", "src/report-version-lock.js"],
+  ["world-land.js", "src/world-land.js"],
+  ["agency-premium.css", "src/agency-premium.css"],
   ["csv-preflight.js", "src/csv-preflight.js"],
   ["report-insights.js", "src/report-insights.js"],
   ["monitoring-engine.js", "src/monitoring-engine.js"],
@@ -93,7 +98,13 @@ assert.ok(!exists("workspace.html"), "The non-isolated research workspace must n
 assert.doesNotMatch(read("index.html"), /href=["\']\/workspace\.html["\']/, "The isolated pilot must not link to the non-isolated research workspace");
 
 const verifier = read("verify.html");
-assert.match(verifier, /crypto\.subtle|SHA-256/i, "The Evidence Passport verifier must calculate a local digest");
-assert.doesNotMatch(verifier, /fetch\s*\(/, "The Evidence Passport verifier must not upload the selected file");
+const verifierCore = read("evidence-passport-verifier.js");
+const verifierPage = read("evidence-passport-verifier-page.js");
+assert.ok(verifier.includes("evidence-passport-verifier-page.js"), "The standalone verifier must load its local page controller");
+assert.ok(verifierCore.includes("postgresJsonbText"), "The verifier must canonicalize PostgreSQL JSONB locally");
+assert.ok(verifierCore.includes("research_dossier_sha256"), "The verifier must check the stored dossier digest");
+assert.ok(verifierPage.includes("crypto.subtle"), "The verifier page must calculate local SHA-256 digests");
+const verifierSource = verifierCore + verifierPage;
+assert.ok(!verifierSource.includes("fetch(") && !verifierSource.includes("XMLHttpRequest") && !verifierSource.includes("WebSocket"), "The standalone verifier must not make network requests");
 
 console.log(`Agency preview package checks passed: ${required.length} required files, ${mirrors.length} mirrored files, ${localReferences.length} local HTML references.`);

@@ -281,18 +281,22 @@ test("monitoring and exports describe deferred automation and row caps accuratel
 });
 
 test("long-running report and monitoring actions remain bound to their initiating workspace", async () => {
-  const [agency, preview] = await Promise.all([
+  const [agency, preview, workflow] = await Promise.all([
     read("src/agency.js"),
-    read("agency-preview/agency.js")
+    read("agency-preview/agency.js"),
+    read("src/client-workflow.js")
   ]);
   assert.equal(agency, preview);
   assert.match(agency, /function captureWorkspaceContext\(\)/);
   assert.match(agency, /function assertWorkspaceContext\(context\)/);
-  assert.match(agency, /This action was interrupted because the active workspace changed/);
+  assert.match(agency, /assertWorkspaceContextMatches\(context,captureWorkspaceContext\(\)\)/);
+  assert.match(workflow, /This action was interrupted because the active workspace changed/);
+  assert.match(workflow, /export function assertWorkspaceContextMatches\(expected, current\)/);
   assert.match(agency, /async function openClientWorkflow\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?renderClientWorkflow/);
   assert.match(agency, /async function recordAnalystReview\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?action:"report\.analyst\.reviewed"/);
   assert.match(agency, /async function generateReport\(reportId\)[\s\S]*?runApprovedReportDelivery\([\s\S]*?persistPassport:[\s\S]*?persistReportVersion\(reportRecord,passport,rows,truncated,workspaceContext\)/);
-  assert.match(agency, /async function persistReportVersion\([\s\S]*?\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
+  assert.match(agency, /async function persistReportVersion\([\s\S]*?neon\.rpc\("append_report_passport_version"/);
+  assert.match(agency, /p_org_id:context\.orgId[\s\S]*?p_workspace_id:context\.workspaceId[\s\S]*?p_report_id:report\.report_id[\s\S]*?p_passport:passport/);
   assert.match(agency, /async function viewReportHistory\(reportId\)[\s\S]*?\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
   assert.match(agency, /async function runMonitoringRule\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?monitoring\.run\.completed/);
   assert.match(agency, /async function recordMonitoringAssignment\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?action:"monitoring\.alert\.assigned"/);
@@ -330,7 +334,8 @@ test("all protected Agency Desk JavaScript helpers remain byte-for-byte aligned 
     ["src/client-workflow.js", "agency-preview/client-workflow.js"],
     ["src/csv-preflight.js", "agency-preview/csv-preflight.js"],
     ["src/report-insights.js", "agency-preview/report-insights.js"],
-    ["src/monitoring-engine.js", "agency-preview/monitoring-engine.js"]
+    ["src/monitoring-engine.js", "agency-preview/monitoring-engine.js"],
+    ["src/report-version-lock.js", "agency-preview/report-version-lock.js"]
   ];
   const contents = await Promise.all(pairs.flatMap(pair => pair.map(read)));
   for (let index = 0; index < pairs.length; index += 1) {
@@ -389,8 +394,38 @@ test("persisted Evidence Passports preserve the review event and snapshot digest
   const start = agency.indexOf("async function persistReportVersion(");
   const end = agency.indexOf("\nasync function ", start + 10);
   const persist = agency.slice(start, end);
-  assert.match(persist, /review_snapshot_sha256:passport\.analyst_review\?\.dataset_snapshot_sha256\|\|null/);
-  assert.match(persist, /review_event_id:passport\.analyst_review\?\.review_event_id\|\|null/);
-  assert.match(persist, /action:"report\.passport\.generated",target_type:"saved_report",target_id:report\.report_id/);
-  assert.match(persist, /org_id:context\.orgId,workspace_id:context\.workspaceId,actor_subject:context\.userId/);
+  assert.match(persist, /p_passport:passport/);
+  assert.match(persist, /metadata\.previous_chain_sha256/);
+  assert.match(persist, /metadata\.research_dossier_sha256/);
+  assert.match(persist, /metadata\.chain_hash_canonicalization/);
+  assert.match(persist, /version_lock_strategy:metadata\.version_lock_strategy/);
+  assert.doesNotMatch(persist, /neon\.from\("audit_events"\)\.insert/);
+});
+
+test("report and monitoring workflows use a tenant-scoped bounded row loader", async () => {
+  const agency = await read("src/agency.js");
+  const declaration = agency.indexOf("async function fetchReportRows(");
+  assert.ok(declaration >= 0, "fetchReportRows must be implemented in the Agency Desk module");
+  assert.ok(declaration < agency.indexOf("async function runMonitoringRule("),
+    "the shared row loader must be declared before its consumers");
+  const start = declaration;
+  const end = agency.indexOf("\nfunction slugify(", start);
+  const loader = agency.slice(start, end);
+  assert.match(loader, /state\.datasets\.find\([\s\S]*?item\.org_id[\s\S]*?item\.workspace_id/);
+  assert.match(loader, /\.eq\("org_id",context\.orgId\)[\s\S]*?\.eq\("workspace_id",context\.workspaceId\)[\s\S]*?\.eq\("dataset_id",dataset\.dataset_id\)/);
+  assert.match(loader, /\.order\("period_start",\{ascending:true\}\)[\s\S]*?\.order\("record_id",\{ascending:true\}\)/);
+  assert.match(loader, /\.select\(REPORT_RECORD_SELECT\)/);
+  assert.match(agency, /const REPORT_RECORD_SELECT = \[[\s\S]*?record_id[\s\S]*?record_fingerprint[\s\S]*?rights_status[\s\S]*?permitted_uses[\s\S]*?expires_at[\s\S]*?dimensions[\s\S]*?join/);
+  assert.doesNotMatch(loader, /\.select\("\*"\)/, "report reads must select only required aggregate and provenance fields");
+  assert.match(loader, /\.limit\(limit\+1\)/);
+  assert.match(loader, /const truncated=fetched\.length>limit/);
+  assert.match(loader, /assertWorkspaceContext\(context\);[\s\S]*?const fetched=await query[\s\S]*?assertWorkspaceContext\(context\)/);
+
+  const usages = [...agency.matchAll(/fetchReportRows\(/g)].map(match =>
+    agency.slice(match.index, agency.indexOf(")", match.index) + 1)
+  );
+  assert.equal(usages.length, 5, "one declaration and four workflow call sites are expected");
+  for (const usage of usages.slice(1)) {
+    assert.match(usage, /,context\)/, "every workflow must pass its captured tenant context");
+  }
 });
