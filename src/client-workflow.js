@@ -30,7 +30,9 @@ const RECORD_RIGHTS_STATUSES = new Set([
 ]);
 
 function useEvaluationTimestamp(value) {
-  const timestamp = value instanceof Date ? value.getTime() : Date.parse(String(value ?? ""));
+  const timestamp = value instanceof Date ? value.getTime()
+    : typeof value === "number" ? value
+      : Date.parse(String(value ?? ""));
   if (!Number.isFinite(timestamp)) throw new TypeError("Record-use asOf must be a valid date");
   return timestamp;
 }
