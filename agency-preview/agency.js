@@ -7,6 +7,7 @@ import {
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildGeographicCoverage,
+  summarizeRecordUseEligibility,
   parseCompetitorNames,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
@@ -1355,8 +1356,9 @@ function passportCoverage(rows) {
     raw_content_retained_records:count(r=>r.raw_content_retained===true)
   };
 }
-async function buildEvidencePassport(report,dataset,client,rows,truncated) {
+async function buildEvidencePassport(report,dataset,client,rows,truncated,deliveryEligibility=null) {
   const generatedAt=new Date().toISOString();
+  const mapAsOf=deliveryEligibility?.evaluated_at||generatedAt;
   const recordManifest=rows.map(r=>({
     record_id:r.record_id||null,record_fingerprint:r.record_fingerprint||null,
     import_id:r.import_id||null,source_connection_id:r.source_connection_id||null,
@@ -1373,8 +1375,8 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     dimensions:canonicalSnapshotValue(r.dimensions||{}),
     record_created_at:r.created_at||null
   })).sort((a,b)=>String(a.record_fingerprint||a.record_id||"").localeCompare(String(b.record_fingerprint||b.record_id||"")));
-  const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis"});
-  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting"});
+  const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis",asOf:mapAsOf});
+  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting",asOf:mapAsOf});
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
   const imports=await query(neon.from("dataset_imports")
     .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
@@ -1469,11 +1471,19 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
 function buildEvidencePassportSection(passport) {
   const h=reportHtmlEscape,v=passport.verification,c=passport.coverage;
   const json=JSON.stringify(passport).replace(/</g,"\\u003c").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029");
+  const delivery=passport.delivery_eligibility||{};
+  const deliveryReasons=Object.entries(delivery.reasons||{}).map(([reason,count])=>
+    "<li>"+h(reason.replace(/_/g," "))+": <b>"+h(count)+"</b></li>"
+  ).join("");
   const values=[
     ["Passport ID",passport.passport_id],
     ["Report version",passport.report_version?.version_number??"History not saved"],
     ["Dataset ID",passport.dataset.dataset_id],
     ["Included records",c.records],
+    ["Source records assessed",delivery.total_rows??passport.analyst_review?.snapshot_record_count??c.records],
+    ["Client-eligible records",delivery.eligible_rows??c.records],
+    ["Source records withheld",delivery.withheld_rows??0],
+    ["Eligibility evaluated at",delivery.evaluated_at||"—"],
     ["Source-reference coverage",c.source_reference.coverage_percent+"%"],
     ["Sample-size coverage",c.sample_size.coverage_percent+"%"],
     ["Source-connection coverage",c.source_connection.coverage_percent+"%"],
@@ -1489,6 +1499,9 @@ function buildEvidencePassportSection(passport) {
   ];
   const table=values.map(([k,val])=>"<tr><td>"+h(k)+"</td><td>"+h(val)+"</td></tr>").join("");
   const limits=passport.limitations.map(x=>"<li>"+h(x)+"</li>").join("");
+  const withheldHtml=Number(delivery.withheld_rows||0)>0
+    ? "<h3>Client-delivery exclusions</h3><p>Withheld observations are not included in this report or its record manifest. Only aggregate reason counts are disclosed here.</p><ul>"+deliveryReasons+"</ul>"
+    : "";
   const importRows=(passport.imports||[]).map(batch=>{
     const validation=batch.validation_report||{};
     const linked=(passport.records||[]).filter(record=>record.import_id===batch.import_id).length;
@@ -1504,7 +1517,7 @@ function buildEvidencePassportSection(passport) {
   const importHtml="<h3>Import and validation trail</h3><p>Each observation references its import batch. Original CSVs are not stored in this report; the file SHA-256 and retained validation summary identify the imported artifact and its checks.</p><div class=\"table-wrap\"><table><thead><tr><th>Import ID</th><th>File</th><th>Status</th><th>Linked records</th><th>Valid rows</th><th>Duplicates skipped</th><th>Rejected</th><th>Original CSV SHA-256</th></tr></thead><tbody>"+(importRows||"<tr><td colspan=\"8\">No import batches were found for this dataset.</td></tr>")+"</tbody></table></div>";
   const connectionHtml="<h3>Source connector and permission trail</h3><div class=\"table-wrap\"><table><thead><tr><th>Connection ID</th><th>Platform</th><th>Connector / mode</th><th>Connection / permission</th><th>Permitted uses</th><th>Permission reviewed</th><th>Retention days</th></tr></thead><tbody>"+(connectionRows||"<tr><td colspan=\"7\">No source-connection records are linked to the included observations.</td></tr>")+"</tbody></table></div>";
   const metricHtml="<h3>Metric definition trail</h3><div class=\"table-wrap\"><table><thead><tr><th>Metric</th><th>Description</th><th>Formula / denominator</th><th>Scope definition</th><th>Cross-platform flag</th></tr></thead><tbody>"+(metricRows||"<tr><td colspan=\"5\">No active metric definitions matched the included observations.</td></tr>")+"</tbody></table></div>";
-  return '<section class="section passport"><h2>Evidence Passport</h2><p>A machine-readable record of the dataset, import batches, normalized observations, metric definitions, transformations, coverage and verification boundaries associated with this report.</p><div class="passport-banner"><b>Integrity check available · Source authenticity not certified.</b><br>The SHA-256 digest covers the included normalized record manifest only. This passport is not digitally signed by Social Intelligence Lab.</div><div class="table-wrap"><table><tbody>'+table+'</tbody></table></div>'+importHtml+connectionHtml+metricHtml+'<h3>What was and was not verified</h3><ul><li>Included records and manifest digest were generated from the selected customer dataset.</li><li>Source platform authenticity: not independently verified.</li><li>Data rights and license claims: not independently verified.</li><li>Sample representativeness: not assessed.</li><li>Cross-platform equivalence: not established.</li></ul><h3>Interpretation limits</h3><ul>'+limits+'</ul><div class="passport-actions"><button id="downloadEvidencePassport" type="button">Download machine-readable Evidence Passport (.json)</button> <a href="/verify.html" target="_blank" rel="noopener noreferrer">Verify this passport ↗</a></div></section><script type="application/json" id="sil-evidence-passport">'+json+'</script><script>(function(){var b=document.getElementById("downloadEvidencePassport"),n=document.getElementById("sil-evidence-passport");if(!b||!n)return;b.addEventListener("click",function(){var blob=new Blob([JSON.stringify(JSON.parse(n.textContent),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="social-intelligence-evidence-passport.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);});})();</script>';
+  return '<section class="section passport"><h2>Evidence Passport</h2><p>A machine-readable record of the dataset, import batches, normalized observations, metric definitions, transformations, coverage and verification boundaries associated with this report.</p><div class="passport-banner"><b>Integrity check available · Source authenticity not certified.</b><br>The SHA-256 digest covers the included client-eligible normalized record manifest only. The analyst review digest still binds the complete source snapshot. This passport is not digitally signed by Social Intelligence Lab.</div><div class="table-wrap"><table><tbody>'+table+'</tbody></table></div>'+withheldHtml+importHtml+connectionHtml+metricHtml+'<h3>What was and was not verified</h3><ul><li>Included records and manifest digest were generated from the selected customer dataset.</li><li>Source platform authenticity: not independently verified.</li><li>Data rights and license claims: not independently verified.</li><li>Sample representativeness: not assessed.</li><li>Cross-platform equivalence: not established.</li></ul><h3>Interpretation limits</h3><ul>'+limits+'</ul><div class="passport-actions"><button id="downloadEvidencePassport" type="button">Download machine-readable Evidence Passport (.json)</button> <a href="/verify.html" target="_blank" rel="noopener noreferrer">Verify this passport ↗</a></div></section><script type="application/json" id="sil-evidence-passport">'+json+'</script><script>(function(){var b=document.getElementById("downloadEvidencePassport"),n=document.getElementById("sil-evidence-passport");if(!b||!n)return;b.addEventListener("click",function(){var blob=new Blob([JSON.stringify(JSON.parse(n.textContent),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="social-intelligence-evidence-passport.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);});})();</script>';
 }
 function reportNumber(n) {
   return Number(n).toLocaleString("en-IN",{maximumFractionDigits:4});
@@ -1550,6 +1563,13 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     return '<div class="coverage-row"><div class="coverage-copy"><b>'+h(item.label)+'</b><small>'+h(item.note)+'</small></div><div class="coverage-value"><strong>'+item.present.toLocaleString("en-IN")+' / '+insights.total.toLocaleString("en-IN")+'</strong><div class="coverage-meter"><span style="width:'+width+'%"></span></div><small>'+label+'</small></div></div>';
   }).join("");
   const warningsHtml=insights.warnings.map(item=>'<div class="review-warning '+h(item.severity)+'"><b>'+h(item.title)+'</b><span>'+h(item.detail)+'</span></div>').join("");
+  const deliveryEligibility=passport.delivery_eligibility||{};
+  const deliveryReasonRows=Object.entries(deliveryEligibility.reasons||{}).map(([reason,count])=>
+    '<li>'+h(reason.replace(/_/g," "))+' · '+h(count.toLocaleString("en-IN"))+'</li>'
+  ).join("");
+  const deliveryBoundaryHtml=deliveryEligibility.total_rows!==undefined
+    ? '<div class="brief-panel delivery-eligibility"><h3>Client-sharing eligibility</h3><p>All '+Number(deliveryEligibility.total_rows).toLocaleString("en-IN")+' source rows were covered by the analyst-approved snapshot. Only observations that independently passed record rights, client_reporting permitted use and retention checks are included in this deliverable.</p><div class="delivery-eligibility-stats"><span><b>'+Number(deliveryEligibility.eligible_rows||0).toLocaleString("en-IN")+'</b><small>included</small></span><span><b>'+Number(deliveryEligibility.withheld_rows||0).toLocaleString("en-IN")+'</b><small>withheld</small></span></div>'+(deliveryReasonRows?'<ul>'+deliveryReasonRows+'</ul>':'<p class="brief-footnote">No source rows were withheld by the record-level client-sharing gate.</p>')+'<small class="brief-footnote">Withheld record details are not copied into this client report or its machine-readable Passport.</small></div>'
+    : "";
   const competitorNames=Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[];
   const competitorRowsHtml=competitorComparisons.map(item=>{
     const percent=item.percentDifference===null?"Not calculated":(item.percentDifference>0?"+":"")+reportNumber(item.percentDifference)+"%";
@@ -1572,7 +1592,7 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     const sparkline='<div class="movement-sparkline" role="img" aria-label="Monthly means from '+h(item.firstMonth)+' to '+h(item.latestMonth)+'">'+bars+'</div>';
     return '<tr><td><b>'+h(metricNames.get(item.metricKey)||item.metricKey)+'</b><small>'+h(item.platform)+' / '+h(item.scope)+'</small></td><td>'+h(item.firstMonth)+' to '+h(item.latestMonth)+'</td><td>'+sparkline+'</td><td>'+reportNumber(item.startMean)+' '+h(item.unit)+' to '+reportNumber(item.latestMean)+' '+h(item.unit)+'</td><td><b>'+h(delta)+'</b><small>'+h(change)+' relative change</small></td><td>'+item.startCount+' to '+item.latestCount+'</td></tr>';
   }).join("");
-  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div><div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
+  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div>'+deliveryBoundaryHtml+'<div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
   const aggregateHtml=groupRows.map((g,index)=>'<tr><td>'+h(g.platform)+'</td><td>'+h(metricNames.get(g.metric)||g.metric)+'</td><td>'+h(g.scope)+'</td><td>'+h(g.method)+'</td><td>'+g.count.toLocaleString("en-IN")+'</td><td>'+reportNumber(g.sum/g.count)+' '+h(g.unit)+'</td><td>'+reportNumber(g.min)+'–'+reportNumber(g.max)+' '+h(g.unit)+'</td><td>'+g.entities.size.toLocaleString("en-IN")+'</td><td><button class="trace-action" type="button" data-trace-group="'+index+'">Trace '+g.count+' rows ↓</button></td></tr>').join("");
   const monthlyHtml=monthRows.map(m=>'<tr><td>'+h(m.month)+'</td><td>'+h(m.platform)+'</td><td>'+h(metricNames.get(m.metric)||m.metric)+'</td><td>'+h(m.scope)+'</td><td>'+m.count+'</td><td>'+reportNumber(m.sum/m.count)+' '+h(m.unit)+'</td></tr>').join("");
   const detailRows=rows.map(r=>{
@@ -1586,11 +1606,14 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   const generated=new Date().toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
   const reportType=(report.report_type||"custom_research").replace(/_/g," ");
   const evidencePassportSection=buildEvidencePassportSection(passport);
-  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting"});
+  const clientGeographicCoverage=buildGeographicCoverage(rows,{
+    purpose:"client_reporting",
+    asOf:passport.delivery_eligibility?.evaluated_at||new Date()
+  });
   const geographyPlaceRows=clientGeographicCoverage.points.map(point=>'<li>'+h([point.locality_name,point.admin1_name,point.country_name||point.country_code].filter(Boolean).join(", "))+' · '+point.record_count.toLocaleString("en-IN")+' records · '+h(point.precision)+'</li>').join("");
   const geographyReportHtml=clientGeographicCoverage.map_available
-    ? '<section class="section geography-report"><h2>Geographic coverage</h2><p>Only source-provided WGS84 centroids explicitly permitted for client reporting are included. SIL does not infer locations from entity names, addresses or account context. These source declarations have not been independently verified.</p><div class="geography-report-map">'+renderGeographySvg(clientGeographicCoverage,{interactive:false,report:true})+'</div><ul class="geography-report-places">'+geographyPlaceRows+'</ul><p class="note">'+clientGeographicCoverage.map_eligible_rows.toLocaleString("en-IN")+' eligible records · '+clientGeographicCoverage.unique_points+' unique centroid locations · '+clientGeographicCoverage.unique_countries+' countries. Centroids are not exact addresses or person-level positions.</p></section>'
-    : '<section class="section geography-report"><h2>Geographic coverage</h2><p>No source-provided centroids are currently eligible for client reporting.</p><p class="note">'+clientGeographicCoverage.rows_with_geography.toLocaleString("en-IN")+' rows contain geographic metadata; '+clientGeographicCoverage.rows_without_coordinates.toLocaleString("en-IN")+' are country/region-only, '+clientGeographicCoverage.permission_denied_rows.toLocaleString("en-IN")+' are withheld by usage or rights permissions, '+clientGeographicCoverage.invalid_geography_rows.toLocaleString("en-IN")+' are invalid and '+clientGeographicCoverage.synthetic_rows_excluded.toLocaleString("en-IN")+' synthetic rows are excluded. No locations were inferred.</p></section>';
+    ? '<section class="section geography-report"><h2>Geographic coverage</h2><p>Only source-provided WGS84 centroids explicitly permitted for client reporting are included. SIL does not infer locations from entity names, addresses or account context. These source declarations have not been independently verified.</p><div class="geography-report-map">'+renderGeographySvg(clientGeographicCoverage,{interactive:false,report:true})+'</div><ul class="geography-report-places">'+geographyPlaceRows+'</ul><p class="note">'+clientGeographicCoverage.map_eligible_rows.toLocaleString("en-IN")+' eligible records · '+clientGeographicCoverage.unique_points+' unique centroid locations · '+clientGeographicCoverage.unique_countries+' countries · '+clientGeographicCoverage.permission_denied_rows.toLocaleString("en-IN")+' rows withheld by map permissions · '+clientGeographicCoverage.expired_rows_excluded.toLocaleString("en-IN")+' expired or invalid-expiry rows excluded. Centroids are not exact addresses or person-level positions.</p></section>'
+    : '<section class="section geography-report"><h2>Geographic coverage</h2><p>No source-provided centroids are currently eligible for client reporting.</p><p class="note">'+clientGeographicCoverage.rows_with_geography.toLocaleString("en-IN")+' rows contain geographic metadata; '+clientGeographicCoverage.rows_without_coordinates.toLocaleString("en-IN")+' are country/region-only, '+clientGeographicCoverage.permission_denied_rows.toLocaleString("en-IN")+' are withheld by usage or rights permissions, '+clientGeographicCoverage.expired_rows_excluded.toLocaleString("en-IN")+' have expired or invalid expiry metadata, '+clientGeographicCoverage.invalid_geography_rows.toLocaleString("en-IN")+' are invalid and '+clientGeographicCoverage.synthetic_rows_excluded.toLocaleString("en-IN")+' synthetic rows are excluded. No locations were inferred.</p></section>';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${h(report.report_name)} · Social Intelligence Lab</title>
@@ -1661,7 +1684,8 @@ async function generateReport(reportId) {
       const competitorComparisons=buildCompetitorComparisons({
         rows,
         primaryEntityName:workflowConfig.primary_entity||clientRecord?.name||"",
-        competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
+        competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[],
+        purpose:"client_reporting"
       });
       assertWorkspaceContext(context);
       return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons);
@@ -1671,7 +1695,7 @@ async function generateReport(reportId) {
       downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
     }
   });
-  toast("Report generated. Passport and version "+delivery.passport.report_version.version_number+" recorded in private history.");
+  toast("Report generated with "+delivery.recordCount+" client-eligible records; "+delivery.withheldRecordCount+" source rows withheld. Passport and version "+delivery.passport.report_version.version_number+" recorded in private history.");
 }
 
 
@@ -1940,6 +1964,11 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
   const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const clientEligibility=summarizeRecordUseEligibility(records.rows,{purpose:"client_reporting"});
+  const clientEligibilityReasons=Object.entries(clientEligibility.reasons).map(([reason,count])=>
+    esc(reason.replace(/_/g," "))+" · "+esc(count.toLocaleString("en-IN"))
+  ).join(", ");
+  const clientEligibilityHtml='<div class="ag-preflight-alert '+(clientEligibility.eligible_rows>0?"info":"hold")+'"><b>Client-sharing eligibility · '+clientEligibility.eligible_rows+' of '+clientEligibility.total_rows+' records</b><span>'+clientEligibility.withheld_rows+' source rows are withheld by independent rights, permitted-use or retention checks. '+(clientEligibilityReasons?'Reasons: '+clientEligibilityReasons+'. ':'')+'A map permission does not grant record-level client_reporting. The report generator repeats this check immediately before creating the client artifact.</span></div>';
   const evidenceNetworkHtml=renderEvidenceNetwork(records.rows);
   const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
     truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows
@@ -2008,7 +2037,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
         <p class="ag-help">A connection means at least one normalized record contains this entity, metric group and platform combination. It is not a claim of affiliation, influence, causation or a real-world relationship.</p>
         ${evidenceNetworkHtml}
       </div>
-      <div class="ag-section-card ag-geography-card"><div class="ag-section-title"><h4>Location coverage</h4><span class="ag-pill muted">Schema gap</span></div>
+      <div class="ag-section-card ag-geography-card"><div class="ag-section-title"><h4>Location coverage</h4><span class="ag-pill muted">Centroids only</span></div>
         ${renderGeographyReadiness(records.rows)}
       </div>
     </div>
@@ -2032,6 +2061,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span></div>
         <div class="ag-preflight-alert ${workflowStatus==="approved"?"info":"review"}"><b>Snapshot-bound approval</b><span>${esc(reviewGuidance)} Approval covers the report configuration and every included normalized record, including its measurement and provenance fields.</span></div>
+        ${clientEligibilityHtml}
         <form id="analystReviewForm" class="ag-form">
           <input type="hidden" name="report_id" value="${esc(report.report_id)}">
           <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="changes_requested">Request changes</option><option value="approved">Approve for client delivery</option></select></label>
