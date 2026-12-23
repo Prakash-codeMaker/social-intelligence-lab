@@ -100,10 +100,10 @@ assert.doesNotMatch(read("index.html"), /href=["\']\/workspace\.html["\']/, "The
 const verifier = read("verify.html");
 const verifierCore = read("evidence-passport-verifier.js");
 const verifierPage = read("evidence-passport-verifier-page.js");
-assert.match(verifier, /evidence-passport-verifier-page\\.js/, "The standalone verifier must load its local page controller");
+assert.match(verifier, /evidence-passport-verifier-page\.js/, "The standalone verifier must load its local page controller");
 assert.match(verifierCore, /postgresJsonbText/, "The verifier must canonicalize PostgreSQL JSONB locally");
 assert.match(verifierCore, /research_dossier_sha256/, "The verifier must check the stored dossier digest");
-assert.match(verifierPage, /crypto\\.subtle/, "The verifier page must calculate local SHA-256 digests");
+assert.match(verifierPage, /crypto\.subtle/, "The verifier page must calculate local SHA-256 digests");
 assert.doesNotMatch(verifierCore + verifierPage, /fetch\\s*\\(|XMLHttpRequest|WebSocket/, "The standalone verifier must not make network requests");
 
 console.log(`Agency preview package checks passed: ${required.length} required files, ${mirrors.length} mirrored files, ${localReferences.length} local HTML references.`);
