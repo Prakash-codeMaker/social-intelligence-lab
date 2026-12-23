@@ -146,6 +146,120 @@ export function reviewStatusForSnapshot(events = [], snapshotSha256 = "", { trun
   return { status: "approved", review };
 }
 
+
+/**
+ * Coordinates the customer report-delivery boundary used by the Agency Desk.
+ * Database, hashing, rendering and download adapters are injected so this exact
+ * production sequence can be integration-tested without a live account or database.
+ */
+export async function runApprovedReportDelivery({
+  context,
+  report,
+  dataset,
+  client = null,
+  metricDefinitions = [],
+  assertWorkspaceContext,
+  loadRows,
+  loadReviewEvents,
+  buildSnapshotHash,
+  buildInsights,
+  buildPassport,
+  persistPassport,
+  renderArtifact,
+  deliverArtifact
+} = {}) {
+  const required = {
+    assertWorkspaceContext, loadRows, loadReviewEvents, buildSnapshotHash,
+    buildInsights, buildPassport, persistPassport, renderArtifact, deliverArtifact
+  };
+  for (const [name, fn] of Object.entries(required)) {
+    if (typeof fn !== "function") throw new TypeError(name + " must be a function");
+  }
+  if (!context?.orgId || !context?.workspaceId || !context?.userId) {
+    throw new Error("A signed-in workspace is required.");
+  }
+  if (!report?.report_id || !dataset?.dataset_id) {
+    throw new Error("A saved report and its source dataset are required.");
+  }
+
+  const checkpoint = () => assertWorkspaceContext(context);
+  checkpoint();
+
+  const result = await loadRows(dataset.dataset_id);
+  if (!result || !Array.isArray(result.rows)) {
+    throw new TypeError("The source dataset query did not return normalized rows.");
+  }
+  checkpoint();
+
+  const reviewEvents = await loadReviewEvents(report.report_id, context);
+  checkpoint();
+
+  const snapshotHash = await buildSnapshotHash(report, dataset, result.rows);
+  checkpoint();
+
+  const insights = buildInsights({
+    rows: result.rows,
+    metricDefinitions,
+    truncated: result.truncated === true
+  });
+  const reviewState = reviewStatusForSnapshot(reviewEvents, snapshotHash, {
+    truncated: result.truncated === true,
+    syntheticDemoRows: insights.syntheticDemoRows
+  });
+  if (reviewState.status !== "approved") {
+    const messages = {
+      pending_review: "Client delivery is locked until an analyst approves this report in Client workflow.",
+      changes_requested: "The latest analyst review requested changes. Reopen Client workflow and complete a new review.",
+      stale_review: "The dataset or report brief changed after approval. Reopen Client workflow and approve the current evidence snapshot.",
+      incomplete_snapshot: "The current evidence set is incomplete or exceeds the retrieval limit. A complete snapshot is required before client delivery.",
+      synthetic_data: "This dataset contains synthetic demonstration rows. Remove all synthetic rows and re-review the complete customer evidence before client delivery."
+    };
+    throw new Error(messages[reviewState.status] || "A current analyst approval is required before generating this report.");
+  }
+
+  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true);
+  checkpoint();
+  passport.analyst_review = {
+    review_event_id: reviewState.review.audit_event_id || null,
+    decision: reviewState.review.metadata.decision,
+    reviewer_label: reviewState.review.metadata.reviewer_label || "Workspace analyst",
+    reviewed_at: reviewState.review.occurred_at || null,
+    dataset_snapshot_sha256: snapshotHash,
+    snapshot_record_count: result.rows.length,
+    approval_scope: "exact_report_configuration_and_normalized_dataset_snapshot",
+    approval_is_current: true
+  };
+
+  try {
+    await persistPassport(report, passport, result.rows, result.truncated === true, context);
+  } catch (error) {
+    throw new Error(
+      "Report generation was stopped because its Evidence Passport could not be saved to the private workspace history. No report was downloaded. Check workspace access and try again.",
+      { cause: error }
+    );
+  }
+  checkpoint();
+
+  const artifact = await renderArtifact({
+    report, dataset, client, rows: result.rows,
+    truncated: result.truncated === true, passport
+  });
+  checkpoint();
+
+  await deliverArtifact(artifact, { report, dataset, rows: result.rows, passport, context });
+  checkpoint();
+
+  return {
+    reportId: report.report_id,
+    datasetId: dataset.dataset_id,
+    recordCount: result.rows.length,
+    truncated: result.truncated === true,
+    snapshotHash,
+    reviewEventId: reviewState.review.audit_event_id || null,
+    passport
+  };
+}
+
 function validTimestamp(value) {
   const timestamp = Date.parse(value ?? "");
   return Number.isFinite(timestamp) ? timestamp : null;
