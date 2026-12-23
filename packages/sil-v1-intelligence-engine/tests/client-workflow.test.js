@@ -6,6 +6,8 @@ import {
   latestWorkflowReview,
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
+  reportDeliveryStatus,
+  buildAgencyOnboardingProgress,
   validateOutcomeRecord
 } from "../../../src/client-workflow.js";
 
@@ -132,4 +134,123 @@ test("a later changes-requested review supersedes an earlier approval", () => {
     { action: "report.analyst.reviewed", occurred_at: "2026-12-22T12:00:00Z", metadata: { decision: "changes_requested", dataset_snapshot_sha256: "snapshot-a" } }
   ];
   assert.equal(reviewStatusForSnapshot(events, "snapshot-a").status, "changes_requested");
+});
+
+
+const pilotReport = {
+  report_id: "report-1",
+  report_config: { dataset_id: "dataset-1" },
+  created_at: "2026-12-20T09:00:00.000Z",
+  updated_at: "2026-12-20T09:00:00.000Z"
+};
+const pilotDataset = {
+  dataset_id: "dataset-1",
+  created_at: "2026-12-20T09:00:00.000Z",
+  updated_at: "2026-12-20T09:00:00.000Z"
+};
+const pilotReview = {
+  audit_event_id: "review-1",
+  action: "report.analyst.reviewed",
+  target_id: "report-1",
+  occurred_at: "2026-12-22T10:00:00.000Z",
+  metadata: { decision: "approved", partial: false }
+};
+const pilotPassport = {
+  audit_event_id: "passport-1",
+  action: "report.passport.generated",
+  target_id: "report-1",
+  occurred_at: "2026-12-22T10:05:00.000Z",
+  metadata: {
+    review_event_id: "review-1",
+    record_count: 12,
+    partial: false,
+    version_number: 1
+  }
+};
+
+test("report delivery is complete only when the latest approval is linked to a complete generated passport", () => {
+  assert.equal(reportDeliveryStatus(pilotReport, [pilotReview, pilotPassport], [], [pilotDataset]), "generated_current");
+  assert.equal(reportDeliveryStatus(pilotReport, [pilotReview], [], [pilotDataset]), "awaiting_generation");
+  assert.equal(reportDeliveryStatus(pilotReport, [], [], [pilotDataset]), "pending_review");
+});
+
+test("a later review decision invalidates an older generated passport for onboarding", () => {
+  const changesRequested = {
+    ...pilotReview,
+    audit_event_id: "review-2",
+    occurred_at: "2026-12-22T11:00:00.000Z",
+    metadata: { decision: "changes_requested", partial: false }
+  };
+  assert.equal(reportDeliveryStatus(
+    pilotReport, [pilotReview, pilotPassport, changesRequested], [], [pilotDataset]
+  ), "changes_requested");
+});
+
+test("a generated passport must reference the latest approval event", () => {
+  const laterApproval = {
+    ...pilotReview,
+    audit_event_id: "review-2",
+    occurred_at: "2026-12-22T11:10:00.000Z"
+  };
+  assert.equal(reportDeliveryStatus(
+    pilotReport, [pilotReview, pilotPassport, laterApproval], [], [pilotDataset]
+  ), "review_changed");
+});
+
+test("a later completed or attempted import makes a previously generated report stale", () => {
+  const laterImport = {
+    dataset_id: "dataset-1",
+    import_status: "completed",
+    created_at: "2026-12-22T10:06:00.000Z"
+  };
+  assert.equal(reportDeliveryStatus(
+    pilotReport, [pilotReview, pilotPassport], [laterImport], [pilotDataset]
+  ), "evidence_changed");
+});
+
+test("a report or dataset edit after generation makes the onboarding delivery step incomplete", () => {
+  const editedReport = { ...pilotReport, updated_at: "2026-12-22T10:06:00.000Z" };
+  const editedDataset = { ...pilotDataset, updated_at: "2026-12-22T10:06:00.000Z" };
+  assert.equal(reportDeliveryStatus(editedReport, [pilotReview, pilotPassport], [], [pilotDataset]), "evidence_changed");
+  assert.equal(reportDeliveryStatus(pilotReport, [pilotReview, pilotPassport], [], [editedDataset]), "evidence_changed");
+});
+
+test("incomplete or missing source datasets cannot finish onboarding", () => {
+  const partialPassport = {
+    ...pilotPassport,
+    metadata: { ...pilotPassport.metadata, partial: true }
+  };
+  assert.equal(reportDeliveryStatus(pilotReport, [pilotReview, partialPassport], [], [pilotDataset]), "incomplete");
+  assert.equal(reportDeliveryStatus(pilotReport, [pilotReview, pilotPassport], [], []), "source_dataset_missing");
+});
+
+test("agency onboarding has five milestones and does not complete at report-brief creation", () => {
+  const inputs = {
+    clients: [{ client_id: "client-1" }],
+    datasets: [pilotDataset],
+    imports: [{ dataset_id: "dataset-1", import_status: "completed", created_at: "2026-12-21T10:00:00Z" }],
+    reports: [pilotReport],
+    reportEvents: [pilotReview]
+  };
+  const pending = buildAgencyOnboardingProgress(inputs);
+  assert.equal(pending.completedCount, 4);
+  assert.equal(pending.total, 5);
+  assert.equal(pending.percent, 80);
+  assert.equal(pending.steps[4].done, false);
+
+  const complete = buildAgencyOnboardingProgress({
+    ...inputs,
+    reportEvents: [pilotReview, pilotPassport]
+  });
+  assert.equal(complete.completedCount, 5);
+  assert.equal(complete.percent, 100);
+  assert.equal(complete.hasCurrentGeneratedReport, true);
+});
+
+test("monitoring rules do not count as customer report briefs in onboarding", () => {
+  const progress = buildAgencyOnboardingProgress({
+    reports: [{ report_id: "monitor-1", report_config: { schema: "sil/monitoring-rule/v1" } }]
+  });
+  assert.equal(progress.steps[3].done, false);
+  assert.equal(progress.steps[4].done, false);
 });
