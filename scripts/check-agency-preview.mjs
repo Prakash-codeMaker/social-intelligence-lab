@@ -58,7 +58,7 @@ for (const stylesheet of localStylesheets) {
   const css = read(stylesheet);
   for (const match of css.matchAll(/url\(([^)]+)\)/g)) {
     const reference = match[1].trim();
-    if (!reference || reference.startsWith("#") || /^(?:[a-z]+:|\\/\\/)/i.test(reference)) continue;
+    if (!reference || reference.startsWith("#") || reference.startsWith("//") || /^[a-z][a-z\d+.-]*:/i.test(reference)) continue;
     const pathname = decodeURIComponent(reference.split(/[?#]/, 1)[0]);
     const relative = pathname.replace(/^\//, "");
     assert.ok(exists(relative), `Broken local CSS asset in ${stylesheet}: ${reference}`);
