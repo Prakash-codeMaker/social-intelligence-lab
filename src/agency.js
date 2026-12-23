@@ -7,6 +7,7 @@ import {
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildGeographicCoverage,
+  buildEligibleMonthlyBuckets,
   summarizeRecordUseEligibility,
   parseCompetitorNames,
   latestWorkflowReview,
@@ -1965,7 +1966,13 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
-  const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const workspaceMonthlyBuckets=buildEligibleMonthlyBuckets(records.rows,{purpose:"workspace_analysis"});
+  const insights=buildReportInsights({
+    rows:records.rows,
+    monthBuckets:workspaceMonthlyBuckets,
+    metricDefinitions:state.metrics,
+    truncated:records.truncated
+  });
   const clientEligibility=summarizeRecordUseEligibility(records.rows,{purpose:"client_reporting"});
   const clientEligibilityReasons=Object.entries(clientEligibility.reasons).map(([reason,count])=>
     esc(reason.replace(/_/g," "))+" · "+esc(count.toLocaleString("en-IN"))
