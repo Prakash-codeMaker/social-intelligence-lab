@@ -108,3 +108,12 @@ test("staging scheduler cannot target production and writes only the isolated st
   assert.match(agency, /alert\.entityKey/);
   assert.match(agency, /alert\.metricKey/);
 });
+
+test("scheduled runner validates cadence and makes run-summary inserts concurrency-idempotent", async () => {
+  const runner = await read("packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js");
+  assert.match(runner, /schedule\.cadence !== config\.cadence/);
+  assert.match(runner, /runFingerprint = sha256/);
+  assert.match(runner, /const runEventId = deterministicMonitoringEventId\(runFingerprint\)/);
+  assert.match(runner, /ON CONFLICT \(audit_event_id\) DO NOTHING/);
+  assert.match(runner, /returning audit_event_id/i);
+});
