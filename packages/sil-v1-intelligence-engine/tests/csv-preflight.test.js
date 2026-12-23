@@ -230,10 +230,16 @@ test("CSV preflight validates record rights, explicit permitted uses, expiry and
   assert.equal(valid.prepared[0].expires_at, "2027-12-31T00:00:00.000Z");
   assert.equal(valid.prepared[0].license_reference, "license:one");
 
+  const fractional = Object.fromEntries(headers.map((h,i)=>[h,values[i]]));
+  fractional.expires_at = "2027-12-31T23:59:59.123Z";
+  const fractionalResult = await prepareCsvImport(toCsv(fractional),dataset,{metrics,organization,workspace});
+  assert.equal(fractionalResult.prepared[0].expires_at, "2027-12-31T23:59:59.123Z");
+
   for (const [field,value,pattern] of [
     ["rights_status","third_party",/rights_status must be/],
     ["permitted_uses","workspace_analysis;admin",/permitted_uses may contain only/],
     ["expires_at","2027-02-30",/expires_at must be a real ISO date/],
+    ["expires_at","2027-12-31T23:59:59.1234Z",/expires_at must be a real ISO date/],
     ["license_reference","x".repeat(501),/license_reference must be 500 characters or fewer/]
   ]) {
     const row=Object.fromEntries(headers.map((h,i)=>[h,values[i]]));
