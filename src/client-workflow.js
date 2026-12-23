@@ -159,7 +159,8 @@ function validTimestamp(value) {
 export function reportDeliveryStatus(report, events = [], imports = [], datasets = []) {
   if (!report?.report_id) return "missing_report";
 
-  const related = events.filter(event => String(event?.target_id ?? "") === String(report.report_id));
+  const related = events.filter(event => event?.target_type === "saved_report" &&
+    String(event?.target_id ?? "") === String(report.report_id));
   const review = latestWorkflowReview(related);
   if (!review) return "pending_review";
   if (review.metadata.decision !== "approved") return "changes_requested";
@@ -170,6 +171,14 @@ export function reportDeliveryStatus(report, events = [], imports = [], datasets
   if (!generated) return "awaiting_generation";
   if (String(generated.metadata?.review_event_id ?? "") !== String(review.audit_event_id ?? "")) {
     return "review_changed";
+  }
+
+  const approvedSnapshotSha256 = String(review.metadata?.dataset_snapshot_sha256 ?? "");
+  const generatedSnapshotSha256 = String(generated.metadata?.review_snapshot_sha256 ?? "");
+  if (!/^[a-f0-9]{64}$/i.test(approvedSnapshotSha256) ||
+      !/^[a-f0-9]{64}$/i.test(generatedSnapshotSha256) ||
+      generatedSnapshotSha256 !== approvedSnapshotSha256) {
+    return "snapshot_mismatch";
   }
   if (generated.metadata?.partial === true || Number(generated.metadata?.record_count ?? 0) < 1) {
     return "incomplete";
