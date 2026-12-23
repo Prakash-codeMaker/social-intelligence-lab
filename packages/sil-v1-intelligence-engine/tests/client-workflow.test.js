@@ -449,7 +449,9 @@ test("country-only source geography is retained but not mapped", () => {
   const result = buildGeographicCoverage([{ ...base, dimensions: { geography: geo }, permitted_uses: ["workspace_analysis"], rights_status: "authorized" }]);
   assert.equal(result.rows_with_geography, 1);
   assert.equal(result.rows_without_coordinates, 1);
-  assert.equal(result.unique_countries, 0);
+  assert.equal(result.unique_countries, 1);
+  assert.deepEqual(result.countries.map(country => [country.country_code, country.record_count]), [["NZ", 1]]);
+  assert.equal(result.unique_points, 0);
   assert.equal(result.map_available, false);
 });
 
