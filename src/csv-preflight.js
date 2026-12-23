@@ -158,8 +158,11 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     const metricValue=metricRaw===""?Number.NaN:Number(metricRaw);
     const metricUnit=val(row,"metric_unit","unit");
     const start=val(row,"period_start","date"),end=val(row,"period_end","date");
-    const dataScope=val(row,"data_scope","scope");
+    const rawDataScope=val(row,"data_scope","scope");
     const sourceReference=val(row,"source_reference");
+    const isSyntheticDemo=rawDataScope.toLowerCase()==="synthetic_demo_only"
+      || /^SYNTHETIC-DEMO-NOT-REAL/i.test(sourceReference);
+    const dataScope=isSyntheticDemo?"synthetic_demo_only":rawDataScope.toLowerCase();
     const problems=[],problemFields=[];
     if(!platform){problems.push("platform is required");problemFields.push("platform");}
     if(!entityName){problems.push("entity_name is required");problemFields.push("entity_name");}
@@ -184,7 +187,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     if(Number.isNaN(observedDate.getTime())){const problems=["observed_at must be a valid date-time"];errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:["observed_at"],problems});continue;}
     const sampleRaw=val(row,"sample_size"),sample=sampleRaw?Number(sampleRaw):null;
     if(sample!==null&&(!Number.isInteger(sample)||sample<1)){const problems=["sample_size must be a positive whole number"];errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:["sample_size"],problems});continue;}
-    if(dataScope==="synthetic_demo_only"||String(val(row,"source_reference")||"").startsWith("SYNTHETIC-DEMO-NOT-REAL"))syntheticDemoRows++;
+    if(isSyntheticDemo)syntheticDemoRows++;
     const metadataFields=[],metadataProblems=[];
     if(!val(row,"source_reference")){missingSourceReference++;metadataFields.push("source_reference");metadataProblems.push("source_reference is missing");}
     if(sample===null){missingSampleSize++;metadataFields.push("sample_size");metadataProblems.push("sample_size is missing");}
