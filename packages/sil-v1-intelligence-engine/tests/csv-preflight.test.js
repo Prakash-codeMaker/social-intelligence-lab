@@ -114,13 +114,19 @@ test("import rejects zero sample sizes while preserving zero-valued metric obser
   const result = await prepareCsvImport(csv, dataset, { metrics, organization, workspace });
   assert.equal(result.prepared.length, 0);
   assert.equal(result.rejectedRows[0].fields.includes("sample_size"), true);
-  assert.match(result.errors.join(" "), /sample_size must be a positive whole number/);
+  assert.match(result.errors.join(" "), /sample_size must be a positive safe whole number/);
 
   const validZeroMetric = csv.replace(",owned,0", ",owned,1");
   const accepted = await prepareCsvImport(validZeroMetric, dataset, { metrics, organization, workspace });
   assert.equal(accepted.prepared.length, 1);
   assert.equal(accepted.prepared[0].metric_value, 0);
   assert.equal(accepted.prepared[0].sample_size, 1);
+
+  const unsafeSample = csv.replace(",owned,0", ",owned,9007199254740992");
+  const unsafe = await prepareCsvImport(unsafeSample, dataset, { metrics, organization, workspace });
+  assert.equal(unsafe.prepared.length, 0);
+  assert.equal(unsafe.rejectedRows[0].fields.includes("sample_size"), true);
+  assert.match(unsafe.errors.join(" "), /sample_size must be a positive safe whole number/);
 });
 
 
