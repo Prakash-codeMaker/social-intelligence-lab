@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
 import { worldLandPath, WORLD_LAND_VIEWBOX } from "./world-land.js";
-import { prepareCsvImport } from "./csv-preflight.js";
+import { prepareCsvImport, buildDatasetExportCsv } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -1288,7 +1288,7 @@ async function importCSV(form,preflight) {
   toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows rejected.");
 }
 function downloadTemplate() {
-  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference,geo_country_code,geo_country_name,geo_admin1_name,geo_admin1_code,geo_locality_name,geo_latitude,geo_longitude,geo_precision,geo_source_type,geo_source_reference,geo_observed_at,geo_usage_permission";
+  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,geo_country_code,geo_country_name,geo_admin1_name,geo_admin1_code,geo_locality_name,geo_latitude,geo_longitude,geo_precision,geo_source_type,geo_source_reference,geo_observed_at,geo_usage_permission";
   downloadFile("social-intelligence-import-template.csv",header+"\n","text/csv;charset=utf-8");
 }
 function downloadDemoCSV() {
@@ -1313,29 +1313,15 @@ function downloadFile(name,content,type) {
 }
 async function exportDataset(datasetId) {
   const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
-  const rows=await query(neon.from("dataset_records").select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,collection_method,source_reference").eq("dataset_id",datasetId).order("period_start",{ascending:false}).limit(500));
-  const headers=["platform","entity_type","entity_name","entity_key","topic_key","metric_key","metric_value","metric_unit","period_start","period_end","observed_at","sample_size","data_scope","rights_status","collection_method","source_reference"];
-  const csv=[headers.join(","),...rows.map(r=>headers.map(h=>'"'+String(r[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
+  const rows=await query(neon.from("dataset_records")
+    .select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,dimensions")
+    .eq("dataset_id",datasetId)
+    .order("period_start",{ascending:false})
+    .limit(500));
+  const csv=buildDatasetExportCsv(rows);
   downloadFile(slugify(dataset?.name||"dataset")+"-latest-500.csv",csv,"text/csv;charset=utf-8");
-  toast("Exported "+rows.length+" records with metric and source metadata.");
+  toast("Exported "+rows.length+" records with rights, permitted-use, expiry and source-geography metadata.");
 }
-
-async function fetchReportRows(datasetId,cap=10000) {
-  const fields="record_id,record_fingerprint,import_id,source_connection_id,platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,collected_at,sample_size,data_scope,collection_method,coverage_note,quality_score,quality_flags,rights_status,permitted_uses,license_reference,source_reference,raw_content_retained,expires_at,dimensions,created_at";
-  const rows=[];
-  const pageSize=500;
-  for(let offset=0;offset<cap;offset+=pageSize){
-    const page=await query(neon.from("dataset_records").select(fields)
-      .eq("dataset_id",datasetId)
-      .order("period_start",{ascending:false})
-      .order("observed_at",{ascending:false})
-      .range(offset,Math.min(offset+pageSize,cap)-1));
-    rows.push(...page);
-    if(page.length<pageSize) return {rows,truncated:false};
-  }
-  return {rows,truncated:true};
-}
-
 function uniqueValues(values) {
   return Array.from(new Set(values.filter(v=>v!==null&&v!==undefined&&v!=="").map(v=>String(v)))).sort();
 }
