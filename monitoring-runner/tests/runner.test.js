@@ -92,7 +92,7 @@ function makeFakePoolClass(state) {
         return { rows: observations, rowCount: observations.length };
       }
       if (sql.includes("monitoring.alert.detected")) {
-        const [eventId, orgId, workspaceId, actor, , targetId, metadata] = params;
+        const [eventId, orgId, workspaceId, actor, targetId, metadata] = params;
         if (state.events.some(event => event.audit_event_id === eventId)) return { rows: [], rowCount: 0 };
         state.events.push({
           audit_event_id: eventId, org_id: orgId, workspace_id: workspaceId, actor_subject: actor,
@@ -102,12 +102,12 @@ function makeFakePoolClass(state) {
         return { rows: [{ audit_event_id: eventId }], rowCount: 1 };
       }
       if (sql.includes("monitoring.run.completed")) {
-        const [eventId, orgId, workspaceId, actor, , metadata] = params;
+        const [eventId, orgId, workspaceId, actor, targetId, metadata] = params;
         if (state.events.some(event => event.audit_event_id === eventId)) return { rows: [], rowCount: 0 };
         state.events.push({
           audit_event_id: eventId, org_id: orgId, workspace_id: workspaceId, actor_subject: actor,
           action: "monitoring.run.completed", target_type: "monitoring_rule",
-          target_id: REPORT, metadata: JSON.parse(metadata)
+          target_id: targetId, metadata: JSON.parse(metadata)
         });
         return { rows: [{ audit_event_id: eventId }], rowCount: 1 };
       }
