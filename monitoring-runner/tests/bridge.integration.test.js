@@ -145,3 +145,15 @@ test("bridge rejects unknown origins and non-JSON submissions",async()=>{
  assert.equal(typeResponse.statusCode,415);
  assert.equal(state.queries.length,0);
 });
+
+test("bridge rejects non-canonical UUIDs and oversized request bodies before database access",async()=>{
+ const state={rules:[],events:[],queries:[]};
+ const handler=createMonitoringBridgeHandler({env:env(),PoolClass:poolClass(state),fetchImpl:fetchMember()});
+ const invalid=request("POST",{...body,workspace_id:"x".repeat(36)});
+ const invalidResponse=response();await handler(invalid,invalidResponse);
+ assert.equal(invalidResponse.statusCode,400);
+ const oversized=request("POST",body);oversized.headers["content-length"]="9000";
+ const oversizedResponse=response();await handler(oversized,oversizedResponse);
+ assert.equal(oversizedResponse.statusCode,413);
+ assert.equal(state.queries.length,0);
+});
