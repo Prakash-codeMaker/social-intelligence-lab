@@ -82,18 +82,29 @@ The platform schedule is daily at 10:00 Asia/Kolkata. It checks each saved rule 
 
 ## CI evidence
 
-Latest code-tested commit: `8fe76fa68dd4c6a64b927e7b566d2e81de6d97c5` (2026-12-23).
+Latest code-validated branch head: `8604800c44a950279c6f95147431abf2e7550e16` (2026-12-23).
 
-- Push workflow run [#51255524347](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51255524347) passed.
-- Pull-request workflow run [#51255532360](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51255532360) passed.
+- Push workflow run [#51258210589](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258210589) passed.
+- Pull-request workflow run [#51258217397](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258217397) passed.
 - Standalone runner integration tests: **25 passed, 0 failed**.
-- Intelligence engine tests: **131 passed, 0 failed**.
+- Intelligence engine and workflow tests: **139 passed, 0 failed**.
 - Agency Desk JavaScript syntax checks and the synthetic demo passed.
-- Runner regression coverage includes staging-mode enforcement, restricted database identity, fixture-only override, the 10,000-row hard stop, truthful dry-run counters, and overlapping invocation idempotency.
-- Bridge regression coverage includes unavailable source membership verification, incorrect bridge database identity, timeout configuration, request idempotency, per-user daily cap, and status ownership.
-- Runner database statements have a 25-second server deadline and 30-second client query timeout. Bridge membership verification is bounded to 7 seconds; bridge database statements have a 7-second server deadline and 8-second client timeout.
+- The Agency Desk onboarding now uses five milestones. It does not reach 100% when a report brief is merely saved; it requires a current analyst approval linked to a generated Evidence Passport. Later reviews, imports and report/dataset edits invalidate that milestone until the current evidence is reviewed and regenerated.
+- Regression tests cover stale approvals, changed evidence, incomplete report generations and ensuring monitoring rules do not count as customer report briefs.
+- Source and protected-preview copies of `agency.js` and `client-workflow.js` are synchronized and checked by CI.
 
-These checks validate code paths and synthetic fixtures. They do **not** constitute manual browser QA, a live Vercel schedule execution, or a deployed staging verification. The isolated runner project was re-checked on 2026-12-23 and still has zero deployments and no assigned domain. Its previous deployment attempt was rejected by the Vercel free-deploys-per-day quota with a 24-hour retry window; do not retry until that window clears.
+These checks validate code paths and synthetic fixtures. They do **not** constitute an authenticated customer journey, manual browser QA, a live Vercel schedule execution, or a deployed staging verification.
+
+## Preview alignment and remaining gates
+
+The last Vercel deployment-history audit on 2026-12-23 found:
+- Agency Desk UI Preview `sil-agency-ui-preview`: READY at commit `e79fa16d6b0f9d1a13cfa29fece40e5c92c50fd6`.
+- Staging API Preview `social-intelligence-lab-staging-api`: READY at commit `0cfc4f65c58745fa49b42c17acbf2ae39cf86f6f`.
+- Current reviewed branch head: `8604800c44a950279c6f95147431abf2e7550e16`.
+- The UI and API previews are therefore not commit-aligned with each other or the current branch head.
+- Dedicated runner project `sil-monitoring-staging-runner`: zero deployments, no latest deployment and no assigned domain.
+
+The Vercel free-deploys-per-day rejection window and unconfirmed runner Root Directory remain separate pre-deploy blockers. Do not claim the staging scheduler or end-to-end customer pilot is live until a reviewed branch Preview is deployed, the UI/API commits match, authenticated workflow tests pass, and the runner's separate gate is completed.
 
 ## References
 
