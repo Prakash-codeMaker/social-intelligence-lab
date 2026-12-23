@@ -4,6 +4,8 @@ import {
   parseCompetitorNames,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
+  normalizeSourceGeography,
+  buildGeographicCoverage,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
@@ -361,4 +363,94 @@ test("evidence network validates display limits and reports omitted high-cardina
   const network = buildEvidenceNetwork({ rows, maxEntities: 2 });
   assert.equal(network.entities.length, 2);
   assert.equal(network.omittedRecords, 2);
+});
+
+const validGeoCsvRow = {
+  geo_country_code: "IN", geo_country_name: "India", geo_admin1_name: "Maharashtra",
+  geo_admin1_code: "MH", geo_locality_name: "Pune", geo_latitude: "18.520", geo_longitude: "73.856",
+  geo_precision: "locality_centroid", geo_source_type: "customer_export",
+  geo_source_reference: "customer-export:regions-2026-12.csv#row-14",
+  geo_observed_at: "2026-12-20T10:30:00Z", geo_usage_permission: "workspace_analysis"
+};
+
+test("normalizes explicit source geography as a declared, unverified centroid", () => {
+  const result = normalizeSourceGeography(validGeoCsvRow);
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.geography.schema, "sil/geography/v1");
+  assert.equal(result.geography.country_code, "IN");
+  assert.equal(result.geography.latitude, 18.52);
+  assert.equal(result.geography.longitude, 73.856);
+  assert.equal(result.geography.coordinate_reference_system, "WGS84");
+  assert.equal(result.geography.precision, "locality_centroid");
+  assert.equal(result.geography.source_assertion, "customer_declared");
+  assert.equal(result.geography.independently_verified, false);
+});
+
+test("source geography requires provenance, paired coordinates and centroid precision", () => {
+  const missingSource = normalizeSourceGeography({ ...validGeoCsvRow, geo_source_reference: "" });
+  assert.ok(missingSource.problems.some(message => /geo_source_reference is required/.test(message)));
+  const loneLatitude = normalizeSourceGeography({ ...validGeoCsvRow, geo_longitude: "" });
+  assert.ok(loneLatitude.problems.some(message => /must be supplied together/.test(message)));
+  const noPrecision = normalizeSourceGeography({ ...validGeoCsvRow, geo_precision: "" });
+  assert.ok(noPrecision.problems.some(message => /coordinates require/.test(message)));
+});
+
+test("source geography rejects invalid coordinate ranges and excess precision", () => {
+  const tooFar = normalizeSourceGeography({ ...validGeoCsvRow, geo_latitude: "91.0" });
+  assert.ok(tooFar.problems.some(message => /between -90 and 90/.test(message)));
+  const overPrecise = normalizeSourceGeography({ ...validGeoCsvRow, geo_longitude: "73.8561" });
+  assert.ok(overPrecise.problems.some(message => /no more than 3 decimal places/.test(message)));
+});
+
+test("geographic coverage maps only explicit, permitted, non-synthetic centroids", () => {
+  const geo = normalizeSourceGeography(validGeoCsvRow).geography;
+  const rows = [
+    { ...base, entity_name: "Brand A", metric_value: 10, dimensions: { geography: geo }, permitted_uses: ["workspace_analysis"], rights_status: "customer_owned" },
+    { ...base, entity_name: "Brand B", metric_value: 12, dimensions: { geography: geo }, permitted_uses: ["workspace_analysis"], rights_status: "customer_owned" },
+    { ...base, entity_name: "Brand C", metric_value: 15, dimensions: { geography: { ...geo, usage_permission: "none" } }, permitted_uses: ["workspace_analysis"], rights_status: "customer_owned" },
+    { ...base, entity_name: "Brand D", metric_value: 18, dimensions: { geography: geo }, permitted_uses: ["workspace_analysis"], rights_status: "restricted" },
+    { ...base, entity_name: "Brand E", metric_value: 99, data_scope: "synthetic_demo_only", dimensions: { geography: geo }, permitted_uses: ["workspace_analysis"], rights_status: "customer_owned" },
+    { ...base, entity_name: "Brand F", metric_value: 20, dimensions: { geography: { ...geo, latitude: 200 } }, permitted_uses: ["workspace_analysis"], rights_status: "customer_owned" }
+  ];
+  const result = buildGeographicCoverage(rows, { purpose: "workspace_analysis" });
+  assert.equal(result.rows_with_geography, 5);
+  assert.equal(result.map_eligible_rows, 2);
+  assert.equal(result.unique_points, 1);
+  assert.equal(result.points[0].record_count, 2);
+  assert.equal(result.permission_denied_rows, 2);
+  assert.equal(result.synthetic_rows_excluded, 1);
+  assert.equal(result.invalid_geography_rows, 1);
+  assert.equal(result.map_available, true);
+});
+
+test("geographic coverage enforces client reporting permission and rights status", () => {
+  const geo = normalizeSourceGeography({ ...validGeoCsvRow, geo_usage_permission: "client_reporting" }).geography;
+  const allowed = { ...base, dimensions: { geography: geo }, permitted_uses: ["workspace_analysis", "client_reporting"], rights_status: "customer_owned" };
+  const researchOnly = { ...base, dimensions: { geography: geo }, permitted_uses: ["workspace_analysis", "client_reporting"], rights_status: "research_only" };
+  const workspaceOnly = { ...base, dimensions: { geography: { ...geo, usage_permission: "workspace_analysis" } }, permitted_uses: ["workspace_analysis"], rights_status: "customer_owned" };
+  const result = buildGeographicCoverage([allowed, researchOnly, workspaceOnly], { purpose: "client_reporting" });
+  assert.equal(result.map_eligible_rows, 1);
+  assert.equal(result.permission_denied_rows, 2);
+});
+
+test("country-only source geography is retained but not mapped", () => {
+  const geo = normalizeSourceGeography({
+    geo_country_code: "NZ", geo_country_name: "New Zealand",
+    geo_source_type: "licensed_dataset", geo_source_reference: "license://region-table/42",
+    geo_observed_at: "2026-12-01", geo_usage_permission: "workspace_analysis"
+  }).geography;
+  const result = buildGeographicCoverage([{ ...base, dimensions: { geography: geo }, permitted_uses: ["workspace_analysis"], rights_status: "authorized" }]);
+  assert.equal(result.rows_with_geography, 1);
+  assert.equal(result.rows_without_coordinates, 1);
+  assert.equal(result.unique_countries, 0);
+  assert.equal(result.map_available, false);
+});
+
+test("geography is part of the deterministic snapshot manifest", () => {
+  const geo = normalizeSourceGeography(validGeoCsvRow).geography;
+  const first = [{ record_id: "geo-1", metric_value: 10, dimensions: { geography: geo, extra: { z: 2, a: 1 } } }];
+  const reordered = [{ record_id: "geo-1", metric_value: 10, dimensions: { extra: { a: 1, z: 2 }, geography: { ...geo } } }];
+  assert.deepEqual(buildReviewSnapshotManifest(first), buildReviewSnapshotManifest(reordered));
+  const changed = [{ ...first[0], dimensions: { geography: { ...geo, latitude: 18.521 }, extra: { z: 2, a: 1 } } }];
+  assert.notDeepEqual(buildReviewSnapshotManifest(first), buildReviewSnapshotManifest(changed));
 });
