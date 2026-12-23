@@ -303,3 +303,16 @@ test("organization switching clears prior workspace choices before loading the n
   assert.match(block, /workspaceSelectionSequence\+\+; workspaceLoadSequence\+\+/);
   assert.match(block, /await loadOrganizationWorkspaces\(null\)/);
 });
+
+test("workspace and organization labels update immediately while their data is loading", async () => {
+  const agency = await read("src/agency.js");
+  const orgStart = agency.indexOf("async function switchOrganization(");
+  const orgEnd = agency.indexOf("\nasync function switchWorkspace(", orgStart);
+  const orgSwitch = agency.slice(orgStart, orgEnd);
+  const workspaceStart = orgEnd;
+  const workspaceEnd = agency.indexOf("\nfunction renderWorkspaceLoadError(", workspaceStart);
+  const workspaceSwitch = agency.slice(workspaceStart, workspaceEnd);
+  assert.match(orgSwitch, /syncWorkspaceSelectors\(\); syncWorkspaceIdentity\(\);/);
+  assert.match(workspaceSwitch, /syncWorkspaceSelectors\(\); syncWorkspaceIdentity\(\);/);
+  assert.match(agency, /state\.workspace=workspaces\.find\(item=>item\.workspace_id===preferredWorkspaceId\)\|\|workspaces\[0\];\s*state\.monitoringBridgeRequest=null;\s*syncWorkspaceSelectors\(\); syncWorkspaceIdentity\(\);/);
+});
