@@ -100,7 +100,7 @@ AS $function$
         'record_count', r.record_count,
         'partial', r.partial,
         'version_lock_strategy', 'database_advisory_xact_lock',
-        'chain_hash_canonicalization', 'PostgreSQL jsonb::text encoded as UTF-8; SHA-256',
+        'chain_hash_canonicalization', 'PostgreSQL jsonb::text UTF-8 SHA-256',
         'history_schema', 'social-intelligence-lab/report-version/v2'
       ) AS event_metadata
     FROM receipt r
