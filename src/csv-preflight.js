@@ -1,3 +1,5 @@
+import { normalizeSourceGeography } from "./client-workflow.js";
+
 function parseCSV(text) {
   if (typeof text !== "string") throw new TypeError("CSV content must be text.");
   if (text.length > 5 * 1024 * 1024) throw new Error("CSV files are limited to 5 MB in this beta.");
@@ -140,13 +142,14 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
   if(rawRows.length>2000) throw new Error("This beta supports up to 2,000 rows per import.");
   if(!dataset?.dataset_id||!organization?.org_id||!workspace?.workspace_id) throw new Error("Select a valid dataset and workspace.");
   const metricKeys=new Set(metrics.map(m=>m.metric_key));
-  const knownColumns=new Set(["platform","platform_name","entity_type","entity_name","brand","creator","topic","entity_key","topic_key","metric_key","metric_value","value","metric_unit","unit","period_start","date","period_end","observed_at","sample_size","data_scope","scope","source_reference"]);
+  const knownColumns=new Set(["platform","platform_name","entity_type","entity_name","brand","creator","topic","entity_key","topic_key","metric_key","metric_value","value","metric_unit","unit","period_start","date","period_end","observed_at","sample_size","data_scope","scope","source_reference","geo_country_code","geo_country_name","geo_admin1_name","geo_admin1_code","geo_locality_name","geo_latitude","geo_longitude","geo_precision","geo_source_type","geo_source_reference","geo_observed_at","geo_usage_permission"]);
   const unknownColumns=(rawRows.headers||[]).filter(header=>!knownColumns.has(header));
   const rawContentColumns=unknownColumns.filter(header=>/(caption|comment|post.?text|raw.?text|message|password|access.?token|email)/i.test(header));
   const entityTypes=new Set(["brand","product","creator","topic","campaign","content_group","audience_segment","other"]);
   const prepared=[],errors=[],seenFingerprints=new Set(),reviewRows=[],rejectedRows=[],metadataRows=[];
   let duplicateRowsInFile=0,missingSourceReference=0,missingSampleSize=0,defaultedObservedAt=0;
   let longReportingPeriods=0,futureReportingPeriods=0,observationBeforePeriod=0,syntheticDemoRows=0;
+  let geographicRows=0,geographicCoordinateRows=0,geographicWorkspaceRows=0,geographicClientRows=0,geographicCountryOnlyRows=0;
   const today=new Date().toISOString().slice(0,10);
   for(let i=0;i<rawRows.length;i++){
     const row=rawRows[i],line=rawRows.lineNumbers?.[i]??i+2;
@@ -164,6 +167,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
       || /^SYNTHETIC-DEMO-NOT-REAL/i.test(sourceReference);
     const dataScope=isSyntheticDemo?"synthetic_demo_only":rawDataScope.toLowerCase();
     const problems=[],problemFields=[];
+    const geographyResult=normalizeSourceGeography(row);
     if(!platform){problems.push("platform is required");problemFields.push("platform");}
     if(!entityName){problems.push("entity_name is required");problemFields.push("entity_name");}
     if(!entityTypes.has(entityType)){problems.push("entity_type must be a supported value");problemFields.push("entity_type");}
@@ -174,6 +178,8 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     if(!validDate(end)){problems.push("period_end must be a real YYYY-MM-DD date");problemFields.push("period_end");}
     if(validDate(start)&&validDate(end)&&end<start){problems.push("period_end cannot precede period_start");problemFields.push("period_start","period_end");}
     if(!dataScope){problems.push("data_scope is required");problemFields.push("data_scope");}
+    problems.push(...geographyResult.problems);
+    problemFields.push(...geographyResult.fields);
     if(entityName.length>180){problems.push("entity_name must be 180 characters or fewer");problemFields.push("entity_name");}
     if(metricUnit.length>48){problems.push("metric_unit must be 48 characters or fewer");problemFields.push("metric_unit");}
     if(dataScope.length>220){problems.push("data_scope must be 220 characters or fewer");problemFields.push("data_scope");}
@@ -206,11 +212,18 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
       period_start:start,period_end:end,observed_at:observedDate.toISOString(),
       sample_size:sample,data_scope:dataScope,collection_method:"customer_upload",
       coverage_note:"Customer-supplied aggregate metric; source coverage is not independently verified.",
-      quality_score:null,rights_status:"customer_owned",permitted_uses:["workspace_analysis"],
+      quality_score:null,rights_status:"customer_owned",permitted_uses:geographyResult.geography?.usage_permission==="client_reporting"?["workspace_analysis","client_reporting"]:["workspace_analysis"],
       license_reference:null,source_reference:sourceReference||null,
       raw_content_retained:false,expires_at:null,
-      dimensions:{},quality_flags:{origin:"customer_upload",source_claims_unverified:true}
+      dimensions:geographyResult.geography?{geography:geographyResult.geography}:{},quality_flags:{origin:"customer_upload",source_claims_unverified:true}
     };
+    if(geographyResult.geography){
+      geographicRows++;
+      if(geographyResult.geography.latitude!==null&&geographyResult.geography.longitude!==null)geographicCoordinateRows++;
+      else geographicCountryOnlyRows++;
+      if(geographyResult.geography.usage_permission==="workspace_analysis")geographicWorkspaceRows++;
+      if(geographyResult.geography.usage_permission==="client_reporting")geographicClientRows++;
+    }
     normalized.record_fingerprint=await sha256(JSON.stringify(normalized));
     if(seenFingerprints.has(normalized.record_fingerprint)){duplicateRowsInFile++;continue;}
     seenFingerprints.add(normalized.record_fingerprint);
@@ -237,6 +250,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
   if(unknownColumns.length)add("info","Unrecognized columns will be ignored",unknownColumns.length+" column(s) are not part of the import schema: "+unknownColumns.join(", ")+". Their values are not sent to the database.");
   if(rawContentColumns.length)add("review","The file contains non-metric content columns",rawContentColumns.join(", ")+" will be ignored. Remove raw post text, captions, comments, credentials or personal information from the source file before sharing it.");
   if(syntheticDemoRows)add("review","Synthetic demonstration rows detected",syntheticDemoRows+" rows are explicitly marked as fabricated demo data. Use them only for workflow testing, never as client results or real performance evidence.");
+  if(geographicRows)add("info","Source geography supplied",geographicRows+" rows carry source-declared geography; "+geographicCoordinateRows+" have centroid coordinates. Only rows explicitly permitted for the selected purpose may appear on maps. SIL does not geocode entity names.");
   if(duplicateRowsInFile)add("info","Repeated rows inside this file",duplicateRowsInFile+" repeated rows will be skipped.");
   if(missingSourceReference)add("review","Source references are missing",missingSourceReference+" valid rows have no source reference. Add export references where available.");
   if(missingSampleSize)add("review","Sample-size context is missing",missingSampleSize+" valid rows have no sample_size. Their representativeness cannot be assessed from the import.");
@@ -251,6 +265,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     stats:{totalRows:rawRows.length,validUniqueRows:prepared.length,duplicateRowsInFile,rejectedRows:errors.length,
       missingSourceReference,missingSampleSize,defaultedObservedAt,longReportingPeriods,futureReportingPeriods,
       observationBeforePeriod,potentialOutliers:outlierLines.size,syntheticDemoRows,unknownColumns,rawContentColumns,alerts,
-      previewRows:reviewRows.slice(0,8).map(({line,record})=>({line,platform:record.platform,entity:record.entity_name,metric:record.metric_key,value:record.metric_value,unit:record.metric_unit,period:record.period_start+" to "+record.period_end,source:record.source_reference||"Not supplied"}))}
+      geographicRows,geographicCoordinateRows,geographicWorkspaceRows,geographicClientRows,geographicCountryOnlyRows,
+      previewRows:reviewRows.slice(0,8).map(({line,record})=>({line,platform:record.platform,entity:record.entity_name,metric:record.metric_key,value:record.metric_value,unit:record.metric_unit,period:record.period_start+" to "+record.period_end,source:record.source_reference||"Not supplied",geography:record.dimensions?.geography?.country_name||record.dimensions?.geography?.country_code||"Not supplied"}))}
   };
 }
