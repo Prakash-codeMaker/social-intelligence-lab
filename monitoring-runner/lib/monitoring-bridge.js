@@ -23,7 +23,7 @@ function isAllowedOrigin(origin) {
     const host = url.hostname.toLowerCase();
     return host === "sil-agency-ui-preview.vercel.app"
       || host === "sil-agency-ui-preview-im-prakashs-projects.vercel.app"
-      || /^sil-agency-ui-preview-[a-z0-9]+-im-prakashs-projects\.vercel\.app$/.test(host);
+      || /^sil-agency-ui-preview-[a-z0-9-]+-im-prakashs-projects\.vercel\.app$/.test(host);
   } catch {
     return false;
   }
