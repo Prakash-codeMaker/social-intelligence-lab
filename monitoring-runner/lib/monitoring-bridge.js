@@ -31,20 +31,32 @@ function isAllowedOrigin(origin) {
 
 function parseBearerJwt(value) {
   const match = String(value ?? "").match(/^Bearer\s+([A-Za-z0-9._~-]+)$/i);
-  if (!match) throw new Error("A signed-in Neon JWT is required.");
+  if (!match) {
+    const error = new Error("A signed-in Neon JWT is required.");
+    error.statusCode = 401;
+    throw error;
+  }
   const token = match[1];
   const parts = token.split(".");
-  if (parts.length !== 3) throw new Error("A signed-in Neon JWT is required.");
+  if (parts.length !== 3) {
+    const error = new Error("A signed-in Neon JWT is required.");
+    error.statusCode = 401;
+    throw error;
+  }
   let payload;
   try {
     payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
   } catch {
-    throw new Error("The sign-in token is malformed.");
+    const error = new Error("The sign-in token is malformed.");
+    error.statusCode = 401;
+    throw error;
   }
   if (typeof payload.sub !== "string" || !payload.sub.trim()
       || payload.role !== "authenticated"
       || !Number.isFinite(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) {
-    throw new Error("A current authenticated user token is required.");
+    const error = new Error("A current authenticated user token is required.");
+    error.statusCode = 401;
+    throw error;
   }
   return { token, subject: payload.sub };
 }
@@ -153,7 +165,7 @@ export function createMonitoringBridgeHandler({
 } = {}) {
   return async function handler(req, res) {
     const origin = String(req.headers?.origin || "");
-    if (origin && !isAllowedOrigin(origin)) return send(res, 403, { error: "Origin not allowed." });
+    if (!origin || !isAllowedOrigin(origin)) return send(res, 403, { error: "Origin not allowed." });
     if (origin) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
@@ -168,6 +180,19 @@ export function createMonitoringBridgeHandler({
     if (req.method !== "POST" && req.method !== "GET") {
       res.setHeader("Allow", "GET, POST, OPTIONS");
       return send(res, 405, { error: "Method not allowed." });
+    }
+    if (String(env.SIL_MONITORING_STAGING_MODE) !== "true") {
+      return send(res, 503, { error: "Staging bridge is disabled." });
+    }
+    if (req.method === "POST") {
+      const contentLength = Number(req.headers?.["content-length"] || 0);
+      if (Number.isFinite(contentLength) && contentLength > 8192) {
+        return send(res, 413, { error: "Request body is too large." });
+      }
+      const contentType = String(req.headers?.["content-type"] || "");
+      if (!contentType.toLowerCase().startsWith("application/json")) {
+        return send(res, 415, { error: "Content-Type must be application/json." });
+      }
     }
 
     let identity;
@@ -207,6 +232,27 @@ export function createMonitoringBridgeHandler({
           await pool.query("BEGIN");
           try {
             await pool.query("SELECT pg_advisory_xact_lock(hashtext($1))", [auth.subject]);
+            const previous = await pool.query(
+              `SELECT report_id, report_name, report_status, schedule_spec, created_at
+               FROM sil_monitoring_staging.saved_reports
+               WHERE org_id = $1::uuid AND workspace_id = $2::uuid
+                 AND report_config->>'requester_subject' = $3
+                 AND report_config->>'idempotency_key' = $4
+               LIMIT 1`,
+              [STAGING_ORG_ID, STAGING_WORKSPACE_ID, auth.subject, payload.idempotencyKey]
+            );
+            if (previous.rows[0]) {
+              await pool.query("COMMIT");
+              const saved = previous.rows[0];
+              return send(res, 202, {
+                request_id: saved.report_id,
+                rule_name: saved.report_name,
+                status: saved.report_status,
+                schedule: saved.schedule_spec,
+                dataset: "synthetic staging observations only",
+                idempotent_replay: true
+              });
+            }
             const rate = await pool.query(
               `SELECT count(*)::int AS request_count
                FROM sil_monitoring_staging.saved_reports
@@ -245,17 +291,7 @@ export function createMonitoringBridgeHandler({
 
             let saved = inserted.rows[0];
             if (!saved) {
-              const existing = await pool.query(
-                `SELECT report_id, report_name, report_status, schedule_spec, created_at
-                 FROM sil_monitoring_staging.saved_reports
-                 WHERE org_id = $1::uuid AND workspace_id = $2::uuid
-                   AND report_config->>'requester_subject' = $3
-                   AND report_config->>'idempotency_key' = $4
-                 LIMIT 1`,
-                [STAGING_ORG_ID, STAGING_WORKSPACE_ID, auth.subject, payload.idempotencyKey]
-              );
-              saved = existing.rows[0];
-              if (!saved) throw new Error("Idempotent staging request could not be recovered.");
+              throw new Error("Staging request could not be inserted.");
             } else {
               await pool.query(
                 `INSERT INTO sil_monitoring_staging.audit_events
