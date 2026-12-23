@@ -122,3 +122,44 @@ test("import rejects zero sample sizes while preserving zero-valued metric obser
   assert.equal(accepted.prepared[0].metric_value, 0);
   assert.equal(accepted.prepared[0].sample_size, 1);
 });
+
+
+test("synthetic demo markers are normalized case-insensitively before import", async () => {
+  const headers = [
+    "platform", "entity_name", "metric_key", "metric_value", "metric_unit",
+    "period_start", "period_end", "data_scope", "source_reference"
+  ];
+  const base = {
+    platform: "instagram",
+    entity_name: "Demo Brand",
+    metric_key: "post_views",
+    metric_value: "0",
+    metric_unit: "count",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    data_scope: "owned",
+    source_reference: ""
+  };
+  const toCsv = row => [
+    headers.join(","),
+    headers.map(header => row[header] ?? "").join(",")
+  ].join("\n");
+
+  const uppercaseScope = await prepareCsvImport(
+    toCsv({ ...base, data_scope: "SYNTHETIC_DEMO_ONLY" }),
+    dataset,
+    { metrics, organization, workspace }
+  );
+  assert.equal(uppercaseScope.prepared.length, 1);
+  assert.equal(uppercaseScope.prepared[0].data_scope, "synthetic_demo_only");
+  assert.equal(uppercaseScope.stats.syntheticDemoRows, 1);
+
+  const lowercaseReference = await prepareCsvImport(
+    toCsv({ ...base, source_reference: "synthetic-demo-not-real-fixture-1" }),
+    dataset,
+    { metrics, organization, workspace }
+  );
+  assert.equal(lowercaseReference.prepared.length, 1);
+  assert.equal(lowercaseReference.prepared[0].data_scope, "synthetic_demo_only");
+  assert.equal(lowercaseReference.stats.syntheticDemoRows, 1);
+});
