@@ -63,7 +63,9 @@ export function assessRecordUseEligibility(row, { purpose = "workspace_analysis"
   if (purpose === "client_reporting" && rightsStatus === "research_only") {
     return result("research_only");
   }
-  if (row.raw_content_retained === true) return result("raw_content_retained");
+  if (row.raw_content_retained !== false) {
+    return result(row.raw_content_retained === true ? "raw_content_retained" : "raw_content_status_unknown");
+  }
 
   const expiresAtValue = row.expires_at;
   const hasExpiry = expiresAtValue !== null && expiresAtValue !== undefined &&
@@ -84,6 +86,9 @@ export function assessRecordUseEligibility(row, { purpose = "workspace_analysis"
 export function summarizeRecordUseEligibility(rows = [], options = {}) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   const purpose = options.purpose || "workspace_analysis";
+  if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
+    throw new TypeError("Record-use purpose must be workspace_analysis or client_reporting");
+  }
   const asOf = options.asOf ?? new Date();
   const asOfTimestamp = useEvaluationTimestamp(asOf);
   const evaluatedAt = new Date(asOfTimestamp).toISOString();
@@ -699,7 +704,7 @@ export function buildEligibleMonthlyBuckets(rows = [], { purpose = "workspace_an
   for (const row of rows) {
     if (!assessRecordUseEligibility(row, { purpose, asOf }).eligible) continue;
     const month = String(row.period_start || "").slice(0, 7);
-    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
     const value = validMetric(row.metric_value);
     if (value === null) continue;
     const platform = String(row.platform || "").trim();
@@ -708,7 +713,7 @@ export function buildEligibleMonthlyBuckets(rows = [], { purpose = "workspace_an
     const scope = String(row.data_scope || "").trim();
     const method = String(row.collection_method || "").trim();
     if (!platform || !metric || !unit || !scope || !method) continue;
-    const key = [platform, metric, unit, scope, method, month].join("\\u001f");
+    const key = [platform, metric, unit, scope, method, month].join("\u001f");
     if (!buckets.has(key)) {
       buckets.set(key, { platform, metric, unit, scope, method, month, count: 0, sum: 0 });
     }
@@ -902,8 +907,9 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
 
   for (const row of rows) {
     if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-    if (row.data_scope === "synthetic_demo_only" ||
-        String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
+    const scope = String(row.data_scope || "").trim().toLowerCase();
+    const sourceReference = String(row.source_reference || "").trim().toUpperCase();
+    if (scope === "synthetic_demo_only" || sourceReference.startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
       syntheticRowsExcluded += 1;
       continue;
     }
@@ -914,11 +920,8 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
       invalidGeographyRows += 1;
       continue;
     }
-    if (geography.latitude === null || geography.longitude === null) {
-      rowsWithoutCoordinates += 1;
-      continue;
-    }
-    rowsWithCoordinates += 1;
+    const hasCoordinates = geography.latitude !== null && geography.longitude !== null;
+    if (hasCoordinates) rowsWithCoordinates += 1;
     const recordEligibility = assessRecordUseEligibility(row, { purpose, asOf: asOfTimestamp });
     if (!recordEligibility.eligible) {
       if (recordEligibility.reason === "expired" || recordEligibility.reason === "invalid_expiry") {
@@ -929,6 +932,17 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
     }
     if (geography.usage_permission !== purpose) {
       permissionDeniedRows += 1;
+      continue;
+    }
+
+    const countryLabel = geography.country_name || geography.country_code;
+    countryCounts.set(geography.country_code, {
+      country_code: geography.country_code,
+      country_name: countryLabel,
+      record_count: (countryCounts.get(geography.country_code)?.record_count || 0) + 1
+    });
+    if (!hasCoordinates) {
+      rowsWithoutCoordinates += 1;
       continue;
     }
 
@@ -963,12 +977,6 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
     point.source_reference_count += 1;
     if (String(geography.observed_at) < point.observed_from) point.observed_from = geography.observed_at;
     if (String(geography.observed_at) > point.observed_to) point.observed_to = geography.observed_at;
-    const countryLabel = geography.country_name || geography.country_code;
-    countryCounts.set(geography.country_code, {
-      country_code: geography.country_code,
-      country_name: countryLabel,
-      record_count: (countryCounts.get(geography.country_code)?.record_count || 0) + 1
-    });
   }
 
   const mappedPoints = Array.from(points.values()).map(point => ({
