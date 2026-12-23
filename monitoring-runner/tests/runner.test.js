@@ -420,3 +420,51 @@ test("request status is visible only to the authenticated creator and source wor
   assert.equal(status.body.request_id, created.body.request_id);
   assert.equal(status.body.dataset, "synthetic staging observations only");
 });
+
+const BRIDGE_OTHER_USER = "55555555-5555-4555-8555-555555555555";
+
+test("daily request cap is enforced before a bridge insert", async () => {
+  const state = {
+    reports: Array.from({ length: 10 }, (_, index) => ({
+      report_id: "66666666-6666-4666-8666-" + String(index).padStart(12, "0"),
+      config: { requester_subject: BRIDGE_USER }
+    })),
+    events: [], queries: []
+  };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state), fetchImpl: bridgeFetch()
+  });
+  const response = bridgeResponse();
+  await handler(bridgeRequest("POST", bridgeBody()), response);
+  assert.equal(response.statusCode, 429);
+  assert.equal(state.reports.length, 10);
+  assert.equal(state.events.length, 0);
+  assert.ok(state.queries.includes("ROLLBACK"));
+  assert.equal(state.endCount, 1);
+});
+
+test("an authorized colleague cannot read another user's staging request", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state),
+    fetchImpl: async (url, options) => {
+      const parsed = new URL(url);
+      const subject = parsed.searchParams.get("user_subject").slice(3);
+      return {
+        ok: true, status: 200,
+        async json() {
+          return [{ user_subject: subject, member_role: "analyst", org_id: BRIDGE_ORG, workspace_id: BRIDGE_WORKSPACE }];
+        }
+      };
+    }
+  });
+  const created = bridgeResponse();
+  await handler(bridgeRequest("POST", bridgeBody()), created);
+  const otherToken = bridgeToken({ sub: BRIDGE_OTHER_USER });
+  const status = bridgeResponse();
+  await handler(bridgeRequest("GET", {}, {
+    org_id: BRIDGE_ORG, workspace_id: BRIDGE_WORKSPACE, request_id: created.body.request_id
+  }, otherToken), status);
+  assert.equal(status.statusCode, 404);
+  assert.equal(state.reports.length, 1);
+});
