@@ -304,7 +304,7 @@ test("monitoring rules do not count as customer report briefs in onboarding", ()
 });
 
 
-test("evidence network contains only observed entity/metric/platform combinations", () => {
+test("evidence network contains only observed entity/metric/platform/period combinations", () => {
   const rows = [
     { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", metric_value: 10 },
     { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", metric_value: 12 },
@@ -324,7 +324,7 @@ test("evidence network contains only observed entity/metric/platform combination
   assert.equal(network.incompleteRowsExcluded, 1);
   assert.equal(network.entities.length, 2);
   assert.equal(network.platforms.length, 2);
-  assert.ok(network.links.some(link => link.kind === "entity-metric" && link.count === 3));
+  assert.ok(network.links.some(link => link.kind === "entity-metric" && link.count === 2));
   assert.ok(network.links.some(link => link.kind === "metric-platform" && link.count === 3));
 });
 
