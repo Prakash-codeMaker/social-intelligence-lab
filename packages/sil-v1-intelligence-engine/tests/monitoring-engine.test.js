@@ -165,3 +165,26 @@ test("staging fixtures are excluded normally and admitted only by the explicit s
   assert.equal(stagingOnly.triggered, 1);
   assert.equal(stagingOnly.alerts[0].changePercent, 30);
 });
+
+test("isolates the configured dataset and requires an explicitly permitted internal use", () => {
+  const rows = [
+    ...fourPeriods,
+    ...fourPeriods.map(item => ({ ...item, dataset_id: "another-dataset" })),
+    row("2026-12-29", 999, { permitted_uses: [] }),
+    row("2026-12-30", 888, { permitted_uses: ["client_reporting"] })
+  ];
+  const result = evaluateMonitoringRule({ rule: baseRule, rows });
+  assert.equal(result.totalSeries, 1);
+  assert.equal(result.triggered, 1);
+  assert.equal(result.alerts[0].latestValue, 130);
+  assert.equal(result.excludedRows, 2);
+});
+
+test("supports permitted-use JSON and excludes absent or malformed permission declarations", () => {
+  const validJson = fourPeriods.map(item => ({ ...item, permitted_uses: '["internal_analysis"]' }));
+  const invalid = fourPeriods.map(item => ({ ...item, permitted_uses: null }));
+  assert.equal(evaluateMonitoringRule({ rule: baseRule, rows: validJson }).triggered, 1);
+  const blocked = evaluateMonitoringRule({ rule: baseRule, rows: invalid });
+  assert.equal(blocked.triggered, 0);
+  assert.equal(blocked.excludedRows, 4);
+});
