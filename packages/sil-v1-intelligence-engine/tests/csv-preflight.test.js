@@ -169,3 +169,35 @@ test("synthetic demo markers are normalized case-insensitively before import", a
   assert.equal(lowercaseReference.prepared[0].data_scope, "synthetic_demo_only");
   assert.equal(lowercaseReference.stats.syntheticDemoRows, 1);
 });
+
+test("CSV preflight persists valid source-declared geography and explicit permitted uses", async () => {
+  const headers = ["platform","entity_name","metric_key","metric_value","metric_unit","period_start","period_end","data_scope","sample_size",
+    "geo_country_code","geo_country_name","geo_admin1_name","geo_admin1_code","geo_locality_name","geo_latitude","geo_longitude",
+    "geo_precision","geo_source_type","geo_source_reference","geo_observed_at","geo_usage_permission"];
+  const row = ["instagram","Brand","post_views","12","count","2026-12-01","2026-12-07","customer_export","30",
+    "IN","India","Maharashtra","MH","Pune","18.520","73.856","locality_centroid","customer_export",
+    "exports/geo-dec-2026.csv#row-2","2026-12-05T12:00:00Z","client_reporting"];
+  const result = await prepareCsvImport([headers.join(","),row.join(",")].join("\n"),dataset,{metrics,organization,workspace});
+  assert.equal(result.prepared.length, 1);
+  assert.equal(result.prepared[0].dimensions.geography.country_code, "IN");
+  assert.equal(result.prepared[0].dimensions.geography.precision, "locality_centroid");
+  assert.equal(result.prepared[0].dimensions.geography.independently_verified, false);
+  assert.deepEqual(result.prepared[0].permitted_uses, ["workspace_analysis","client_reporting"]);
+  assert.equal(result.stats.geographicRows, 1);
+  assert.equal(result.stats.geographicCoordinateRows, 1);
+  assert.equal(result.stats.geographicClientRows, 1);
+});
+
+test("CSV preflight keeps geography optional and rejects invalid supplied geography", async () => {
+  const baseRow = ["instagram","Brand","post_views","12","count","2026-12-01","2026-12-07","customer_export","30"];
+  const baseHeaders = ["platform","entity_name","metric_key","metric_value","metric_unit","period_start","period_end","data_scope","sample_size"];
+  const withoutGeo = await prepareCsvImport([baseHeaders.join(","),baseRow.join(",")].join("\n"),dataset,{metrics,organization,workspace});
+  assert.equal(withoutGeo.prepared.length, 1);
+  assert.deepEqual(withoutGeo.prepared[0].dimensions, {});
+  const headers = [...baseHeaders,"geo_country_code","geo_country_name","geo_latitude","geo_longitude","geo_precision","geo_source_type","geo_source_reference","geo_observed_at","geo_usage_permission"];
+  const invalid = [...baseRow,"IN","India","91","73.856","country_centroid","customer_export","exports/geo.csv","2026-12-05","workspace_analysis"];
+  const rejected = await prepareCsvImport([headers.join(","),invalid.join(",")].join("\n"),dataset,{metrics,organization,workspace});
+  assert.equal(rejected.prepared.length, 0);
+  assert.ok(rejected.rejectedRows[0].fields.includes("geo_latitude"));
+  assert.match(rejected.errors.join(" "), /geo_latitude must be between -90 and 90/);
+});
