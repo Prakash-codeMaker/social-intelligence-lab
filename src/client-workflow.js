@@ -86,6 +86,9 @@ export function assessRecordUseEligibility(row, { purpose = "workspace_analysis"
 export function summarizeRecordUseEligibility(rows = [], options = {}) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   const purpose = options.purpose || "workspace_analysis";
+  if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
+    throw new TypeError("Record-use purpose must be workspace_analysis or client_reporting");
+  }
   const asOf = options.asOf ?? new Date();
   const asOfTimestamp = useEvaluationTimestamp(asOf);
   const evaluatedAt = new Date(asOfTimestamp).toISOString();
