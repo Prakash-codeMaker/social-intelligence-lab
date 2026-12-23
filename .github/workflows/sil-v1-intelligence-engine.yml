@@ -65,6 +65,8 @@ jobs:
           node --check src/agency.js
           node --check src/report-version-lock.js
           node --check src/client-workflow.js
+          node --check src/evidence-passport-verifier.js
+          node --check src/evidence-passport-verifier-page.js
           node --check src/world-land.js
           node --check src/csv-preflight.js
           node --check src/report-insights.js
