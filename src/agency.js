@@ -170,6 +170,7 @@ async function loadWorkspaceData() {
         ? query(neon.from("audit_events").select("audit_event_id,action,target_id,metadata,occurred_at")
             .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
             .eq("target_type","saved_report")
+            .in("target_id",reports.filter(report=>report.report_config?.schema !== "sil/monitoring-rule/v1").map(report=>report.report_id))
             .in("action",["report.analyst.reviewed","report.passport.generated"])
             .order("occurred_at",{ascending:false}).limit(250))
         : Promise.resolve([])
