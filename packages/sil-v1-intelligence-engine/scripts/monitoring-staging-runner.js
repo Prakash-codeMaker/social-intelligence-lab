@@ -172,6 +172,9 @@ async function run() {
       if (schedule.timezone !== allowedTimezone || config.timezone !== allowedTimezone) {
         throw new Error("Rule " + report.report_id + " uses a timezone outside the staging allowlist.");
       }
+      if (schedule.cadence !== config.cadence) {
+        throw new Error("Rule " + report.report_id + " schedule cadence does not match its persisted rule.");
+      }
       const scheduleKey = monitoringScheduleKey(report.schedule_spec, now)
         || (forceDueNow ? schedule.cadence + ":" + dateKeyForTimezone(schedule.timezone, now) : null);
       if (!scheduleKey) {
@@ -262,11 +265,18 @@ async function run() {
       }
 
       if (!options.dryRun) {
-        await pool.query(
+        const runFingerprint = sha256([
+          "monitoring-run", orgId, workspaceId, report.report_id, scheduleKey
+        ].join("|"));
+        const runEventId = deterministicMonitoringEventId(runFingerprint);
+        const runInsert = await pool.query(
           `INSERT INTO ${SCHEMA}.audit_events
-             (org_id, workspace_id, actor_subject, action, target_type, target_id, metadata)
-           VALUES ($1::uuid, $2::uuid, $3, 'monitoring.run.completed', 'monitoring_rule', $4, $5::jsonb)`,
-          [orgId, workspaceId, RUNNER_SUBJECT, report.report_id, JSON.stringify({
+             (audit_event_id, org_id, workspace_id, actor_subject, action, target_type, target_id, metadata)
+           VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'monitoring.run.completed',
+                   'monitoring_rule', $5, $6::jsonb)
+           ON CONFLICT (audit_event_id) DO NOTHING
+           RETURNING audit_event_id`,
+          [runEventId, orgId, workspaceId, RUNNER_SUBJECT, report.report_id, JSON.stringify({
             schema: "sil/monitoring-run/v1",
             runner_schema: "sil/staging-monitor-runner/v1",
             rule_name: report.report_name,
@@ -285,7 +295,8 @@ async function run() {
             live_collection_performed: false
           })]
         );
-        summary.runsWritten += 1;
+        if (runInsert.rowCount) summary.runsWritten += 1;
+        else summary.rulesSkipped += 1;
       }
 
       summary.alertsWritten += newAlerts;
