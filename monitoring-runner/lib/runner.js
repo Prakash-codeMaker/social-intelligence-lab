@@ -303,12 +303,16 @@ export async function runStagingMonitoring({ argv = [], env = process.env, PoolC
     }
 
     if (options.forceDueOnce && !bootstrapAlreadyRun && !options.dryRun) {
+      const bootstrapId = deterministicMonitoringEventId(sha256([
+        "monitoring-runner-bootstrap", orgId, workspaceId
+      ].join("|")));
       await pool.query(
         `INSERT INTO ${SCHEMA}.audit_events
-           (org_id, workspace_id, actor_subject, action, target_type, target_id, metadata)
-         VALUES ($1::uuid, $2::uuid, $3, 'monitoring.runner.bootstrap.completed',
-                 'monitoring_runner', 'sil-monitor-runner-bootstrap', $4::jsonb)`,
-        [orgId, workspaceId, RUNNER_SUBJECT, JSON.stringify({
+           (audit_event_id, org_id, workspace_id, actor_subject, action, target_type, target_id, metadata)
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'monitoring.runner.bootstrap.completed',
+                 'monitoring_runner', 'sil-monitor-runner-bootstrap', $5::jsonb)
+         ON CONFLICT (audit_event_id) DO NOTHING`,
+        [bootstrapId, orgId, workspaceId, RUNNER_SUBJECT, JSON.stringify({
           schema: "sil/staging-runner-bootstrap/v1",
           completed_at: now.toISOString(),
           purpose: "one-time staging scheduler smoke test"
