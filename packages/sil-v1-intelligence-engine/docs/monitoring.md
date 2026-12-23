@@ -62,6 +62,22 @@ This separation is intentional: enabling scheduled execution requires a dedicate
 
 Automated tests cover rule validation, baseline calculations, direction filters, insufficient periods, sample-size floors, exact series partitioning, dimension isolation, rights/synthetic/expiry/raw-content exclusions, malformed numeric values, tenant-scoped persistence contract, audit event types and idempotent alert identity.
 
+## Authenticated workspace-to-staging bridge
+
+The Agency Desk includes an explicit **Isolated staging handoff** form. It is a test harness only, not a customer-rule deployment workflow.
+
+- The browser obtains the current Neon Auth session token and submits only the selected source `org_id`, `workspace_id`, an idempotency UUID, a human-entered test label, threshold settings and daily/weekly cadence. It never sends dataset IDs, client names, observation rows or saved production rule JSON.
+- The API is `/api/monitoring-bridge` in the standalone `sil-monitoring-staging-runner` Vercel project. The browser switch `MONITORING_BRIDGE_ENABLED` remains false until the service is deployed and its authenticated smoke test succeeds.
+- The bridge requires HTTPS requests from the approved Agency Desk preview origins, JSON POST bodies capped at 8 KiB, an unexpired authenticated Neon JWT and a workspace membership verified by querying the source Neon Data API with that exact bearer token and the `Accept-Profile: sil` header.
+- Only `workspace_admin` and `analyst` workspace members can submit or view requests. The same JWT and membership check run on status reads; a request is visible only to its originating subject and exact source org/workspace pair.
+- The backend ignores any caller-supplied dataset or metric and always binds the rule to the one synthetic fixture dataset and `post_views` metric. It forces `Asia/Kolkata` schedule expressions. The bridge enforces a maximum of 10 requests per user per 24 hours and uses a transaction-scoped advisory lock plus a unique requester/idempotency index to make retries safe.
+- The dedicated `sil_monitor_bridge` PostgreSQL role is distinct from `sil_monitor_runner`. It can SELECT/INSERT only on `saved_reports` and `audit_events` in `sil_monitoring_staging`. RLS pins both tables to the fixed fixture workspace. Its report insert policy further pins the dataset, metric, cadence, schedule, threshold range, baseline-period range and minimum-sample-size range. It has no access to `dataset_records`, and no UPDATE/DELETE privileges.
+- Bridge audit events are append-only and record the requester subject, source workspace IDs, staging request ID and synthetic dataset marker. No actual source observation or client content crosses the boundary.
+- The GET status endpoint returns only the request's schedule, run summaries and synthetic alerts after rechecking the same caller membership and request ownership.
+- Both the runner and bridge database URLs are separate encrypted project environment variables. The bridge role's database password is never exposed to the browser.
+
+**Deployment status:** the bridge code, database role, RLS policies and encrypted preview/production environment variables are configured on the separate Vercel project. The Agency Desk submit button remains disabled. The bridge has not been live-tested because the scheduler project still has no deployment; Vercel previously rejected deployment attempts after the team exceeded its daily deployment quota. Do not set `MONITORING_BRIDGE_ENABLED=true` until a deployment exists, the admin/analyst and viewer paths are verified against the live Neon Data API, and request creation/status is tested end-to-end.
+
 ## Isolated staging scheduler
 
 The staging runner lives in `monitoring-runner/` as a standalone Vercel project and imports the same deterministic evaluator as the Agency Desk. The CLI version at `packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js` remains available for controlled local smoke tests.
