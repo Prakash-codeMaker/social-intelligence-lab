@@ -9,3 +9,15 @@
 - Apply retention limits and deletion workflows to stored observations.
 - Do not infer broad population sentiment, purchase intent or market size from self-selected public posts.
 - Keep synthetic demo data separate from customer and production observations.
+
+## Geographic metadata
+
+Optional geographic context may be imported only when it is present in the customer's authorized export or licensed source. The accepted CSV fields are geo_country_code, geo_country_name, geo_admin1_name, geo_admin1_code, geo_locality_name, geo_latitude, geo_longitude, geo_precision, geo_source_type, geo_source_reference, geo_observed_at and geo_usage_permission.
+
+- Do not geocode an entity name, brand name, account handle, customer address or other label to fill missing coordinates.
+- Coordinates are WGS84 centroids only. The import validator accepts at most three decimal places and requires an explicit country_centroid, region_centroid or locality_centroid declaration.
+- Every geographic record requires a two-letter country code, a supported source type (customer_export, platform_export or licensed_dataset), a source reference, a source observation date/time and an explicit usage permission.
+- geo_usage_permission must be none, workspace_analysis or client_reporting. Missing permission does not authorize mapping. Client-report maps require both the geography permission and the record's permitted_uses to include client_reporting; restricted, expired and research-only rows are excluded.
+- Source-declared geography is not independently verified by SIL. A map marker is an aggregate centroid with record coverage, not an exact location, person, residence, post origin or proof of an entity's physical presence.
+- Keep synthetic demo rows out of geographic views. Do not infer geographic coverage, population, audience size, demand or causation from sparse selected records.
+- Geographic metadata is stored in the existing tenant-scoped sil.dataset_records.dimensions JSONB field under dimensions.geography, with schema version sil/geography/v1. The full dimensions object is bound into the Evidence Passport review snapshot so changes invalidate previous approval.
