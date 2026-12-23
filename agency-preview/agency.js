@@ -4,6 +4,7 @@ import { prepareCsvImport } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
+  buildEvidenceNetwork,
   parseCompetitorNames,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
@@ -1713,6 +1714,130 @@ async function createReport(form) {
 function workflowNumber(value) {
   return Number(value).toLocaleString("en-IN",{maximumFractionDigits:2});
 }
+
+function truncateEvidenceLabel(value, limit = 24) {
+  const text = String(value ?? "");
+  return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
+}
+
+function renderEvidenceNetwork(rows) {
+  const network = buildEvidenceNetwork({ rows, maxEntities: 8, maxMetricGroups: 10, maxPlatforms: 6 });
+  if (!network.representedRecords || !network.entities.length || !network.metricGroups.length || !network.platforms.length) {
+    return '<div class="ag-evidence-network-empty">' + empty(
+      "Not enough structured evidence to draw a network",
+      "SIL needs a numeric observation with an entity, metric and platform. Missing links are not inferred."
+    ) + '</div>';
+  }
+
+  const width = 960, nodeWidth = 226, nodeHeight = 46, step = 66;
+  const columns = [
+    { key: "entities", title: "ENTITIES", x: 24 },
+    { key: "metricGroups", title: "METRIC GROUPS", x: 367 },
+    { key: "platforms", title: "PLATFORMS", x: 710 }
+  ];
+  const maxCount = Math.max(1, ...network.links.map(link => link.count));
+  const maxNodes = Math.max(network.entities.length, network.metricGroups.length, network.platforms.length);
+  const height = Math.max(220, 90 + maxNodes * step);
+  const positions = { entities: new Map(), metricGroups: new Map(), platforms: new Map() };
+
+  for (const column of columns) {
+    network[column.key].forEach((item, index) => {
+      positions[column.key].set(item.id, { x: column.x, y: 48 + index * step + nodeHeight / 2 });
+    });
+  }
+
+  const pathFor = (source, target) => {
+    const bend = Math.max(28, (target.x - (source.x + nodeWidth)) * .42);
+    return "M " + (source.x + nodeWidth) + " " + source.y
+      + " C " + (source.x + nodeWidth + bend) + " " + source.y
+      + ", " + (target.x - bend) + " " + target.y
+      + ", " + target.x + " " + target.y;
+  };
+  const links = network.links.map(link => {
+    const source = link.kind === "entity-metric"
+      ? positions.entities.get(link.source) : positions.metricGroups.get(link.source);
+    const target = link.kind === "entity-metric"
+      ? positions.metricGroups.get(link.target) : positions.platforms.get(link.target);
+    if (!source || !target) return "";
+    const stroke = link.kind === "entity-metric" ? "#8da66d" : "#83a3a0";
+    const strokeWidth = Math.min(5.5, 1.2 + Math.log2(link.count + 1) * 1.3);
+    const title = link.count + " observed record" + (link.count === 1 ? "" : "s");
+    return '<path class="ag-evidence-edge ' + link.kind + '" d="' + pathFor(source, target)
+      + '" stroke="' + stroke + '" stroke-width="' + strokeWidth.toFixed(1) + '"><title>'
+      + esc(title) + '</title></path>';
+  }).join("");
+
+  const nodeMarkup = (column, item) => {
+    const pos = positions[column.key].get(item.id);
+    const x = pos.x, y = pos.y - nodeHeight / 2;
+    const subtitle = item.count + " observed record" + (item.count === 1 ? "" : "s");
+    let detail = item.label + " · " + subtitle;
+    if (column.key === "entities") {
+      detail += " · Entity type: " + JSON.parse(item.id)[0];
+    } else if (column.key === "metricGroups") {
+      const parts = JSON.parse(item.id);
+      detail += " · Scope: " + parts[2] + " · Collection method: " + parts[3];
+    } else {
+      detail += " · Platform appearing in the selected evidence rows";
+    }
+    const label = truncateEvidenceLabel(item.label, column.key === "metricGroups" ? 27 : 25);
+    const aria = column.title.slice(0, -1) + ": " + detail;
+    return '<g class="ag-evidence-node ' + column.key + '" role="button" tabindex="0" aria-pressed="false"'
+      + ' data-evidence-node="' + column.key + '" data-evidence-detail="' + esc(detail) + '" aria-label="' + esc(aria) + '">'
+      + '<rect x="' + x + '" y="' + y + '" width="' + nodeWidth + '" height="' + nodeHeight + '" rx="10"></rect>'
+      + '<circle cx="' + (x + 17) + '" cy="' + pos.y + '" r="4.5"></circle>'
+      + '<text class="ag-evidence-node-label" x="' + (x + 30) + '" y="' + (y + 19) + '">' + esc(label) + '</text>'
+      + '<text class="ag-evidence-node-meta" x="' + (x + 30) + '" y="' + (y + 34) + '">' + esc(subtitle) + '</text>'
+      + '<title>' + esc(detail) + '</title></g>';
+  };
+  const headings = columns.map(column =>
+    '<text class="ag-evidence-column-label" x="' + column.x + '" y="22">' + column.title + '</text>'
+  ).join("");
+  const nodes = columns.map(column => network[column.key].map(item => nodeMarkup(column, item)).join("")).join("");
+  const svg = '<svg class="ag-evidence-network-svg" viewBox="0 0 ' + width + ' ' + height
+    + '" role="group" aria-label="Evidence coverage network. Select a node to inspect its observed records.">'
+    + headings + '<g aria-hidden="true">' + links + '</g>' + nodes + '</svg>';
+  const omissions = network.omittedRecords
+    ? " · " + network.omittedRecords + " lower-volume records are outside this compact view" : "";
+  return '<div class="ag-evidence-network"><div class="ag-network-legend">'
+    + '<span><i class="entity"></i> Entity</span><span><i class="metric"></i> Metric group</span><span><i class="platform"></i> Platform</span></div>'
+    + '<div class="ag-evidence-network-scroll">' + svg + '</div>'
+    + '<p class="ag-evidence-network-selection" data-evidence-selection role="status" aria-live="polite">Select any node to inspect its record count and evidence dimensions.</p>'
+    + '<div class="ag-network-footnote">' + network.representedRecords.toLocaleString("en-IN") + " records represented"
+    + omissions + ". Synthetic rows excluded: " + network.syntheticRowsExcluded
+    + ". Incomplete rows excluded: " + network.incompleteRowsExcluded
+    + ". Invalid metric values excluded: " + network.invalidMetricRowsExcluded + '.</div></div>';
+}
+
+function renderGeographyReadiness() {
+  return '<div class="ag-geo-readiness"><div class="ag-geo-readiness-art" aria-hidden="true">'
+    + '<svg viewBox="0 0 320 150" role="presentation"><g fill="none" stroke="#b4c4a9" stroke-width="1.2">'
+    + '<path d="M20 28 C55 8 78 34 102 24 S148 18 163 34 S212 19 235 33 S282 18 301 37"/>'
+    + '<path d="M18 72 C42 58 67 85 91 70 S138 56 161 76 S209 62 234 75 S278 62 301 82"/>'
+    + '<path d="M18 116 C48 98 72 125 100 110 S143 98 166 116 S209 104 236 116 S275 104 301 126"/>'
+    + '<path d="M65 10 C52 42 80 62 65 91 S73 126 84 142"/><path d="M145 8 C130 39 159 59 144 88 S153 124 164 142"/>'
+    + '<path d="M233 8 C218 41 246 60 231 90 S240 124 252 142"/></g>'
+    + '<g fill="#f0f4e9" stroke="#9eb28c" stroke-width="1.3"><circle cx="102" cy="52" r="5"/>'
+    + '<circle cx="191" cy="91" r="5"/><circle cx="270" cy="49" r="5"/></g>'
+    + '<g stroke="#829b69" stroke-width="1.4" stroke-dasharray="4 4" fill="none"><path d="M102 52 Q143 17 191 91 T270 49"/></g>'
+    + '<g fill="#6a825a"><circle cx="102" cy="52" r="2"/><circle cx="191" cy="91" r="2"/><circle cx="270" cy="49" r="2"/></g></svg></div>'
+    + '<div class="ag-geo-readiness-copy"><div class="ag-geo-readiness-title"><b>Geographic intelligence</b><span class="ag-pill muted">Not available yet</span></div>'
+    + '<p>The current normalized evidence snapshot does not include standardized country, region, city or coordinate fields. SIL will not guess a location from an entity name or account context.</p>'
+    + '<small>To enable maps responsibly, the import contract needs source-supplied geography, provenance, collection date, usage permission and an explicit confidence rule for any geocoding. This requires a separately reviewed schema and import change.</small></div></div>';
+}
+
+function selectEvidenceNetworkNode(node) {
+  const graph = node?.closest(".ag-evidence-network");
+  if (!graph) return;
+  graph.querySelectorAll("[data-evidence-node]").forEach(item => {
+    const selected = item === node;
+    item.classList.toggle("selected", selected);
+    item.setAttribute("aria-pressed", selected ? "true" : "false");
+  });
+  const output = graph.querySelector("[data-evidence-selection]");
+  if (output) output.textContent = node.dataset.evidenceDetail || "Selected evidence node.";
+}
+
 function renderClientWorkflow(report, dataset, client, records, comparisons, events, snapshotHash) {
   const panel=$("reportHistoryPanel");
   const config=report.report_config||{};
@@ -1720,6 +1845,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
   const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const evidenceNetworkHtml=renderEvidenceNetwork(records.rows);
   const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
     truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows
   });
@@ -1781,6 +1907,15 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     <div class="ag-section-card ag-trend-section"><div class="ag-section-title"><h4>Monthly movement</h4><span class="ag-pill muted">'+insights.movements.length+' comparable groups</span></div>
       <p class="ag-help">Bars show monthly means for the same platform, metric, unit, scope and collection method. Direction is descriptive only and is not a performance verdict.</p>
       ${trendHtml?'<div class="ag-trend-grid">'+trendHtml+'</div>':empty("Not enough monthly history","A metric group needs at least two distinct months before SIL describes movement.")}
+    </div>
+    <div class="ag-grid-two ag-evidence-intelligence-grid">
+      <div class="ag-section-card ag-evidence-network-card"><div class="ag-section-title"><div><h4>Evidence coverage network</h4><small>Observed links across entities, metric groups and platforms</small></div><span class="ag-pill muted">Evidence only</span></div>
+        <p class="ag-help">A connection means at least one normalized record contains this entity, metric group and platform combination. It is not a claim of affiliation, influence, causation or a real-world relationship.</p>
+        ${evidenceNetworkHtml}
+      </div>
+      <div class="ag-section-card ag-geography-card"><div class="ag-section-title"><h4>Location coverage</h4><span class="ag-pill muted">Schema gap</span></div>
+        ${renderGeographyReadiness()}
+      </div>
     </div>
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Brief definition</h4><span class="ag-pill muted">Saved scope</span></div>
@@ -2009,6 +2144,8 @@ async function cancelAgencySubscription() {
 }
 
 function handleClick(event) {
+  const evidenceNode=event.target.closest("[data-evidence-node]");
+  if(evidenceNode){selectEvidenceNetworkNode(evidenceNode);return;}
   const mode=event.target.closest("[data-auth-mode]");
   if(mode){state.authMode=mode.dataset.authMode;renderAuthMode();return;}
   const tab=event.target.closest("[data-tab]");
@@ -2037,6 +2174,13 @@ function handleClick(event) {
   if(name==="billing-cancel") cancelAgencySubscription().catch(e=>toast(e.message||"Cancellation failed.",true));
 }
 document.addEventListener("click",handleClick);
+document.addEventListener("keydown",event=>{
+  if(event.key!=="Enter"&&event.key!==" ")return;
+  const node=event.target.closest?.("[data-evidence-node]");
+  if(!node)return;
+  event.preventDefault();
+  selectEvidenceNetworkNode(node);
+});
 document.addEventListener("submit",async event=>{
   const form=event.target;
   if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
