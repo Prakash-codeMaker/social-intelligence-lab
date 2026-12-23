@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseCompetitorNames,
+  assertWorkspaceContextMatches,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildEligibleMonthlyBuckets,
@@ -617,4 +618,26 @@ test("geographic coverage fails closed for expired or malformed expiry timestamp
   assert.equal(result.expired_rows_excluded, 4);
   assert.equal(result.points.reduce((sum, point) => sum + point.record_count, 0), 2);
   assert.throws(() => buildGeographicCoverage([], { asOf: "not-a-date" }), /asOf/);
+});
+
+
+test("workspace action guard rejects organization, workspace and user changes", () => {
+  const expected = { orgId: "org-a", workspaceId: "workspace-a", userId: "user-a" };
+  assert.equal(assertWorkspaceContextMatches(expected, { ...expected }), true);
+  for (const changed of [
+    { ...expected, orgId: "org-b" },
+    { ...expected, workspaceId: "workspace-b" },
+    { ...expected, userId: "user-b" },
+    { ...expected, workspaceId: "" },
+    null
+  ]) {
+    assert.throws(
+      () => assertWorkspaceContextMatches(expected, changed),
+      /active workspace changed/
+    );
+  }
+  assert.throws(
+    () => assertWorkspaceContextMatches({ orgId: "org-a", workspaceId: "", userId: "user-a" }, expected),
+    /active workspace changed/
+  );
 });

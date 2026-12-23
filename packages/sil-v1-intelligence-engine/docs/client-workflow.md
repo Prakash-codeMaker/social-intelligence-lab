@@ -56,3 +56,10 @@ Map eligibility is purpose-specific and fail-closed:
 The Evidence Passport stores normalized geography inside each record manifest and exposes aggregate geography coverage for workspace-analysis and client-report purposes. Because dimensions is included in the deterministic review manifest, changing any geographic field or source permission invalidates the previous analyst approval.
 
 Geography is customer-declared metadata, not an SIL verification or certification. Centroids must never be presented as exact addresses or person-level positions. The user interface must say when the data is absent, incomplete, invalid or permission-ineligible instead of filling the gap through inference.
+
+
+## Workspace-bound CSV import
+
+- CSV preflight records the organization, workspace and signed-in user that were active when the file was reviewed. Corrections and import confirmation must match that exact context; a switch invalidates the reviewed working copy.
+- Duplicate checks, import rows, data batches and import-status updates are explicitly scoped to the captured organization, workspace and dataset. The captured context is rechecked after each asynchronous read or batch insert before another write can start.
+- If the workspace changes during a multi-batch import, the operation stops before the next batch and attempts to mark the original import as failed with its inserted-row count and interruption flag. Any already committed batches remain visible in the original workspace for reconciliation; the import path does not claim transaction rollback.

@@ -1,5 +1,22 @@
 const normalizeName = value => String(value ?? "").trim().toLocaleLowerCase("en");
 
+
+/**
+ * Guards asynchronous workspace actions against a tenant/workspace/user switch.
+ * Requiring all three identifiers prevents an incomplete context from matching.
+ */
+export function assertWorkspaceContextMatches(expected, current) {
+  const fields = ["orgId", "workspaceId", "userId"];
+  const matches = expected && current && fields.every(field =>
+    String(expected[field] ?? "").trim() !== "" &&
+    String(expected[field]) === String(current[field] ?? "")
+  );
+  if (!matches) {
+    throw new Error("This action was interrupted because the active workspace changed. Reopen the item in the current workspace and try again.");
+  }
+  return true;
+}
+
 export function parseCompetitorNames(value, limit = 8) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
     throw new TypeError("competitor limit must be an integer between 1 and 20");

@@ -4,6 +4,7 @@ import { worldLandPath, WORLD_LAND_VIEWBOX } from "./world-land.js";
 import { prepareCsvImport, buildDatasetExportCsv } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
+  assertWorkspaceContextMatches,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildGeographicCoverage,
@@ -107,11 +108,7 @@ function captureWorkspaceContext() {
   };
 }
 function assertWorkspaceContext(context) {
-  if(!context||context.orgId!==String(state.organization?.org_id||"")
-    ||context.workspaceId!==String(state.workspace?.workspace_id||"")
-    ||context.userId!==String(state.user?.id||"")) {
-    throw new Error("This action was interrupted because the active workspace changed. Reopen the item in the current workspace and try again.");
-  }
+  return assertWorkspaceContextMatches(context,captureWorkspaceContext());
 }
 async function loadWorkspace() {
   showSection("workspace");
@@ -1123,18 +1120,23 @@ async function previewCsvSelection(form) {
   const panel=form.querySelector("#csvPreflight"),button=form.querySelector("#importSubmitButton");
   const file=form.querySelector('input[type="file"][name="file"]')?.files?.[0];
   const datasetId=String(form.querySelector('select[name="dataset_id"]')?.value||"");
+  const context=captureWorkspaceContext();
   const requestId=++csvPreflightSequence;
   activeCsvPreflight=null;if(button)button.disabled=true;if(!panel)return;
   if(!file){panel.hidden=true;panel.innerHTML="";return;}
   panel.hidden=false;panel.innerHTML='<div class="ag-preflight-loading">Reading and checking the CSV locally...</div>';
   try {
+    assertWorkspaceContext(context);
     if(file.size>5*1024*1024)throw new Error("CSV files are limited to 5 MB in this beta.");
-    const dataset=state.datasets.find(d=>d.dataset_id===datasetId);
-    if(!dataset)throw new Error("Choose a target dataset before reviewing the CSV.");
+    const dataset=state.datasets.find(d=>String(d.dataset_id)===datasetId&&
+      String(d.org_id)===context.orgId&&String(d.workspace_id)===context.workspaceId);
+    if(!dataset)throw new Error("Choose a dataset in the active workspace before reviewing the CSV.");
     const csvText=await file.text();
+    assertWorkspaceContext(context);
     const review=await prepareCsvImport(csvText,dataset,{metrics:state.metrics,organization:state.organization,workspace:state.workspace});
+    assertWorkspaceContext(context);
     if(requestId!==csvPreflightSequence||!form.isConnected||form.querySelector('input[type="file"][name="file"]')?.files?.[0]!==file||String(form.querySelector('select[name="dataset_id"]')?.value||"")!==datasetId)return;
-    activeCsvPreflight={file,datasetId,originalCsvText:csvText,csvText,review,correctionCount:0};
+    activeCsvPreflight={file,datasetId,context:{...context},originalCsvText:csvText,csvText,review,correctionCount:0};
     panel.innerHTML=renderCsvPreflight(review,file,activeCsvPreflight);updateImportReviewButton(form);
   } catch(error) {
     if(requestId!==csvPreflightSequence||!form.isConnected)return;
@@ -1146,6 +1148,7 @@ async function previewCsvSelection(form) {
 async function applyCsvCorrection(button) {
   const form=button.closest("#importForm"),preflight=activeCsvPreflight;
   if(!form||!preflight)throw new Error("Run the CSV preflight again before editing.");
+  assertWorkspaceContext(preflight.context);
   const file=form.querySelector('input[type="file"][name="file"]')?.files?.[0];
   const datasetId=String(form.querySelector('select[name="dataset_id"]')?.value||"");
   if(file!==preflight.file||datasetId!==preflight.datasetId)throw new Error("The selected file or dataset changed. Review it again before correcting rows.");
@@ -1167,9 +1170,11 @@ async function applyCsvCorrection(button) {
   button.disabled=true;button.textContent="Rechecking...";
   const csvText=serializePreflightCsv(workingRows);
   if(new Blob([csvText]).size>5*1024*1024)throw new Error("The corrected working copy would exceed the 5 MB import limit.");
-  const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
-  if(!dataset)throw new Error("Select a valid dataset.");
+  const dataset=state.datasets.find(item=>String(item.dataset_id)===datasetId&&
+    String(item.org_id)===preflight.context.orgId&&String(item.workspace_id)===preflight.context.workspaceId);
+  if(!dataset)throw new Error("Select a valid dataset in the reviewed workspace.");
   const review=await prepareCsvImport(csvText,dataset,{metrics:state.metrics,organization:state.organization,workspace:state.workspace});
+  assertWorkspaceContext(preflight.context);
   if(activeCsvPreflight!==preflight||requestId!==csvPreflightSequence||!form.isConnected||form.querySelector('input[type="file"][name="file"]')?.files?.[0]!==file||String(form.querySelector('select[name="dataset_id"]')?.value||"")!==datasetId)return;
   preflight.csvText=csvText;
   preflight.review=review;
@@ -1195,76 +1200,58 @@ document.addEventListener("change",event=>{
   if(event.target.id==="importReviewConfirmed")updateImportReviewButton(form);
 });
 async function importCSV(form,preflight) {
+  const context=captureWorkspaceContext();
+  assertWorkspaceContext(context);
   const fd=new FormData(form), datasetId=String(fd.get("dataset_id")||"");
   const file=fd.get("file");
   if(!file||!file.name) throw new Error("Choose a CSV file.");
   if(file.size>5*1024*1024) throw new Error("CSV files are limited to 5 MB in this beta.");
+  if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||
+      !preflight.context||!assertWorkspaceContextMatches(preflight.context,context)) {
+    throw new Error("The file, dataset or active workspace changed after review. Please run the preflight again.");
+  }
   const originalCsvText=await file.text();
-  const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
-  if(!dataset) throw new Error("Select a valid dataset.");
-  if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||preflight.originalCsvText!==originalCsvText)throw new Error("The selected file or dataset changed after review. Please run the preflight again.");
+  assertWorkspaceContext(context);
+  const dataset=state.datasets.find(x=>String(x.dataset_id)===datasetId&&
+    String(x.org_id)===context.orgId&&String(x.workspace_id)===context.workspaceId);
+  if(!dataset) throw new Error("Select a valid dataset in the active workspace.");
+  if(preflight.originalCsvText!==originalCsvText)throw new Error("The selected file changed after review. Please run the preflight again.");
+
   const csvText=preflight.csvText;
   const {rawRows,prepared,errors,duplicateRowsInFile}=preflight.review;
   const importHash=await sha256(csvText);
+  assertWorkspaceContext(context);
   const validRowsBeforeDatabaseCheck=prepared.length+duplicateRowsInFile;
+  const candidates=[...prepared];
   const alreadyPresent=new Set();
-  for(let i=0;i<prepared.length;i+=100){
-    const fingerprints=prepared.slice(i,i+100).map(record=>record.record_fingerprint);
-    const existing=await query(neon.from("dataset_records").select("record_fingerprint").eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
-    for(const record of existing) alreadyPresent.add(record.record_fingerprint);
-  }
-  const alreadyImportedRows=alreadyPresent.size;
-  const newRecords=prepared.filter(record=>!alreadyPresent.has(record.record_fingerprint));
-  prepared.length=0; prepared.push(...newRecords);
-  const duplicateRowsSkipped=duplicateRowsInFile+alreadyImportedRows;
-  const importRow=await query(neon.from("dataset_imports").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,
-    client_id:dataset.client_id||null,dataset_id:dataset.dataset_id,created_by:state.user.id,
-    file_name:file.name.slice(0,240),file_sha256:importHash,file_format:"csv",
-    import_status:"queued",total_rows:rawRows.length,imported_rows:0,rejected_rows:errors.length,
-    validation_report:{
-      valid_rows:validRowsBeforeDatabaseCheck,
-      new_rows:prepared.length,
-      duplicate_rows_in_file:duplicateRowsInFile,
-      duplicate_rows_already_in_dataset:alreadyImportedRows,
-      duplicate_rows_skipped:duplicateRowsSkipped,
-      rejected_rows:errors.length,
-      preview_errors:errors.slice(0,20),
-      raw_csv_not_stored:true
-    }
-  }).select("*").single());
-  if(!prepared.length){
-    await query(neon.from("dataset_imports").update({
-      import_status:"completed",
-      completed_at:new Date().toISOString(),
-      validation_report:{
-        valid_rows:validRowsBeforeDatabaseCheck,
-        imported_rows:0,
-        duplicate_rows_in_file:duplicateRowsInFile,
-        duplicate_rows_already_in_dataset:alreadyImportedRows,
-        duplicate_rows_skipped:duplicateRowsSkipped,
-        rejected_rows:errors.length,
-        preview_errors:errors.slice(0,20),
-        raw_csv_not_stored:true
-      }
-    }).eq("import_id",importRow.import_id).select("import_id"));
-    await loadWorkspace();navTo("data");
-    toast("Nothing new to import. "+duplicateRowsSkipped+" duplicate rows were skipped and "+errors.length+" invalid rows were rejected.");
-    return;
-  }
+  let alreadyImportedRows=0;
+  let duplicateRowsSkipped=0;
+  let importRow=null;
   let imported=0;
+
   try {
-    for(let i=0;i<prepared.length;i+=100){
-      const batch=prepared.slice(i,i+100).map(r=>({...r,import_id:importRow.import_id}));
-      const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
-      imported+=inserted.length;
+    for(let i=0;i<candidates.length;i+=100){
+      assertWorkspaceContext(context);
+      const fingerprints=candidates.slice(i,i+100).map(record=>record.record_fingerprint);
+      const existing=await query(neon.from("dataset_records").select("record_fingerprint")
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+        .eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
+      assertWorkspaceContext(context);
+      for(const record of existing)alreadyPresent.add(record.record_fingerprint);
     }
-    await query(neon.from("dataset_imports").update({
-      import_status:"completed",imported_rows:imported,rejected_rows:errors.length,
-      completed_at:new Date().toISOString(),
+    alreadyImportedRows=alreadyPresent.size;
+    const newRecords=candidates.filter(record=>!alreadyPresent.has(record.record_fingerprint));
+    duplicateRowsSkipped=duplicateRowsInFile+alreadyImportedRows;
+
+    assertWorkspaceContext(context);
+    importRow=await query(neon.from("dataset_imports").insert({
+      org_id:context.orgId,workspace_id:context.workspaceId,
+      client_id:dataset.client_id||null,dataset_id:dataset.dataset_id,created_by:context.userId,
+      file_name:file.name.slice(0,240),file_sha256:importHash,file_format:"csv",
+      import_status:"queued",total_rows:rawRows.length,imported_rows:0,rejected_rows:errors.length,
       validation_report:{
         valid_rows:validRowsBeforeDatabaseCheck,
-        imported_rows:imported,
+        new_rows:newRecords.length,
         duplicate_rows_in_file:duplicateRowsInFile,
         duplicate_rows_already_in_dataset:alreadyImportedRows,
         duplicate_rows_skipped:duplicateRowsSkipped,
@@ -1272,22 +1259,87 @@ async function importCSV(form,preflight) {
         preview_errors:errors.slice(0,20),
         raw_csv_not_stored:true
       }
-    }).eq("import_id",importRow.import_id).select("import_id"));
-  } catch(error) {
-    await neon.from("dataset_imports").update({
-      import_status:"failed",imported_rows:imported,rejected_rows:errors.length,
-      validation_report:{
-        reason:error.message,
-        imported_rows:imported,
-        duplicate_rows_skipped:duplicateRowsSkipped,
-        rejected_rows:errors.length,
-        partial_import_failure:true
+    }).select("*").single());
+    assertWorkspaceContext(context);
+
+    if(!newRecords.length){
+      await query(neon.from("dataset_imports").update({
+        import_status:"completed",
+        completed_at:new Date().toISOString(),
+        validation_report:{
+          valid_rows:validRowsBeforeDatabaseCheck,
+          imported_rows:0,
+          duplicate_rows_in_file:duplicateRowsInFile,
+          duplicate_rows_already_in_dataset:alreadyImportedRows,
+          duplicate_rows_skipped:duplicateRowsSkipped,
+          rejected_rows:errors.length,
+          preview_errors:errors.slice(0,20),
+          raw_csv_not_stored:true
+        }
+      }).eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("import_id",importRow.import_id).select("import_id"));
+    } else {
+      for(let i=0;i<newRecords.length;i+=100){
+        assertWorkspaceContext(context);
+        const batch=newRecords.slice(i,i+100).map(record=>({
+          ...record,org_id:context.orgId,workspace_id:context.workspaceId,
+          dataset_id:dataset.dataset_id,import_id:importRow.import_id
+        }));
+        const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
+        imported+=inserted.length;
+        assertWorkspaceContext(context);
       }
-    }).eq("import_id",importRow.import_id);
-    throw new Error("Import stopped after "+imported+" rows: "+error.message);
+      await query(neon.from("dataset_imports").update({
+        import_status:"completed",imported_rows:imported,rejected_rows:errors.length,
+        completed_at:new Date().toISOString(),
+        validation_report:{
+          valid_rows:validRowsBeforeDatabaseCheck,
+          imported_rows:imported,
+          duplicate_rows_in_file:duplicateRowsInFile,
+          duplicate_rows_already_in_dataset:alreadyImportedRows,
+          duplicate_rows_skipped:duplicateRowsSkipped,
+          rejected_rows:errors.length,
+          preview_errors:errors.slice(0,20),
+          raw_csv_not_stored:true
+        }
+      }).eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("import_id",importRow.import_id).select("import_id"));
+    }
+  } catch(error) {
+    if(importRow?.import_id){
+      try{
+        await query(neon.from("dataset_imports").update({
+          import_status:"failed",imported_rows:imported,rejected_rows:errors.length,
+          validation_report:{
+            reason:String(error?.message||"Import interrupted").slice(0,1000),
+            imported_rows:imported,
+            duplicate_rows_skipped:duplicateRowsSkipped,
+            rejected_rows:errors.length,
+            partial_import_failure:imported>0,
+            interrupted_by_workspace_change:
+              String(state.organization?.org_id||"")!==context.orgId||
+              String(state.workspace?.workspace_id||"")!==context.workspaceId||
+              String(state.user?.id||"")!==context.userId
+          }
+        }).eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("import_id",importRow.import_id));
+      }catch(statusError){
+        // Do not replace the original import failure with a secondary status-write failure.
+      }
+    }
+    throw new Error("Import stopped after "+imported+" rows: "+String(error?.message||"Unknown import error"));
   }
-  await loadWorkspace(); navTo("data");
-  toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows rejected.");
+
+  const stillInOriginalWorkspace=
+    String(state.organization?.org_id||"")===context.orgId&&
+    String(state.workspace?.workspace_id||"")===context.workspaceId&&
+    String(state.user?.id||"")===context.userId;
+  if(stillInOriginalWorkspace){
+    await loadWorkspace();
+    if(String(state.organization?.org_id||"")===context.orgId&&
+        String(state.workspace?.workspace_id||"")===context.workspaceId)navTo("data");
+    if(newRecords.length)toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows were rejected.");
+    else toast("Nothing new to import. "+duplicateRowsSkipped+" duplicate rows were skipped and "+errors.length+" invalid rows were rejected.");
+  }else{
+    toast("The import completed in its original workspace. Switch back to that workspace to review its import history.");
+  }
 }
 function downloadTemplate() {
   const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,geo_country_code,geo_country_name,geo_admin1_name,geo_admin1_code,geo_locality_name,geo_latitude,geo_longitude,geo_precision,geo_source_type,geo_source_reference,geo_observed_at,geo_usage_permission";
