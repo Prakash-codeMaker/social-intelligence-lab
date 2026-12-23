@@ -4,6 +4,7 @@ import {
   parseCompetitorNames,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
+  buildEligibleMonthlyBuckets,
   assessRecordUseEligibility,
   summarizeRecordUseEligibility,
   normalizeSourceGeography,
@@ -515,6 +516,30 @@ test("geographic workspace maps require a positive rights allowlist and reject r
   assert.equal(result.map_eligible_rows, 3);
   assert.equal(result.permission_denied_rows, 4);
   assert.equal(result.unique_points, 1);
+});
+
+
+test("monthly trend buckets include only purpose-eligible records and exact comparable dimensions", () => {
+  const rows = [
+    { ...base, period_start: "2026-12-01", metric_value: 10 },
+    { ...base, period_start: "2027-01-01", metric_value: 20 },
+    { ...base, period_start: "2027-01-15", metric_value: 30 },
+    { ...base, period_start: "2027-02-01", metric_value: 999, rights_status: "restricted" },
+    { ...base, period_start: "2027-02-01", metric_value: 888, permitted_uses: [] },
+    { ...base, period_start: "2027-02-01", metric_value: 777, raw_content_retained: true },
+    { ...base, period_start: "2027-02-01", metric_value: 666, expires_at: "2027-02-01T00:00:00Z" },
+    { ...base, period_start: "2027-02-01", metric_value: 555, rights_status: "research_only" }
+  ];
+  const workspace = buildEligibleMonthlyBuckets(rows, { purpose: "workspace_analysis", asOf: "2027-01-31T00:00:00Z" });
+  assert.deepEqual(workspace.map(bucket => [bucket.month, bucket.count, bucket.sum]), [
+    ["2026-12", 1, 10], ["2027-01", 2, 50]
+  ]);
+  const client = buildEligibleMonthlyBuckets(rows, { purpose: "client_reporting", asOf: "2027-01-31T00:00:00Z" });
+  assert.deepEqual(client.map(bucket => [bucket.month, bucket.count, bucket.sum]), [
+    ["2026-12", 1, 10], ["2027-01", 2, 50]
+  ]);
+  assert.throws(() => buildEligibleMonthlyBuckets({}, { asOf: "2027-01-01" }), /array/);
+  assert.throws(() => buildEligibleMonthlyBuckets(rows, { purpose: "public", asOf: "2027-01-01" }), /purpose/);
 });
 
 test("geography is part of the deterministic snapshot manifest", () => {
