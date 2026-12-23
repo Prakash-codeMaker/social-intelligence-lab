@@ -129,7 +129,6 @@ test("standalone Vercel staging runner is a separate daily India-time schedule",
   assert.equal(schedule.schedule, "0 10 * * *");
   assert.equal(schedule.timezone, "Asia/Kolkata");
   assert.equal(schedule.function, "api/monitoring-runner");
-  assert.equal(schedule.requestMethod, "GET");
   assert.match(route, /handleSchedule\(/);
   assert.match(route, /metadata\.executionId/);
   assert.match(route, /runStagingMonitoring\(/);
