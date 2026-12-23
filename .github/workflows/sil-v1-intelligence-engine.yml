@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/sil-v1-intelligence-engine
+      - staging/sil-agency-desk-pilot
     paths:
       - "packages/sil-v1-intelligence-engine/**"
       - "monitoring-runner/**"
