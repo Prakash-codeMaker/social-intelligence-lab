@@ -56,13 +56,17 @@ Do not deploy this feature branch to the customer-facing production project. Do 
 ## Current readiness snapshot
 
 As of 2026-12-23:
-- Latest validated branch head: `8604800c44a950279c6f95147431abf2e7550e16`.
-- Push and PR workflows passed on that head: runner **25/25**, engine/workflow **139/139**, syntax checks and synthetic demo passed.
-- The latest READY Agency Desk UI Preview is still on `e79fa16d`; the latest READY staging API Preview is still on `0cfc4f65`. They are not aligned with the reviewed branch head or each other.
-- The dedicated monitoring runner still has zero deployments. Its Root Directory and Vercel quota gate are unresolved.
-- The public fictional demo was inspected live and clearly discloses that its rows are synthetic, its review state is session-only, and it does not poll platforms or persist workspace data.
+- Latest code-tested branch head: `3875536c6cb7eea5096c3c6e75a56e5623c00734`.
+- Push workflow [#51258651352](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258651352) and PR workflow [#51258655091](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258655091) passed.
+- Runner tests: **25/25**. Engine/workflow tests: **140/140**. Agency Desk syntax checks and synthetic demo passed.
+- The onboarding is five real milestones and now requires a complete Passport linked to the latest approval, generated after the approval and not invalidated by later data changes.
+- The Agency Desk source and protected-preview copy are synchronized and covered by static source tests.
+- The latest READY Agency Desk UI Preview is still on `e79fa16d`; the latest READY staging API Preview is still on `0cfc4f65`. Neither matches the current tested branch head, and they do not match each other.
+- The dedicated monitoring runner still has zero deployments. Its Root Directory and Vercel quota gate remain unresolved.
+- The public fictional demo was inspected live. It explicitly labels its sample data synthetic, states that review state is session-only, and states that it does not poll platforms or persist workspace data.
 
-Consequently, the manual-first customer workflow is implemented and automated-tested, but **no real customer pilot has been run**. Do not invite customers to rely on the authenticated Preview until the UI/API deploys are aligned and an operator completes the acceptance checks below in a protected session.
+Consequently, the manual-first workflow is implemented and automated-tested, but **no real customer pilot has been run**. Do not invite customers to rely on the authenticated Preview until the UI/API deployments are aligned to the same reviewed commit and an operator completes the acceptance checks below in a protected session.
+
 
 ## Customer journey and acceptance checks
 
