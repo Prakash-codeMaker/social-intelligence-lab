@@ -514,3 +514,101 @@ test("overlapping scheduled invocations produce one alert, one completed run and
   assert.equal(state.poolCount, 2);
   assert.equal(state.endCount, 2);
 });
+
+test("runner refuses to start when explicit staging mode is disabled", async () => {
+  const state = { events: [], queries: [], poolCount: 0, endCount: 0 };
+  const PoolClass = makeFakePoolClass(state);
+  await assert.rejects(
+    runStagingMonitoring({
+      env: testEnvironment({
+        SIL_MONITORING_STAGING_MODE: "false",
+        SIL_MONITORING_FORCE_BOOTSTRAP_ONCE: "false"
+      }),
+      PoolClass,
+      now: new Date("2026-12-23T04:45:00.000Z"),
+      logger: { log() {} }
+    }),
+    /Refusing to run without SIL_MONITORING_STAGING_MODE=true/
+  );
+  assert.equal(state.queries.length, 0);
+  assert.equal(state.events.length, 0);
+  assert.equal(state.endCount, 1);
+});
+
+test("runner refuses a database identity that is not the restricted staging role", async () => {
+  const state = { events: [], queries: [], poolCount: 0, endCount: 0 };
+  const BasePool = makeFakePoolClass(state);
+  class WrongIdentityPool extends BasePool {
+    async query(sql, params = []) {
+      if (sql.includes("SELECT current_user AS current_user")) {
+        state.queries.push(sql);
+        return {
+          rows: [{ current_user: "postgres", current_database: "social_intelligence" }],
+          rowCount: 1
+        };
+      }
+      return super.query(sql, params);
+    }
+  }
+
+  await assert.rejects(
+    runStagingMonitoring({
+      env: testEnvironment({ SIL_MONITORING_FORCE_BOOTSTRAP_ONCE: "false" }),
+      PoolClass: WrongIdentityPool,
+      now: new Date("2026-12-23T04:45:00.000Z"),
+      logger: { log() {} }
+    }),
+    /Database identity check failed/
+  );
+  assert.equal(state.queries.length, 1);
+  assert.equal(state.events.length, 0);
+  assert.equal(state.endCount, 1);
+});
+
+test("runner refuses marked staging fixtures unless the explicit fixture-only flag is enabled", async () => {
+  const state = { events: [], queries: [], poolCount: 0, endCount: 0 };
+  await assert.rejects(
+    runStagingMonitoring({
+      env: testEnvironment({
+        SIL_MONITORING_ALLOW_STAGING_FIXTURES: "false",
+        SIL_MONITORING_FORCE_BOOTSTRAP_ONCE: "false"
+      }),
+      PoolClass: makeFakePoolClass(state),
+      now: new Date("2026-12-23T04:45:00.000Z"),
+      logger: { log() {} }
+    }),
+    /explicit fixture-only evaluator flag is disabled/
+  );
+  assert.equal(state.events.length, 0);
+  assert.equal(state.endCount, 1);
+});
+
+test("runner aborts before evaluation or writes when a staging dataset exceeds 10,000 rows", async () => {
+  const state = { events: [], queries: [], poolCount: 0, endCount: 0 };
+  const BasePool = makeFakePoolClass(state);
+  class OversizedDatasetPool extends BasePool {
+    async query(sql, params = []) {
+      if (sql.includes("FROM sil_monitoring_staging.dataset_records")) {
+        state.queries.push(sql);
+        return {
+          rows: Array.from({ length: 10001 }, () => observations[0]),
+          rowCount: 10001
+        };
+      }
+      return super.query(sql, params);
+    }
+  }
+
+  await assert.rejects(
+    runStagingMonitoring({
+      env: testEnvironment({ SIL_MONITORING_FORCE_BOOTSTRAP_ONCE: "false" }),
+      PoolClass: OversizedDatasetPool,
+      now: new Date("2026-12-23T04:45:00.000Z"),
+      logger: { log() {} }
+    }),
+    /exceeds the 10,000-row safety cap/
+  );
+  assert.equal(state.events.length, 0);
+  assert.equal(state.endCount, 1);
+});
+
