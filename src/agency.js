@@ -126,17 +126,28 @@ async function loadWorkspaceData() {
   if(!state.organization?.org_id||!state.workspace?.workspace_id) return;
   const loadSequence=++workspaceLoadSequence;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading '+esc(state.workspace.name)+'…</div>';
-  const [clients,datasets,metrics,imports,reports,sources,records,members]=await Promise.all([
-    query(neon.from("clients").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
-    query(neon.from("datasets").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
-    query(neon.from("metric_definitions").select("*").eq("active",true).order("display_name")),
-    query(neon.from("dataset_imports").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(30)),
-    query(neon.from("saved_reports").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
-    query(neon.from("source_connections").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
-    query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500)),
-    query(neon.from("workspace_members").select("user_subject,member_role").eq("org_id",state.organization.org_id)
-      .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200))
-  ]);
+  let clients,datasets,metrics,imports,reports,sources,records,members;
+  try {
+    [clients,datasets,metrics,imports,reports,sources,records,members]=await Promise.all([
+      query(neon.from("clients").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
+      query(neon.from("datasets").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
+      query(neon.from("metric_definitions").select("*").eq("active",true).order("display_name")),
+      query(neon.from("dataset_imports").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(30)),
+      query(neon.from("saved_reports").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
+      query(neon.from("source_connections").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
+      query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500)),
+      query(neon.from("workspace_members").select("user_subject,member_role").eq("org_id",state.organization.org_id)
+        .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200))
+    ]);
+  } catch(error) {
+    if(loadSequence===workspaceLoadSequence) {
+      state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[];
+      state.monitorEvents=[]; state.monitorMembers=[]; state.currentMemberRole=""; state.recordCount=0;
+      syncWorkspaceSelectors(); syncWorkspaceIdentity();
+      $("workspaceContent").innerHTML='<div class="ag-section-card ag-workspace-load-error" role="alert"><span class="ag-kicker">WORKSPACE DATA UNAVAILABLE</span><h3>We could not load this workspace.</h3><p>Nothing from another workspace will be shown here. Check your connection or access, then try again.</p><button class="ag-button ag-button-primary" data-action="retry-workspace-load" type="button">Try again →</button></div>';
+    }
+    throw error;
+  }
   if(loadSequence!==workspaceLoadSequence) return;
   state.clients=clients; state.datasets=datasets; state.metrics=metrics; state.imports=imports; state.reports=reports; state.sources=sources;
   state.monitorEvents=[]; state.monitorMembers=members;
@@ -172,21 +183,23 @@ async function switchOrganization(organizationId) {
   const next=state.organizations.find(item=>item.org_id===organizationId);
   if(!next||next.org_id===state.organization?.org_id) return;
   state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
+  state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadOrganizationWorkspaces(null);
-  if(state.workspace) toast("Opened "+next.name+".");
+  if(state.organization?.org_id===next.org_id&&state.workspace) toast("Opened "+next.name+".");
 }
 async function switchWorkspace(workspaceId) {
   const next=state.workspaces.find(item=>item.workspace_id===workspaceId);
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
   state.workspace=next; state.currentMemberRole=""; state.tab="overview";
+  state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadWorkspaceData();
-  toast("Switched to "+next.name+".");
+  if(state.workspace?.workspace_id===next.workspace_id) toast("Switched to "+next.name+".");
 }
 function renderSetup() {
   showSection("setup");
@@ -315,7 +328,7 @@ function clientOptions(includeAll=false) {
   return (includeAll?'<option value="">No specific client</option>':"")+state.clients.map(c=>'<option value="'+esc(c.client_id)+'">'+esc(c.name)+'</option>').join("");
 }
 function renderDataStudio() {
-  const dsRows=state.datasets.map(d=>'<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export latest 500</button></td></tr>').join("");
+  const dsRows=state.datasets.map(d=>'<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export up to 500 latest rows</button></td></tr>').join("");
   const importRows=state.imports.map(i=>{
     const datasetName=state.datasets.find(d=>d.dataset_id===i.dataset_id)?.name||"Dataset";
     const duplicateCount=Number(i.validation_report?.duplicate_rows_skipped||0);
@@ -462,7 +475,7 @@ function renderMonitoring() {
     const config=rule.report_config.monitoring_rule||{};
     const dataset=state.datasets.find(item=>item.dataset_id===config.dataset_id);
     const cadence=config.cadence||"manual";
-    const status=rule.report_status==="archived"?"Paused":cadence==="manual"?"Manual":"Cadence saved · runner pending";
+    const status=rule.report_status==="archived"?"Paused":cadence==="manual"?"Manual":"Schedule saved · automation pending";
     const statusClass=rule.report_status==="archived"?"warn":"";
     const cadenceLabel=cadence==="daily"?"Daily · 09:00 workspace time":cadence==="weekly"?"Weekly · Monday 09:00 workspace time":"Manual only";
     const runButton=rule.report_status==="archived"?"":'<button class="ag-button ag-button-primary" data-action="run-monitoring-rule" data-id="'+esc(rule.report_id)+'" type="button">Run check now</button>';
@@ -1896,6 +1909,7 @@ function handleClick(event) {
   const action=event.target.closest("[data-action]");
   if(!action)return;
   const name=action.dataset.action;
+  if(name==="retry-workspace-load")loadWorkspaceData().catch(error=>toast(error.message||"Could not load this workspace.",true));
   if(name==="go-clients")navTo("clients");
   if(name==="go-data")navTo("data");
   if(name==="go-reports")navTo("reports");
