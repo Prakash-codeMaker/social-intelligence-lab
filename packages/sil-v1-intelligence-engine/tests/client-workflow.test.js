@@ -197,6 +197,16 @@ test("a generated passport must reference the latest approval event", () => {
   ), "review_changed");
 });
 
+test("a generated passport timestamp must follow the approval it references", () => {
+  const beforeApproval = {
+    ...pilotPassport,
+    occurred_at: "2026-12-22T09:55:00.000Z"
+  };
+  assert.equal(reportDeliveryStatus(
+    pilotReport, [pilotReview, beforeApproval], [], [pilotDataset]
+  ), "invalid_generation_record");
+});
+
 test("a later completed or attempted import makes a previously generated report stale", () => {
   const laterImport = {
     dataset_id: "dataset-1",
