@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   parseCompetitorNames,
   buildCompetitorComparisons,
+  buildEvidenceNetwork,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
@@ -300,4 +301,54 @@ test("monitoring rules do not count as customer report briefs in onboarding", ()
   });
   assert.equal(progress.steps[3].done, false);
   assert.equal(progress.steps[4].done, false);
+});
+
+
+test("evidence network contains only observed entity/metric/platform combinations", () => {
+  const rows = [
+    { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", metric_value: 10 },
+    { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", metric_value: 12 },
+    { ...base, entity_type: "brand", entity_key: "acme", entity_name: "Acme", metric_value: 8 },
+    { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", platform: "TikTok", metric_value: 14 },
+    { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", data_scope: "synthetic_demo_only", metric_value: 999 },
+    { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", source_reference: "SYNTHETIC-DEMO-NOT-REAL:1", metric_value: 999 },
+    { ...base, entity_type: "brand", entity_key: "northstar", entity_name: "Northstar", metric_value: "not-a-number" },
+    { ...base, entity_name: "", entity_key: "", metric_value: 5 }
+  ];
+
+  const network = buildEvidenceNetwork({ rows });
+  assert.equal(network.eligibleRows, 4);
+  assert.equal(network.representedRecords, 4);
+  assert.equal(network.syntheticRowsExcluded, 2);
+  assert.equal(network.invalidMetricRowsExcluded, 1);
+  assert.equal(network.incompleteRowsExcluded, 1);
+  assert.equal(network.entities.length, 2);
+  assert.equal(network.platforms.length, 2);
+  assert.ok(network.links.some(link => link.kind === "entity-metric" && link.count === 3));
+  assert.ok(network.links.some(link => link.kind === "metric-platform" && link.count === 2));
+});
+
+test("evidence network never implies a link that is not present in the normalized rows", () => {
+  const network = buildEvidenceNetwork({
+    rows: [
+      { ...base, entity_name: "Northstar", metric_value: 10 },
+      { ...base, entity_name: "Acme", platform: "TikTok", metric_value: 20 }
+    ]
+  });
+  assert.equal(network.links.length, 4);
+  assert.ok(!network.links.some(link =>
+    link.kind === "entity-metric" &&
+    link.source === JSON.stringify(["other", "northstar"]) &&
+    link.target === JSON.stringify(["post_views", "views", "customer_export", "native_analytics_export"])
+  ));
+});
+
+test("evidence network validates display limits and reports omitted high-cardinality records", () => {
+  assert.throws(() => buildEvidenceNetwork({ rows: [], maxEntities: 0 }), /maxEntities/);
+  const rows = Array.from({ length: 4 }, (_, index) => ({
+    ...base, entity_name: "Entity " + index, entity_key: "entity-" + index, metric_value: index + 1
+  }));
+  const network = buildEvidenceNetwork({ rows, maxEntities: 2 });
+  assert.equal(network.entities.length, 2);
+  assert.equal(network.omittedRecords, 2);
 });
