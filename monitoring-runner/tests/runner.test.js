@@ -570,8 +570,7 @@ test("runner refuses marked staging fixtures unless the explicit fixture-only fl
   await assert.rejects(
     runStagingMonitoring({
       env: testEnvironment({
-        SIL_MONITORING_ALLOW_STAGING_FIXTURES: "false",
-        SIL_MONITORING_FORCE_BOOTSTRAP_ONCE: "false"
+        SIL_MONITORING_ALLOW_STAGING_FIXTURES: "false"
       }),
       PoolClass: makeFakePoolClass(state),
       now: new Date("2026-12-23T04:45:00.000Z"),
@@ -601,7 +600,7 @@ test("runner aborts before evaluation or writes when a staging dataset exceeds 1
 
   await assert.rejects(
     runStagingMonitoring({
-      env: testEnvironment({ SIL_MONITORING_FORCE_BOOTSTRAP_ONCE: "false" }),
+      env: testEnvironment(),
       PoolClass: OversizedDatasetPool,
       now: new Date("2026-12-23T04:45:00.000Z"),
       logger: { log() {} }
