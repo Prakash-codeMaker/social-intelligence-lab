@@ -244,3 +244,32 @@ test("Agency Desk presents the first report workflow before activity metrics and
   assert.match(reports, /Generate client report/);
   assert.match(reports, /approved.*exact dataset and brief/i);
 });
+
+test("workspace context changes never leave data from the previous workspace visible after a failed load", async () => {
+  const agency = await read("src/agency.js");
+  assert.match(agency, /function renderWorkspaceLoadError\(\)/);
+  assert.match(agency, /state\.clients=\[\]; state\.datasets=\[\]; state\.metrics=\[\]/);
+  assert.match(agency, /state\.monitorEvents=\[\]; state\.monitorMembers=\[\]; state\.currentMemberRole=""/);
+  assert.match(agency, /Nothing from another workspace will be shown here/);
+  assert.match(agency, /data-action="retry-workspace-load"/);
+  assert.match(agency, /if\(loadSequence===workspaceLoadSequence\) renderWorkspaceLoadError\(\)/);
+  assert.match(agency, /selectionSequence===workspaceSelectionSequence&&state\.organization\?\.org_id===requestedOrgId/);
+});
+
+test("workspace membership is not presented as verified until a matching membership row is loaded", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /roleLabels\[state\.currentMemberRole\]\|\|"Access not verified"/);
+  assert.match(agency, /const bridgeAvailable=MONITORING_BRIDGE_ENABLED&&bridgeRoleAllowed/);
+  assert.match(agency, /MONITORING_BRIDGE_ENABLED = false/);
+});
+
+test("monitoring and exports describe deferred automation and row caps accurately", async () => {
+  const agency = await read("src/agency.js");
+  assert.match(agency, /Schedule saved · automation pending/);
+  assert.match(agency, /Automatic background execution is not enabled yet/);
+  assert.match(agency, /Export up to 500 latest rows/);
+});
