@@ -142,9 +142,3 @@ WITH CHECK (
 );
 
 NOTIFY pgrst, 'reload schema';
-
-    AND metadata->>'version_lock_strategy' = 'database_advisory_xact_lock'
-  )
-);
-
-NOTIFY pgrst, 'reload schema';
