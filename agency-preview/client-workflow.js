@@ -1065,7 +1065,7 @@ export function buildReportHistoryCursorFilter(cursor) {
   if (cursor == null) return null;
   const occurredAt = String(cursor.occurred_at ?? "");
   const auditEventId = String(cursor.audit_event_id ?? "");
-  const timestampPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})$/i;
+  const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/i;
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!timestampPattern.test(occurredAt) || !uuidPattern.test(auditEventId)) {
     throw new TypeError("report history cursor must contain a database timestamp and UUID event ID");
