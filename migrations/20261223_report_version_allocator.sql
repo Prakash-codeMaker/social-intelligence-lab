@@ -28,8 +28,11 @@ AS $function$
       AND p_passport->'workspace'->>'workspace_id' = p_workspace_id::text
       AND p_passport->'report'->>'report_id' = p_report_id::text
       AND NULLIF(p_passport->'dataset'->>'dataset_id', '') IS NOT NULL
-      AND jsonb_typeof(p_passport->'records') = 'array'
-      AND jsonb_array_length(p_passport->'records') = p_record_count
+      AND CASE
+        WHEN jsonb_typeof(p_passport->'records') = 'array'
+          THEN jsonb_array_length(p_passport->'records')
+        ELSE -1
+      END = p_record_count
       AND p_passport->'verification'->>'manifest_sha256' ~ '^[0-9a-f]{64}$'
       AND EXISTS (
         SELECT 1 FROM sil.saved_reports r
@@ -76,6 +79,8 @@ AS $function$
         'version_number', d.version_number,
         'passport_id', d.passport->>'passport_id',
         'manifest_sha256', d.passport->'verification'->>'manifest_sha256',
+        'research_dossier_id', d.research_dossier_id,
+        'research_dossier_sha256', d.research_dossier_sha256,
         'previous_manifest_sha256', d.previous_manifest_sha256,
         'previous_chain_sha256', d.previous_chain_sha256,
         'review_snapshot_sha256', d.passport->'analyst_review'->>'dataset_snapshot_sha256',
