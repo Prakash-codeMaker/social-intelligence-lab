@@ -1047,3 +1047,156 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
     map_available: mappedPoints.length > 0
   };
 }
+
+
+const REPORT_HISTORY_V2_SCHEMA = "social-intelligence-lab/report-version/v2";
+const REPORT_HISTORY_SHA256 = /^[0-9a-f]{64}$/;
+
+function reportHistoryDigest(value) {
+  return REPORT_HISTORY_SHA256.test(String(value ?? ""));
+}
+
+/**
+ * Checks stored predecessor pointers in a report-version history.
+ * This validates chain-link consistency, not the receipt digest calculation
+ * or the authenticity of the actor that created a receipt.
+ */
+export function evaluateReportHistoryLinks(events, { maxEvents = 100 } = {}) {
+  if (!Array.isArray(events)) throw new TypeError("report history events must be an array");
+  if (!Number.isSafeInteger(maxEvents) || maxEvents < 1) {
+    throw new TypeError("maxEvents must be a positive safe integer");
+  }
+  if (!events.length) {
+    return {
+      status: "empty",
+      version_count: 0,
+      checked_versions: [],
+      reason_codes: [],
+      message: "No report-version receipts are available to check."
+    };
+  }
+
+  const rows = events.map(event => {
+    const metadata = event?.metadata && typeof event.metadata === "object" ? event.metadata : {};
+    const version = Number(metadata.version_number);
+    return { event, metadata, version, schema: String(metadata.history_schema || "") };
+  });
+
+  if (rows.some(row => !Number.isSafeInteger(row.version) || row.version < 1)) {
+    return {
+      status: "broken",
+      version_count: rows.length,
+      checked_versions: rows.map(row => row.version),
+      reason_codes: ["invalid-version-number"],
+      message: "At least one receipt has an invalid version number. Treat this report history as needing review."
+    };
+  }
+
+  const seen = new Set();
+  for (const row of rows) {
+    if (seen.has(row.version)) {
+      return {
+        status: "broken",
+        version_count: rows.length,
+        checked_versions: rows.map(item => item.version).sort((a, b) => b - a),
+        reason_codes: ["duplicate-version-number"],
+        message: "More than one receipt claims the same version number. Treat this report history as needing review."
+      };
+    }
+    seen.add(row.version);
+  }
+
+  rows.sort((a, b) => b.version - a.version);
+  const reasons = new Set();
+  const breaks = [];
+
+  for (const row of rows) {
+    if (row.schema === REPORT_HISTORY_V2_SCHEMA) {
+      const m = row.metadata;
+      if (!reportHistoryDigest(m.manifest_sha256) ||
+          !reportHistoryDigest(m.chain_sha256) ||
+          !String(m.research_dossier_id || "").trim() ||
+          !reportHistoryDigest(m.research_dossier_sha256) ||
+          m.chain_hash_canonicalization !== "PostgreSQL jsonb::text UTF-8 SHA-256" ||
+          m.version_lock_strategy !== "database_advisory_xact_lock") {
+        breaks.push("malformed-v2-receipt");
+      }
+      if (m.previous_manifest_sha256 != null && !reportHistoryDigest(m.previous_manifest_sha256)) {
+        breaks.push("malformed-previous-manifest-digest");
+      }
+      if (m.previous_chain_sha256 != null && !reportHistoryDigest(m.previous_chain_sha256)) {
+        breaks.push("malformed-previous-chain-digest");
+      }
+    } else {
+      reasons.add(row.schema ? "legacy-or-unsupported-schema" : "legacy-receipt");
+    }
+  }
+
+  for (let index = 0; index < rows.length - 1; index++) {
+    const newer = rows[index];
+    const older = rows[index + 1];
+    if (newer.version !== older.version + 1) {
+      reasons.add("missing-intermediate-version");
+      continue;
+    }
+
+    const current = newer.metadata;
+    const previous = older.metadata;
+    if (reportHistoryDigest(previous.manifest_sha256)) {
+      if (current.previous_manifest_sha256 !== previous.manifest_sha256) {
+        breaks.push("previous-manifest-link-mismatch");
+      }
+    } else {
+      reasons.add("predecessor-manifest-unavailable");
+    }
+
+    if (newer.schema === REPORT_HISTORY_V2_SCHEMA) {
+      if (older.schema === REPORT_HISTORY_V2_SCHEMA) {
+        if (current.previous_chain_sha256 !== previous.chain_sha256) {
+          breaks.push("previous-chain-link-mismatch");
+        }
+      } else {
+        reasons.add("legacy-chain-boundary");
+      }
+    }
+  }
+
+  const oldest = rows[rows.length - 1];
+  if (oldest.version === 1 && oldest.schema === REPORT_HISTORY_V2_SCHEMA) {
+    if (oldest.metadata.previous_manifest_sha256 != null ||
+        oldest.metadata.previous_chain_sha256 != null) {
+      breaks.push("genesis-has-predecessor");
+    }
+  } else if (oldest.version > 1) {
+    reasons.add("older-history-not-loaded");
+  }
+
+  if (rows.length >= maxEvents) reasons.add("history-window-may-be-truncated");
+
+  const checkedVersions = rows.map(row => row.version);
+  if (breaks.length) {
+    return {
+      status: "broken",
+      version_count: rows.length,
+      checked_versions: checkedVersions,
+      reason_codes: Array.from(new Set(breaks)),
+      message: "One or more stored predecessor links do not match, or a v2 receipt is malformed. Review this audit history before relying on it."
+    };
+  }
+  if (reasons.size) {
+    return {
+      status: "incomplete",
+      version_count: rows.length,
+      checked_versions: checkedVersions,
+      reason_codes: Array.from(reasons),
+      message: "Some predecessor receipts are missing, use the earlier schema, or fall outside the latest-history window. The available links are not a complete chain."
+    };
+  }
+  return {
+    status: "linked",
+    version_count: rows.length,
+    checked_versions: checkedVersions,
+    reason_codes: [],
+    message: "Adjacent version and digest links match back to version 1. This checks stored link consistency only; it does not recalculate receipt hashes or establish a digital signature."
+  };
+}
