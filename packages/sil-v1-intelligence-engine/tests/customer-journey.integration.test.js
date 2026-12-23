@@ -337,9 +337,13 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   const importStart = agency.indexOf("async function importCSV(");
   const importEnd = agency.indexOf("\nasync function ", importStart + 1);
   const importBlock = agency.slice(importStart, importEnd);
-  assert.match(importBlock, /org_id:state\.organization\.org_id,workspace_id:state\.workspace\.workspace_id/);
+  assert.match(importBlock, /org_id:context\.orgId,workspace_id:context\.workspaceId/);
+  assert.match(importBlock, /preflight\.context[\s\S]*?assertWorkspaceContext\(context\)/);
+  assert.match(importBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)\.eq\("dataset_id",dataset\.dataset_id\)/);
   assert.match(importBlock, /neon\.from\("dataset_records"\)\.insert\(batch\)/);
-  assert.match(importBlock, /\.eq\("import_id",importRow\.import_id\)/);
+  assert.match(importBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)\.eq\("import_id",importRow\.import_id\)/);
+  assert.match(importBlock, /interrupted_by_workspace_change/);
+  assert.match(importBlock, /partial_import_failure:imported>0/);
 
   const reviewStart = agency.indexOf("async function recordAnalystReview(");
   const reviewEnd = agency.indexOf("\nasync function recordOutcome(", reviewStart);

@@ -281,14 +281,17 @@ test("monitoring and exports describe deferred automation and row caps accuratel
 });
 
 test("long-running report and monitoring actions remain bound to their initiating workspace", async () => {
-  const [agency, preview] = await Promise.all([
+  const [agency, preview, workflow] = await Promise.all([
     read("src/agency.js"),
-    read("agency-preview/agency.js")
+    read("agency-preview/agency.js"),
+    read("src/client-workflow.js")
   ]);
   assert.equal(agency, preview);
   assert.match(agency, /function captureWorkspaceContext\(\)/);
   assert.match(agency, /function assertWorkspaceContext\(context\)/);
-  assert.match(agency, /This action was interrupted because the active workspace changed/);
+  assert.match(agency, /assertWorkspaceContextMatches\(context,captureWorkspaceContext\(\)\)/);
+  assert.match(workflow, /This action was interrupted because the active workspace changed/);
+  assert.match(workflow, /export function assertWorkspaceContextMatches\(expected, current\)/);
   assert.match(agency, /async function openClientWorkflow\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?renderClientWorkflow/);
   assert.match(agency, /async function recordAnalystReview\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?action:"report\.analyst\.reviewed"/);
   assert.match(agency, /async function generateReport\(reportId\)[\s\S]*?runApprovedReportDelivery\([\s\S]*?persistPassport:[\s\S]*?persistReportVersion\(reportRecord,passport,rows,truncated,workspaceContext\)/);
