@@ -204,70 +204,76 @@ export function createMonitoringBridgeHandler({
             return send(res, 503, { error: "Staging bridge is disabled." });
           }
           const payload = parseRequestBody(req.body);
-          const rate = await pool.query(
-            `SELECT count(*)::int AS request_count
-             FROM sil_monitoring_staging.saved_reports
-             WHERE org_id = $1::uuid AND workspace_id = $2::uuid
-               AND report_config->>'requester_subject' = $3
-               AND created_at >= $4::timestamptz - interval '24 hours'`,
-            [STAGING_ORG_ID, STAGING_WORKSPACE_ID, auth.subject, now().toISOString()]
-          );
-          if (Number(rate.rows[0]?.request_count || 0) >= MAX_REQUESTS_PER_DAY) {
-            return send(res, 429, { error: "Daily staging request limit reached." });
-          }
-          const scheduleSpec = payload.rule.cadence === "daily"
-            ? "daily@09:00 Asia/Kolkata"
-            : "weekly@Mon-09:00 Asia/Kolkata";
-          const reportId = randomUUID();
-          const reportConfig = {
-            schema: "sil/monitoring-rule/v1",
-            dataset_id: STAGING_DATASET_ID,
-            dataset_name: "Synthetic staging fixture set",
-            created_from: "authenticated_staging_bridge",
-            requester_subject: auth.subject,
-            source_org_id: payload.sourceOrgId,
-            source_workspace_id: payload.sourceWorkspaceId,
-            idempotency_key: payload.idempotencyKey,
-            monitoring_rule: payload.rule
-          };
-          const inserted = await pool.query(
-            `INSERT INTO sil_monitoring_staging.saved_reports
-              (report_id, org_id, workspace_id, report_name, report_type, report_config, report_status, schedule_spec)
-             VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'custom_research', $5::jsonb, 'scheduled', $6)
-             ON CONFLICT DO NOTHING
-             RETURNING report_id, report_name, report_status, schedule_spec, created_at`,
-            [reportId, STAGING_ORG_ID, STAGING_WORKSPACE_ID, payload.name, JSON.stringify(reportConfig), scheduleSpec]
-          );
-
-          let saved = inserted.rows[0];
-          if (!saved) {
-            const existing = await pool.query(
-              `SELECT report_id, report_name, report_status, schedule_spec, created_at
+          await pool.query("BEGIN");
+          try {
+            await pool.query("SELECT pg_advisory_xact_lock(hashtext($1))", [auth.subject]);
+            const rate = await pool.query(
+              `SELECT count(*)::int AS request_count
                FROM sil_monitoring_staging.saved_reports
                WHERE org_id = $1::uuid AND workspace_id = $2::uuid
                  AND report_config->>'requester_subject' = $3
-                 AND report_config->>'idempotency_key' = $4
-               LIMIT 1`,
-              [STAGING_ORG_ID, STAGING_WORKSPACE_ID, auth.subject, payload.idempotencyKey]
+                 AND created_at >= $4::timestamptz - interval '24 hours'`,
+              [STAGING_ORG_ID, STAGING_WORKSPACE_ID, auth.subject, now().toISOString()]
             );
-            saved = existing.rows[0];
-          } else {
-            await pool.query(
-              `INSERT INTO sil_monitoring_staging.audit_events
-                (audit_event_id, org_id, workspace_id, actor_subject, action, target_type, target_id, metadata)
-               VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'monitoring.bridge.rule.created', 'monitoring_rule', $5, $6::jsonb)
-               ON CONFLICT (audit_event_id) DO NOTHING`,
-              [randomUUID(), STAGING_ORG_ID, STAGING_WORKSPACE_ID, BRIDGE_ROLE, saved.report_id, JSON.stringify({
-                schema: "sil/monitoring-bridge-event/v1",
-                requester_subject: auth.subject,
-                source_org_id: payload.sourceOrgId,
-                source_workspace_id: payload.sourceWorkspaceId,
-                schedule_spec: scheduleSpec,
-                dataset_id: STAGING_DATASET_ID,
-                created_at: now().toISOString()
-              })]
+            if (Number(rate.rows[0]?.request_count || 0) >= MAX_REQUESTS_PER_DAY) {
+              await pool.query("ROLLBACK");
+              return send(res, 429, { error: "Daily staging request limit reached." });
+            }
+            const scheduleSpec = payload.rule.cadence === "daily"
+              ? "daily@09:00 Asia/Kolkata"
+              : "weekly@Mon-09:00 Asia/Kolkata";
+            const reportId = randomUUID();
+            const reportConfig = {
+              schema: "sil/monitoring-rule/v1",
+              dataset_id: STAGING_DATASET_ID,
+              dataset_name: "Synthetic staging fixture set",
+              created_from: "authenticated_staging_bridge",
+              requester_subject: auth.subject,
+              source_org_id: payload.sourceOrgId,
+              source_workspace_id: payload.sourceWorkspaceId,
+              idempotency_key: payload.idempotencyKey,
+              monitoring_rule: payload.rule
+            };
+            const inserted = await pool.query(
+              `INSERT INTO sil_monitoring_staging.saved_reports
+                (report_id, org_id, workspace_id, report_name, report_type, report_config, report_status, schedule_spec)
+               VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'custom_research', $5::jsonb, 'scheduled', $6)
+               ON CONFLICT DO NOTHING
+               RETURNING report_id, report_name, report_status, schedule_spec, created_at`,
+              [reportId, STAGING_ORG_ID, STAGING_WORKSPACE_ID, payload.name, JSON.stringify(reportConfig), scheduleSpec]
             );
-          }
+
+            let saved = inserted.rows[0];
+            if (!saved) {
+              const existing = await pool.query(
+                `SELECT report_id, report_name, report_status, schedule_spec, created_at
+                 FROM sil_monitoring_staging.saved_reports
+                 WHERE org_id = $1::uuid AND workspace_id = $2::uuid
+                   AND report_config->>'requester_subject' = $3
+                   AND report_config->>'idempotency_key' = $4
+                 LIMIT 1`,
+                [STAGING_ORG_ID, STAGING_WORKSPACE_ID, auth.subject, payload.idempotencyKey]
+              );
+              saved = existing.rows[0];
+              if (!saved) throw new Error("Idempotent staging request could not be recovered.");
+            } else {
+              await pool.query(
+                `INSERT INTO sil_monitoring_staging.audit_events
+                  (audit_event_id, org_id, workspace_id, actor_subject, action, target_type, target_id, metadata)
+                 VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'monitoring.bridge.rule.created', 'monitoring_rule', $5, $6::jsonb)
+                 ON CONFLICT (audit_event_id) DO NOTHING`,
+                [randomUUID(), STAGING_ORG_ID, STAGING_WORKSPACE_ID, BRIDGE_ROLE, saved.report_id, JSON.stringify({
+                  schema: "sil/monitoring-bridge-event/v1",
+                  requester_subject: auth.subject,
+                  source_org_id: payload.sourceOrgId,
+                  source_workspace_id: payload.sourceWorkspaceId,
+                  schedule_spec: scheduleSpec,
+                  dataset_id: STAGING_DATASET_ID,
+                  created_at: now().toISOString()
+                })]
+              );
+            }
+            await pool.query("COMMIT");
           return send(res, 202, {
             request_id: saved.report_id,
             rule_name: saved.report_name,
@@ -276,6 +282,10 @@ export function createMonitoringBridgeHandler({
             dataset: "synthetic staging observations only",
             idempotent_replay: inserted.rowCount === 0
           });
+          } catch (error) {
+            await pool.query("ROLLBACK").catch(() => {});
+            throw error;
+          }
         }
 
         const requestId = String(req.query?.request_id || "");
