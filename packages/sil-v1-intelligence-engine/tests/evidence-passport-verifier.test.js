@@ -82,7 +82,9 @@ test("standalone verifier matches manifest, original dossier and exact v2 receip
   passport.verification.history_chain_sha256 = receiptHash;
 
   const result = await verifyEvidencePassport(passport, async value => sha256(value));
-  assert.equal(result.status, "verified");
+  assert.equal(result.dossier.status, "match", JSON.stringify(result));
+  assert.equal(result.receipt.status, "match", JSON.stringify(result));
+  assert.equal(result.status, "verified", JSON.stringify(result));
   assert.equal(result.manifest.status, "match");
   assert.equal(result.record_count.status, "match");
   assert.equal(result.dossier.status, "match");
