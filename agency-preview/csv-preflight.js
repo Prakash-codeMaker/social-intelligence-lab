@@ -217,6 +217,9 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
       raw_content_retained:false,expires_at:null,
       dimensions:geographyResult.geography?{geography:geographyResult.geography}:{},quality_flags:{origin:"customer_upload",source_claims_unverified:true}
     };
+    normalized.record_fingerprint=await sha256(JSON.stringify(normalized));
+    if(seenFingerprints.has(normalized.record_fingerprint)){duplicateRowsInFile++;continue;}
+    seenFingerprints.add(normalized.record_fingerprint);
     if(geographyResult.geography){
       geographicRows++;
       if(geographyResult.geography.latitude!==null&&geographyResult.geography.longitude!==null)geographicCoordinateRows++;
@@ -224,9 +227,6 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
       if(geographyResult.geography.usage_permission==="workspace_analysis")geographicWorkspaceRows++;
       if(geographyResult.geography.usage_permission==="client_reporting")geographicClientRows++;
     }
-    normalized.record_fingerprint=await sha256(JSON.stringify(normalized));
-    if(seenFingerprints.has(normalized.record_fingerprint)){duplicateRowsInFile++;continue;}
-    seenFingerprints.add(normalized.record_fingerprint);
     prepared.push(normalized);
     reviewRows.push({line,record:normalized});
   }
