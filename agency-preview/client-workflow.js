@@ -635,7 +635,7 @@ export function normalizeSourceGeography(row = {}) {
       issue("geo_longitude", "Centroid coordinates may contain no more than 3 decimal places");
     }
     if (!GEOGRAPHY_PRECISIONS.has(precision)) {
-      issue("geo_precision", "Coordinates require country_centroid, region_centroid or locality_centroid precision");
+      issue("geo_precision", "coordinates require country_centroid, region_centroid or locality_centroid precision");
     }
     if (precision === "region_centroid" && !admin1Name) {
       issue("geo_admin1_name", "geo_admin1_name is required for region_centroid coordinates");
