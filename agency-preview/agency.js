@@ -1836,7 +1836,8 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
        metadata.history_schema!=="social-intelligence-lab/report-version/v2"||
        metadata.research_dossier_id!==passport.passport_id||
        !/^[0-9a-f]{64}$/.test(String(metadata.research_dossier_sha256||""))||
-       !/^[0-9a-f]{64}$/.test(String(metadata.chain_sha256||""))) {
+       !/^[0-9a-f]{64}$/.test(String(metadata.chain_sha256||""))||
+       metadata.chain_hash_canonicalization!=="PostgreSQL jsonb::text UTF-8 SHA-256") {
       throw new Error("The database returned an invalid Evidence Passport version receipt. No report was downloaded.");
     }
     state.reportEvents.unshift(inserted);
