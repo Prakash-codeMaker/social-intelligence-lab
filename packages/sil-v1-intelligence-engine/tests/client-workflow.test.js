@@ -466,6 +466,7 @@ test("record-use eligibility requires known rights, explicit purpose and live re
   assert.equal(assessRecordUseEligibility({ ...allowed, permitted_uses: [] }, { asOf }).reason, "permitted_use_missing");
   assert.equal(assessRecordUseEligibility({ ...allowed, rights_status: "research_only" }, { purpose: "client_reporting", asOf }).reason, "research_only");
   assert.equal(assessRecordUseEligibility({ ...allowed, raw_content_retained: true }, { asOf }).reason, "raw_content_retained");
+  assert.equal(assessRecordUseEligibility({ ...allowed, raw_content_retained: undefined }, { asOf }).reason, "raw_content_status_unknown");
   assert.equal(assessRecordUseEligibility({ ...allowed, expires_at: "not-a-date" }, { asOf }).reason, "invalid_expiry");
   assert.equal(assessRecordUseEligibility({ ...allowed, expires_at: "2026-12-23T12:00:00.000Z" }, { asOf }).reason, "expired");
   assert.equal(assessRecordUseEligibility({ ...allowed, expires_at: "2026-12-23T12:00:01.000Z" }, { asOf }).eligible, true);
