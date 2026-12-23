@@ -764,10 +764,14 @@ test("Agency Desk displays report-history link status and sorts rows by allocate
     read("agency-preview/agency.js")
   ]);
   assert.equal(agency, preview);
-  assert.match(agency, /evaluateReportHistoryLinks\(events,\{maxEvents:100\}\)/);
+  assert.match(agency, /evaluateReportHistoryLinks\(events,\{hasMore\}\)/);
   assert.match(agency, /CHAIN LINKS MATCH/);
   assert.match(agency, /CHAIN LINK MISMATCH/);
   assert.match(agency, /CHAIN INCOMPLETE/);
+  assert.match(agency, /REPORT_HISTORY_PAGE_SIZE\+1/);
+  assert.match(agency, /request=request\.or\(buildReportHistoryCursorFilter\(cursor\)\)/);
+  assert.match(agency, /data-action="load-older-report-history"/);
+  assert.match(agency, /order\("audit_event_id",\{ascending:false\}\)/);
   assert.match(agency, /Number\(b\.metadata\?\.version_number\|\|0\)-Number\(a\.metadata\?\.version_number\|\|0\)/);
 });
 
