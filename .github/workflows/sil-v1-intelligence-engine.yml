@@ -34,6 +34,7 @@ on:
   pull_request:
     paths:
       - "packages/sil-v1-intelligence-engine/**"
+      - "monitoring-runner/**"
       - "src/monitoring-engine.js"
       - "src/agency.html"
       - "src/agency-premium.css"
@@ -74,6 +75,9 @@ jobs:
           node-version: 20
       - name: Install engine dependencies
         working-directory: packages/sil-v1-intelligence-engine
+        run: npm install --no-audit --no-fund
+      - name: Install standalone runner dependencies
+        working-directory: monitoring-runner
         run: npm install --no-audit --no-fund
       - name: Run unit tests
         working-directory: packages/sil-v1-intelligence-engine
