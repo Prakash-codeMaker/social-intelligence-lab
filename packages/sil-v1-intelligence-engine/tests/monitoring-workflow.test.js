@@ -168,3 +168,23 @@ test("both staging runner SQL projections include dataset_id for evaluator-level
   assert.match(cliRunner, /SELECT dataset_id, entity_type, entity_key/);
   assert.match(deployedRunner, /SELECT dataset_id, entity_type, entity_key/);
 });
+
+test("Agency Desk staging handoff is explicit, authenticated and synthetic-only", async () => {
+  const agency = await read("src/agency.js");
+  const bridge = await read("monitoring-runner/lib/monitoring-bridge.js");
+  assert.match(agency, /MONITORING_BRIDGE_URL = "https:\/\/sil-monitoring-staging-runner\.vercel\.app\/api\/monitoring-bridge"/);
+  assert.match(agency, /monitorStagingBridgeForm/);
+  assert.match(agency, /billingAuthHeaders/);
+  assert.match(agency, /crypto\.randomUUID\(\)/);
+  assert.match(agency, /dataset_id:STAGING_DATASET_ID/);
+  assert.match(agency, /synthetic staging observations only/);
+  assert.match(bridge, /Accept-Profile": "sil"/);
+  assert.match(bridge, /workspace_members/);
+  assert.match(bridge, /ALLOWED_MEMBER_ROLES/);
+  assert.match(bridge, /STAGING_DATASET_ID/);
+  assert.match(bridge, /MAX_REQUESTS_PER_DAY = 10/);
+  assert.match(bridge, /pg_advisory_xact_lock/);
+  assert.doesNotMatch(bridge, /FEED_DATABASE_URL|production_dataset|raw_content/);
+  assert.match(agency, /const MONITORING_BRIDGE_ENABLED = false/);
+  assert.match(agency, /Bridge deployment pending/);
+});
