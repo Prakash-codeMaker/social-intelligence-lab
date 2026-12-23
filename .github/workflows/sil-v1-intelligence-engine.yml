@@ -91,3 +91,6 @@ jobs:
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
+
+      - name: Verify isolated Agency Desk staging bundle
+        run: node scripts/check-agency-preview.mjs
