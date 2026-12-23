@@ -102,6 +102,13 @@ export function latestWorkflowReview(events = []) {
     .sort((a, b) => String(b.occurred_at ?? "").localeCompare(String(a.occurred_at ?? "")))[0] || null;
 }
 
+function canonicalWorkflowValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalWorkflowValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalWorkflowValue(value[key])]));
+  }
+  return value ?? null;
+}
 export function buildReviewSnapshotManifest(rows = []) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   const fields = [
@@ -111,7 +118,7 @@ export function buildReviewSnapshotManifest(rows = []) {
     "observed_at", "collected_at", "sample_size", "data_scope",
     "collection_method", "coverage_note", "quality_score", "quality_flags",
     "rights_status", "permitted_uses", "license_reference", "source_reference",
-    "raw_content_retained", "expires_at", "created_at"
+    "raw_content_retained", "expires_at", "dimensions", "created_at"
   ];
   return rows.map(row => {
     const manifest = {};
@@ -119,7 +126,9 @@ export function buildReviewSnapshotManifest(rows = []) {
       const value = row?.[field];
       manifest[field] = field === "permitted_uses" && Array.isArray(value)
         ? [...value].map(String).sort()
-        : value ?? null;
+        : field === "dimensions" && value && typeof value === "object"
+          ? canonicalWorkflowValue(value)
+          : value ?? null;
     }
     return manifest;
   }).sort((a, b) => {
