@@ -822,7 +822,7 @@ function fixtureReceiptMetadata() {
 }
 const nodeSha256 = async value => createHash("sha256").update(value, "utf8").digest("hex");
 
-test("receipt canonical text matches PostgreSQL jsonb::text key order and spacing", () => {
+test("receipt canonical text matches PostgreSQL jsonb::text key order and spacing", async () => {
   const metadata = {
     ...fixtureReceiptMetadata(),
     report_id: "report-1",
