@@ -325,7 +325,7 @@ test("evidence network contains only observed entity/metric/platform combination
   assert.equal(network.entities.length, 2);
   assert.equal(network.platforms.length, 2);
   assert.ok(network.links.some(link => link.kind === "entity-metric" && link.count === 3));
-  assert.ok(network.links.some(link => link.kind === "metric-platform" && link.count === 2));
+  assert.ok(network.links.some(link => link.kind === "metric-platform" && link.count === 3));
 });
 
 test("evidence network never implies a link that is not present in the normalized rows", () => {
