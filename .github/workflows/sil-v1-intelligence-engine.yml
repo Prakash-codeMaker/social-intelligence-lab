@@ -7,7 +7,6 @@ on:
     paths:
       - "packages/sil-v1-intelligence-engine/**"
       - "monitoring-runner/**"
-      - "monitoring-runner/**"
       - "src/monitoring-engine.js"
       - "src/agency.html"
       - "src/agency-premium.css"
@@ -90,8 +89,6 @@ jobs:
           node --check src/monitoring-engine.js
           node --check packages/sil-v1-intelligence-engine/src/monitoring-schedule.js
           node --check packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js
-          node --check monitoring-runner/lib/runner.js
-          node --check monitoring-runner/api/monitoring-runner.js
           node --check monitoring-runner/lib/runner.js
           node --check monitoring-runner/api/monitoring-runner.js
           node --check agency-preview/agency.js
