@@ -1242,7 +1242,7 @@ export function buildReportReceiptCanonicalText(metadata) {
   const requiredText = ["report_id", "passport_id", "research_dossier_id", "generated_at"];
   for (const key of requiredText) {
     const value = fields[key];
-    if (typeof value !== "string" || !value.length || /[^\\x20-\\x7e]/.test(value)) return null;
+    if (typeof value !== "string" || !value.length || /[^\x20-\x7e]/.test(value)) return null;
   }
   for (const key of ["manifest_sha256", "research_dossier_sha256"]) {
     if (!reportHistoryDigest(fields[key])) return null;
@@ -1252,7 +1252,7 @@ export function buildReportReceiptCanonicalText(metadata) {
   }
   if (fields.review_event_id !== null &&
       (typeof fields.review_event_id !== "string" || !fields.review_event_id.length ||
-       /[^\\x20-\\x7e]/.test(fields.review_event_id))) return null;
+       /[^\x20-\x7e]/.test(fields.review_event_id))) return null;
 
   const entries = Object.entries(fields).sort(([left], [right]) =>
     left.length - right.length || (left < right ? -1 : left > right ? 1 : 0)
