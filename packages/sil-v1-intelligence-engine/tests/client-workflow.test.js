@@ -641,3 +641,31 @@ test("workspace action guard rejects organization, workspace and user changes", 
     /active workspace changed/
   );
 });
+
+test("record-use expiry parsing rejects impossible calendar dates and clock values", () => {
+  const allowed = { ...base, entity_name: "Expiry edge", metric_value: 1 };
+  const asOf = "2026-01-01T00:00:00.000Z";
+  for (const expires_at of [
+    "2026-02-29",
+    "2026-02-31T00:00:00Z",
+    "2026-12-23T24:00:00Z",
+    "2026-12-23T12:60:00Z",
+    "2026-12-23T12:00:60Z",
+    "2026-12-23T12:00:00+14:30",
+    "2026-12-23T12:00:00"
+  ]) {
+    assert.equal(
+      assessRecordUseEligibility({ ...allowed, expires_at }, { asOf }).reason,
+      "invalid_expiry",
+      expires_at + " must fail closed"
+    );
+  }
+  assert.equal(
+    assessRecordUseEligibility({ ...allowed, expires_at: "2026-02-28" }, { asOf }).eligible,
+    true
+  );
+  assert.equal(
+    assessRecordUseEligibility({ ...allowed, expires_at: "2026-12-23T12:00:00+05:30" }, { asOf }).eligible,
+    true
+  );
+});
