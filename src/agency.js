@@ -52,6 +52,13 @@ function resultData(result) {
 async function query(promise) { return resultData(await promise); }
 
 const REPORT_RECORD_LIMIT = 10000;
+const REPORT_RECORD_SELECT = [
+  "record_id","record_fingerprint","org_id","workspace_id","dataset_id","import_id","source_connection_id",
+  "platform","entity_type","entity_key","entity_name","topic_key","metric_key","metric_value","metric_unit",
+  "period_start","period_end","observed_at","collected_at","sample_size","data_scope","collection_method",
+  "coverage_note","quality_score","quality_flags","rights_status","permitted_uses","license_reference",
+  "source_reference","raw_content_retained","expires_at","dimensions","created_at"
+].join(",");
 
 /**
  * Loads one complete, deterministic report snapshot from the active tenant.
@@ -77,7 +84,7 @@ async function fetchReportRows(datasetId, requestedLimit=REPORT_RECORD_LIMIT, co
   }
   assertWorkspaceContext(context);
   const fetched=await query(neon.from("dataset_records")
-    .select("*")
+    .select(REPORT_RECORD_SELECT)
     .eq("org_id",context.orgId)
     .eq("workspace_id",context.workspaceId)
     .eq("dataset_id",dataset.dataset_id)
