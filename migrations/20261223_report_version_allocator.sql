@@ -123,4 +123,22 @@ CREATE INDEX IF NOT EXISTS idx_sil_report_version_history
 REVOKE ALL ON FUNCTION sil.append_report_passport_version(uuid, uuid, uuid, jsonb, integer, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION sil.append_report_passport_version(uuid, uuid, uuid, jsonb, integer, boolean) TO authenticated;
 
+-- Report-version events must pass through the database-owned allocator.
+-- Ordinary authenticated audit inserts remain available for other audit actions.
+ALTER POLICY audit_report_version_insert_guard ON sil.audit_events
+WITH CHECK (
+  action <> 'report.passport.generated'
+  OR (
+    current_user = 'sil_staging_owner'
+    AND workspace_id IS NOT NULL
+    AND sil.can_edit_workspace(org_id, workspace_id)
+    AND target_type = 'saved_report'
+    AND target_id IS NOT NULL
+    AND metadata->>'history_schema' = 'social-intelligence-lab/report-version/v2'
+    AND NULLIF(metadata->>'research_dossier_id', '') IS NOT NULL
+    AND metadata->>'research_dossier_sha256' ~ '^[0-9a-f]{64}
+    AND metadata->>'version_lock_strategy' = 'database_advisory_xact_lock'
+  )
+);
+
 NOTIFY pgrst, 'reload schema';
