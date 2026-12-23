@@ -617,3 +617,57 @@ test("runner aborts before evaluation or writes when a staging dataset exceeds 1
   assert.equal(state.endCount, 1);
 });
 
+test("bridge fails closed when source workspace membership verification is unavailable", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(),
+    PoolClass: bridgePool(state),
+    fetchImpl: async () => ({
+      ok: false,
+      status: 500,
+      async json() { return []; }
+    })
+  });
+  const response = bridgeResponse();
+
+  await handler(bridgeRequest("POST", bridgeBody()), response);
+
+  assert.equal(response.statusCode, 503);
+  assert.equal(response.body.error, "Staging bridge temporarily unavailable.");
+  assert.equal(state.poolCount || 0, 0);
+  assert.equal(state.reports.length, 0);
+  assert.equal(state.events.length, 0);
+});
+
+test("bridge refuses a database identity outside the restricted bridge role", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const BasePool = bridgePool(state);
+  class WrongBridgeIdentityPool extends BasePool {
+    async query(sql, params = []) {
+      if (sql.includes("SELECT current_user AS current_user")) {
+        state.queries.push(sql);
+        return {
+          rows: [{ current_user: "postgres", current_database: "social_intelligence" }],
+          rowCount: 1
+        };
+      }
+      return super.query(sql, params);
+    }
+  }
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(),
+    PoolClass: WrongBridgeIdentityPool,
+    fetchImpl: bridgeFetch()
+  });
+  const response = bridgeResponse();
+
+  await handler(bridgeRequest("POST", bridgeBody()), response);
+
+  assert.equal(response.statusCode, 503);
+  assert.equal(response.body.error, "Staging bridge temporarily unavailable.");
+  assert.equal(state.reports.length, 0);
+  assert.equal(state.events.length, 0);
+  assert.equal(state.endCount, 1);
+  assert.equal(state.queries.length, 1);
+});
+
