@@ -336,10 +336,20 @@ test("evidence network never implies a link that is not present in the normalize
     ]
   });
   assert.equal(network.links.length, 4);
+  const northstarLink = network.links.find(link =>
+    link.kind === "entity-metric" &&
+    link.source === JSON.stringify(["other", "northstar"])
+  );
+  assert.ok(northstarLink, "Northstar should link to its observed metric group");
+  assert.equal(JSON.parse(northstarLink.target)[4], "instagram");
+  const northstarPlatformLink = network.links.find(link =>
+    link.kind === "metric-platform" && link.source === northstarLink.target
+  );
+  assert.equal(northstarPlatformLink?.target, "instagram");
   assert.ok(!network.links.some(link =>
     link.kind === "entity-metric" &&
     link.source === JSON.stringify(["other", "northstar"]) &&
-    link.target === JSON.stringify(["post_views", "views", "customer_export", "native_analytics_export"])
+    JSON.parse(link.target)[4] === "tiktok"
   ));
 });
 
