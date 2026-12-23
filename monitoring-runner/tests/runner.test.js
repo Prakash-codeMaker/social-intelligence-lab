@@ -176,6 +176,8 @@ test("staging runner executes an authorized fixture rule and writes idempotent a
   assert.equal(state.events.filter(event => event.action === "monitoring.runner.bootstrap.completed").length, 1);
   assert.equal(state.events[0].metadata.alert.change_percent, 30);
   assert.equal(state.lastPoolOptions.max, 1);
+  assert.equal(state.lastPoolOptions.query_timeout, 30000);
+  assert.equal(state.lastPoolOptions.statement_timeout, 25000);
   assert.equal(state.lastPoolOptions.ssl.rejectUnauthorized, true);
 
   const second = await runStagingMonitoring({
@@ -242,6 +244,8 @@ function bridgeFetch(role = "workspace_admin", subject = BRIDGE_USER) {
     assert.equal(parsed.searchParams.get("user_subject"), "eq." + subject);
     assert.equal(options.headers["Accept-Profile"], "sil");
     assert.match(options.headers.Authorization, /^Bearer /);
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.equal(options.signal.aborted, false);
     return {
       ok: true, status: 200,
       async json() {
@@ -346,6 +350,8 @@ test("authenticated workspace admin can create only a synthetic staging request"
   assert.equal(state.reports[0].config.requester_subject, BRIDGE_USER);
   assert.equal(state.events.length, 1);
   assert.equal(state.poolOptions.max, 1);
+  assert.equal(state.poolOptions.query_timeout, 8000);
+  assert.equal(state.poolOptions.statement_timeout, 7000);
   assert.equal(state.poolOptions.ssl.rejectUnauthorized, true);
   assert.equal(state.endCount, 1);
 });
