@@ -194,3 +194,12 @@ test("Agency Desk preserves staging bridge idempotency across a failed status fe
   const refresh = source.indexOf("await fetchMonitoringBridgeRequest(data.request_id);");
   assert.ok(refresh >= 0 && reset > refresh, "clear the idempotency key only after status refresh succeeds");
 });
+
+test("Agency Desk enables the synthetic staging handoff only for workspace admins or analysts after bridge deployment", async () => {
+  const source = await read("src/agency.js");
+  assert.match(source, /const bridgeRoleAllowed=\["workspace_admin","analyst"\]/);
+  assert.match(source, /const bridgeAvailable=MONITORING_BRIDGE_ENABLED&&bridgeRoleAllowed/);
+  assert.match(source, /Only workspace administrators and analysts can submit staging requests/);
+  assert.match(source, /bridgeAvailable\?"Send synthetic staging rule/);
+  assert.match(source, /MONITORING_BRIDGE_ENABLED = false/);
+});
