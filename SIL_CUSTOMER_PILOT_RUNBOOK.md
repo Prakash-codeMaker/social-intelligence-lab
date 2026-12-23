@@ -1,0 +1,154 @@
+# SIL customer pilot runbook
+
+Last reviewed: 2026-12-23  
+Scope: invitation-only, manual-first pilot using customer-owned aggregate exports.
+
+## Pilot objective
+
+Prove that a small agency or brand team can independently complete one useful customer workflow:
+
+1. Create a private organization and workspace.
+2. Add a client or brand.
+3. Create a dataset and import an authorized aggregate CSV.
+4. Review row-level preflight results, provenance and metric definitions.
+5. Save a report brief around a real customer question.
+6. Review the evidence, record an analyst decision and generate a versioned report with an Evidence Passport.
+7. Explain what the evidence does and does not support.
+
+The pilot succeeds when a customer can complete this workflow with limited assistance, understands the limitations, and can use the result in a real decision discussion.
+
+## What is in scope
+
+- Invitation-only access to the authenticated Agency Desk.
+- Customer-owned or properly licensed aggregate analytics exports.
+- Manual CSV import and validation.
+- Client/workspace separation.
+- Metric- and platform-specific comparisons only where evidence dimensions match.
+- Internal analyst review, approval, changes requested, Evidence Passport generation and private version history.
+- Manual report export and customer feedback.
+
+## Explicitly out of scope
+
+- Live social-platform scraping or connector activation.
+- Automatic daily or weekly monitoring. Cadence preferences are not the same as a running scheduler.
+- Enabling the authenticated monitoring bridge in the Agency Desk. Keep `MONITORING_BRIDGE_ENABLED=false` until the dedicated service and live authorization paths pass their own smoke tests.
+- Email, Slack or push notifications.
+- Public API-key issuance or a developer portal.
+- Paid checkout, subscriptions or customer billing. The billing UI is not a live commercial offer and checkout remains disabled.
+- Public self-serve signup at scale. Shared email verification may be rate-limited; use a small, controlled invitation cohort.
+
+The public demo at `https://sil-public-demo-preview.onrender.com` is fictional, client-side-only sample data. It is suitable for product explanation, not for proving real customer-data workflows or real-world intelligence quality.
+
+## Environment and release gates
+
+- Source branch: `feature/sil-v1-intelligence-engine`.
+- Draft PR: [PR #1](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/1).
+- Protected Agency Desk UI Preview project: `sil-agency-ui-preview`.
+- Staging API Preview project: `social-intelligence-lab-staging-api`.
+- Dedicated monitoring runner: `sil-monitoring-staging-runner`.
+
+Before inviting a pilot customer, verify that the UI and API Preview deployments both identify the same reviewed branch commit. The previously observed UI Preview and API Preview were on different commits; do not assume that a READY deployment is the latest source.
+
+The dedicated monitoring runner is a separate release gate. Its Root Directory must be confirmed as `monitoring-runner`, all branch-scoped Preview variables must be verified without exposing values, and the Vercel deployment quota must be clear before any deployment attempt. Do not switch projects or billing to bypass a quota restriction.
+
+Do not deploy this feature branch to the customer-facing production project. Do not modify production rewrites, live ingestion, production database roles or payment settings as part of the pilot.
+
+## Customer journey and acceptance checks
+
+### 1. Access and workspace
+
+- Invite the pilot user directly; do not advertise broad public signup.
+- Confirm email verification and sign-in work in the protected Preview.
+- Create one organization and one workspace.
+- Confirm the signed-in user is listed in the workspace and the role chip reflects a verified membership.
+- Switch between organizations/workspaces if the account has more than one. Confirm data from the previous workspace disappears while the next workspace loads.
+- Test a second user with viewer access and confirm they cannot perform analyst-only review or approval actions.
+
+### 2. Client and dataset setup
+
+- Add one real client/brand record with a website, industry and market region.
+- Create a dataset with a clear scope, source and reporting period.
+- Use the built-in CSV template and only authorized, aggregate, non-sensitive measurements.
+- Do not upload raw post text, captions, comments, private messages, passwords, access tokens or unnecessary personal data.
+
+### 3. Import and evidence preflight
+
+- Select the target dataset and CSV.
+- Review the local preflight before confirming the import.
+- Record the source row count, accepted rows, duplicate rows, rejected rows and reasons.
+- Confirm a repeated import does not create duplicate normalized records.
+- Confirm invalid rows are visible and the import history records the result.
+- Verify the source file itself is not retained by the import workflow and raw content fields are not populated.
+- Confirm the workspace Data Studio shows the expected record count and metric definitions.
+
+### 4. Report brief and evidence review
+
+- Save one report brief with a specific business question, primary entity and (where appropriate) named competitors.
+- Open Client workflow and check observation count, source and rights coverage, monthly movement, comparable dimensions and evidence gaps.
+- Confirm comparison rows are restricted to the same platform, metric, unit, scope, collection method and period.
+- Confirm missing periods are not replaced with zero and no causal or market-share conclusion is invented.
+- Record an analyst decision with substantive notes. Approval requires acknowledgement of source context, usage rights, limitations and comparison eligibility.
+
+### 5. Report generation and handoff
+
+- Generate a report only after approval of the current complete dataset snapshot.
+- Confirm the downloaded HTML report includes the Evidence Passport, snapshot digest, scope and limitations.
+- Confirm a private `report.passport.generated` audit event records the linked review event, dataset snapshot hash, version number and history-chain digest.
+- Import additional data or edit the brief, then confirm that the previous approval is treated as stale and a new review is required.
+- Do not describe the report as externally verified, digitally signed, causal or independently authenticated unless a separate process establishes that.
+
+### 6. Customer value review
+
+At the end of each pilot session, ask the customer to explain:
+
+- What decision were they trying to make?
+- Which evidence changed or clarified their understanding?
+- Which finding was most useful?
+- What was confusing or too slow?
+- What evidence was missing?
+- Would they repeat the workflow without help?
+
+Capture feedback separately from measured business outcomes. Before/after metrics supplied by a customer are reported feedback, not proof that SIL caused a change.
+
+## Pilot success criteria
+
+A pilot is ready to graduate to a wider controlled cohort only when all of the following are true:
+
+- A customer completes sign-in, workspace setup, client creation, dataset creation and CSV import without an operator writing SQL or editing the database.
+- Preflight counts reconcile with imported, duplicate and rejected row totals.
+- Tenant/workspace isolation and viewer-versus-analyst boundaries pass a live protected-Preview test.
+- A report cannot be generated without a current approval linked to the exact evidence snapshot.
+- A later import or report edit invalidates the previous generated-report milestone until the current evidence is reviewed again.
+- The downloadable report and private version history are retrievable and internally consistent.
+- The customer can explain the measurement scope and limitations and identifies a concrete decision benefit.
+- No unsupported connector, schedule, notification, API or billing capability is implied in customer-facing copy.
+
+Automated tests are necessary but do not replace these live acceptance checks.
+
+## Operator checklist
+
+Before each session:
+
+- [ ] Confirm UI and API Preview commits match the reviewed branch head.
+- [ ] Confirm Preview protection is enabled and access is limited to invited pilot users.
+- [ ] Confirm production deployments and production ingestion configuration are untouched.
+- [ ] Confirm the user has permission to provide the selected aggregate export.
+- [ ] Confirm no tokens, credentials or raw social content are in the CSV.
+
+After each session:
+
+- [ ] Record the dataset/import IDs and accepted/duplicate/rejected counts in the private pilot log, not in this public repository.
+- [ ] Record any report version and feedback.
+- [ ] Log product defects without copying customer rows or secrets into GitHub issues.
+- [ ] Ask the customer to remove their own local export from any shared workstation.
+- [ ] Follow the published retention and deletion process; do not promise deletion until it has been verified for the relevant data store and backups.
+
+## Known blockers before a wider launch
+
+- Current UI and API Preview deployments need to be aligned to the reviewed feature-branch commit and manually smoke-tested together.
+- Workspace signup/email verification needs a reliable dedicated delivery configuration before broad self-serve access.
+- Live source ingestion remains policy-gated and has not been revalidated end-to-end after recovery.
+- The dedicated monitoring runner has not completed its Preview deployment and scheduler smoke test.
+- Notifications, public API keys, billing lifecycle, support operations and customer legal documents are not launch-ready.
+
+A limited manual-first pilot can validate the reporting workflow without pretending those capabilities are already available.
