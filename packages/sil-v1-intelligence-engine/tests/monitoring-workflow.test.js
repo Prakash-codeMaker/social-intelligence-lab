@@ -291,7 +291,7 @@ test("long-running report and monitoring actions remain bound to their initiatin
   assert.match(agency, /This action was interrupted because the active workspace changed/);
   assert.match(agency, /async function openClientWorkflow\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?renderClientWorkflow/);
   assert.match(agency, /async function recordAnalystReview\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?action:"report\.analyst\.reviewed"/);
-  assert.match(agency, /async function generateReport\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?persistReportVersion\(report,passport,result\.rows,result\.truncated,context\)/);
+  assert.match(agency, /async function generateReport\(reportId\)[\s\S]*?runApprovedReportDelivery\([\s\S]*?persistPassport:[\s\S]*?persistReportVersion\(reportRecord,passport,rows,truncated,workspaceContext\)/);
   assert.match(agency, /async function persistReportVersion\([\s\S]*?\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
   assert.match(agency, /async function viewReportHistory\(reportId\)[\s\S]*?\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
   assert.match(agency, /async function runMonitoringRule\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?monitoring\.run\.completed/);
