@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseCsvText, prepareCsvImport } from "../../../src/csv-preflight.js";
+import { buildDatasetExportCsv, parseCsvText, prepareCsvImport } from "../../../src/csv-preflight.js";
 
 const metrics = [{ metric_key: "post_views", unit_family: "count" }];
 const dataset = { dataset_id: "dataset-1", client_id: "client-1" };
@@ -240,7 +240,8 @@ test("CSV preflight validates record rights, explicit permitted uses, expiry and
     ["permitted_uses","workspace_analysis;admin",/permitted_uses may contain only/],
     ["expires_at","2027-02-30",/expires_at must be a real ISO date/],
     ["expires_at","2027-12-31T23:59:59.1234Z",/expires_at must be a real ISO date/],
-    ["license_reference","x".repeat(501),/license_reference must be 500 characters or fewer/]
+    ["license_reference","x".repeat(501),/license_reference must be 500 characters or fewer/],
+    ["raw_content_retained","true",/raw_content_retained must be false/]
   ]) {
     const row=Object.fromEntries(headers.map((h,i)=>[h,values[i]]));
     row[field]=value;
@@ -266,8 +267,75 @@ test("CSV defaults workspace use separately from uploader-attested rights", asyn
   assert.deepEqual(result.prepared[0].permitted_uses,["workspace_analysis"]);
   assert.equal(result.prepared[0].quality_flags.rights_status_assertion,"workspace_uploader_attested");
   assert.equal(result.prepared[0].quality_flags.permitted_uses_assertion,"workspace_import_default");
+  assert.equal(result.prepared[0].raw_content_retained,false);
+  assert.equal(result.prepared[0].quality_flags.raw_content_retained_assertion,"workspace_import_default_false");
   assert.equal(result.stats.defaultedRightsStatus,1);
   assert.equal(result.stats.defaultedPermittedUses,1);
+});
+
+
+test("dataset CSV export round-trips rights, retention, expiry and source geography", async () => {
+  const sourceRow = {
+    platform: "instagram",
+    entity_type: "brand",
+    entity_name: "Northstar",
+    entity_key: "northstar",
+    topic_key: "launch",
+    metric_key: "post_views",
+    metric_value: 120,
+    metric_unit: "views",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    observed_at: "2026-12-07T23:00:00.000Z",
+    sample_size: 30,
+    data_scope: "customer_export",
+    rights_status: "customer_owned",
+    permitted_uses: ["workspace_analysis", "client_reporting"],
+    license_reference: "license:customer-export",
+    expires_at: "2027-12-31T00:00:00.000Z",
+    raw_content_retained: false,
+    source_reference: "exports/northstar.csv#row-7",
+    dimensions: {
+      geography: {
+        schema: "sil/geography/v1",
+        country_code: "IN",
+        country_name: "India",
+        admin1_name: "Maharashtra",
+        admin1_code: "MH",
+        locality_name: "Pune",
+        latitude: 18.52,
+        longitude: 73.856,
+        precision: "locality_centroid",
+        coordinate_reference_system: "WGS84",
+        source_type: "customer_export",
+        source_reference: "exports/northstar.csv#row-7",
+        observed_at: "2026-12-07T23:00:00Z",
+        usage_permission: "client_reporting",
+        source_assertion: "customer_declared",
+        independently_verified: false
+      }
+    }
+  };
+  const csvText = buildDatasetExportCsv([sourceRow]);
+  const parsed = parseCsvText(csvText);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].rights_status, "customer_owned");
+  assert.equal(parsed[0].permitted_uses, "workspace_analysis;client_reporting");
+  assert.equal(parsed[0].license_reference, "license:customer-export");
+  assert.equal(parsed[0].expires_at, "2027-12-31T00:00:00.000Z");
+  assert.equal(parsed[0].raw_content_retained, "false");
+  assert.equal(parsed[0].geo_country_code, "IN");
+  assert.equal(parsed[0].geo_latitude, "18.52");
+  assert.equal(parsed[0].geo_usage_permission, "client_reporting");
+
+  const imported = await prepareCsvImport(csvText,dataset,{metrics,organization,workspace});
+  assert.equal(imported.prepared.length, 1);
+  assert.equal(imported.prepared[0].rights_status, "customer_owned");
+  assert.deepEqual(imported.prepared[0].permitted_uses, ["workspace_analysis","client_reporting"]);
+  assert.equal(imported.prepared[0].license_reference, "license:customer-export");
+  assert.equal(imported.prepared[0].expires_at, "2027-12-31T00:00:00.000Z");
+  assert.equal(imported.prepared[0].raw_content_retained, false);
+  assert.equal(imported.prepared[0].dimensions.geography.locality_name, "Pune");
 });
 
 test("CSV preflight keeps geography optional and rejects invalid supplied geography", async () => {
