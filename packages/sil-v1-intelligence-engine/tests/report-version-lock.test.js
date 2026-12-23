@@ -90,7 +90,9 @@ test("Agency Desk wraps report-history read-and-insert in a tenant-scoped lock",
   assert.match(agency, /import \{ withReportVersionLock \} from "\.\/report-version-lock\.js"/);
   assert.match(agency, /\["sil-report-version",context\.orgId,context\.workspaceId,report\.report_id\]\.join\(":"\)/);
   assert.match(agency, /return withReportVersionLock\(lockName,async\(\)=>\{/);
-  assert.match(agency, /version_lock_strategy:typeof globalThis\.navigator\?\.locks\?\.request==="function"\?"same_origin_web_lock":"module_instance_queue"/);
+  assert.match(agency, /neon\.rpc\("append_report_passport_version"/);
+  assert.match(agency, /metadata\.research_dossier_id!==passport\.passport_id/);
+  assert.match(agency, /history_chain_canonicalization=metadata\.chain_hash_canonicalization/);
   assert.match(agency, /const previousChainSha256=latest\.chain_sha256\|\|null/);
   assert.match(agency, /previous_chain_sha256:previousChainSha256/);
   assert.match(agency, /history_schema:"social-intelligence-lab\/report-version\/v2"/);
