@@ -483,6 +483,7 @@ test("record-use eligibility requires known rights, explicit purpose and live re
   assert.deepEqual(summary.reasons, { permitted_use_missing: 1, restricted: 1 });
   assert.throws(() => assessRecordUseEligibility(allowed, { purpose: "client_delivery", asOf }), /purpose/);
   assert.throws(() => summarizeRecordUseEligibility({}, { asOf }), /array/);
+  assert.throws(() => summarizeRecordUseEligibility([], { purpose: "public", asOf }), /purpose/);
 });
 
 test("evidence network excludes restricted, expired and otherwise unpermitted records", () => {
