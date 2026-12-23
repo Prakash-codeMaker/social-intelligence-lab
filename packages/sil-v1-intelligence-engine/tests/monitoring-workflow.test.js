@@ -159,3 +159,12 @@ test("staging runner uses a private Vercel function target rather than a public 
   assert.match(route, /runStagingMonitoring/);
   assert.doesNotMatch(route, /CRON_SECRET|authorization|Bearer/);
 });
+
+test("both staging runner SQL projections include dataset_id for evaluator-level dataset verification", async () => {
+  const [cliRunner, deployedRunner] = await Promise.all([
+    read("packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js"),
+    read("monitoring-runner/lib/runner.js")
+  ]);
+  assert.match(cliRunner, /SELECT dataset_id, entity_type, entity_key/);
+  assert.match(deployedRunner, /SELECT dataset_id, entity_type, entity_key/);
+});
