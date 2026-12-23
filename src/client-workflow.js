@@ -63,7 +63,9 @@ export function assessRecordUseEligibility(row, { purpose = "workspace_analysis"
   if (purpose === "client_reporting" && rightsStatus === "research_only") {
     return result("research_only");
   }
-  if (row.raw_content_retained === true) return result("raw_content_retained");
+  if (row.raw_content_retained !== false) {
+    return result(row.raw_content_retained === true ? "raw_content_retained" : "raw_content_status_unknown");
+  }
 
   const expiresAtValue = row.expires_at;
   const hasExpiry = expiresAtValue !== null && expiresAtValue !== undefined &&
@@ -902,8 +904,9 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
 
   for (const row of rows) {
     if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-    if (row.data_scope === "synthetic_demo_only" ||
-        String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
+    const scope = String(row.data_scope || "").trim().toLowerCase();
+    const sourceReference = String(row.source_reference || "").trim().toUpperCase();
+    if (scope === "synthetic_demo_only" || sourceReference.startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
       syntheticRowsExcluded += 1;
       continue;
     }
