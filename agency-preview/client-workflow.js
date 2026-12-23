@@ -1211,3 +1211,81 @@ export function evaluateReportHistoryLinks(events, { hasMore = false } = {}) {
     message: "Adjacent version and digest links match back to version 1. This checks stored link consistency only; it does not recalculate receipt hashes or establish a digital signature."
   };
 }
+
+
+/**
+ * Reconstruct the exact flat JSONB receipt object hashed by
+ * sil.append_report_passport_version. PostgreSQL jsonb::text orders object
+ * keys by UTF-8 byte length, then bytewise order, and emits comma/colon spaces.
+ * Only printable ASCII strings are accepted because allocator receipt fields
+ * are IDs, ISO timestamps and hex digests; unsupported values fail closed.
+ */
+export function buildReportReceiptCanonicalText(metadata) {
+  if (!metadata || typeof metadata !== "object") return null;
+  const version = Number(metadata.version_number);
+  if (!Number.isSafeInteger(version) || version < 1) return null;
+
+  const fields = {
+    report_id: metadata.report_id,
+    version_number: version,
+    passport_id: metadata.passport_id,
+    manifest_sha256: metadata.manifest_sha256,
+    research_dossier_id: metadata.research_dossier_id,
+    research_dossier_sha256: metadata.research_dossier_sha256,
+    previous_manifest_sha256: metadata.previous_manifest_sha256 ?? null,
+    previous_chain_sha256: metadata.previous_chain_sha256 ?? null,
+    review_snapshot_sha256: metadata.review_snapshot_sha256 ?? null,
+    review_event_id: metadata.review_event_id ?? null,
+    generated_at: metadata.generated_at
+  };
+
+  const requiredText = ["report_id", "passport_id", "research_dossier_id", "generated_at"];
+  for (const key of requiredText) {
+    const value = fields[key];
+    if (typeof value !== "string" || !value.length || /[^\\x20-\\x7e]/.test(value)) return null;
+  }
+  for (const key of ["manifest_sha256", "research_dossier_sha256"]) {
+    if (!reportHistoryDigest(fields[key])) return null;
+  }
+  for (const key of ["previous_manifest_sha256", "previous_chain_sha256", "review_snapshot_sha256"]) {
+    if (fields[key] !== null && !reportHistoryDigest(fields[key])) return null;
+  }
+  if (fields.review_event_id !== null &&
+      (typeof fields.review_event_id !== "string" || !fields.review_event_id.length ||
+       /[^\\x20-\\x7e]/.test(fields.review_event_id))) return null;
+
+  const entries = Object.entries(fields).sort(([left], [right]) =>
+    left.length - right.length || (left < right ? -1 : left > right ? 1 : 0)
+  );
+  const scalar = value => value === null ? "null" :
+    typeof value === "number" ? String(value) : JSON.stringify(value);
+  return "{" + entries.map(([key, value]) =>
+    JSON.stringify(key) + ": " + scalar(value)
+  ).join(", ") + "}";
+}
+
+export async function verifyReportHistoryReceiptDigests(events, hashText) {
+  if (!Array.isArray(events)) throw new TypeError("report history events must be an array");
+  if (typeof hashText !== "function") throw new TypeError("hashText must be a function");
+  return Promise.all(events.map(async event => {
+    const metadata = event?.metadata && typeof event.metadata === "object" ? event.metadata : {};
+    const stored = String(metadata.chain_sha256 || "");
+    if (String(metadata.history_schema || "") !== REPORT_HISTORY_V2_SCHEMA) {
+      return { audit_event_id: event?.audit_event_id ?? null, status: "unverifiable", stored_chain_sha256: stored };
+    }
+    const canonicalText = buildReportReceiptCanonicalText(metadata);
+    if (!canonicalText || !reportHistoryDigest(stored)) {
+      return { audit_event_id: event?.audit_event_id ?? null, status: "unverifiable", stored_chain_sha256: stored };
+    }
+    const computed = String(await hashText(canonicalText) || "").toLowerCase();
+    if (!reportHistoryDigest(computed)) {
+      return { audit_event_id: event?.audit_event_id ?? null, status: "unverifiable", stored_chain_sha256: stored };
+    }
+    return {
+      audit_event_id: event?.audit_event_id ?? null,
+      status: computed === stored ? "match" : "mismatch",
+      stored_chain_sha256: stored,
+      computed_chain_sha256: computed
+    };
+  }));
+}
