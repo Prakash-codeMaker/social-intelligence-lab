@@ -750,7 +750,7 @@ body.agency-body{
 .ag-geography-place b{font-size:10px}
 .ag-geography-place small{margin-top:3px;color:#889385;font-size:8px}
 .ag-geography-place strong{flex:0 0 auto;font-size:11px;color:#4c6c48;font-variant-numeric:tabular-nums}
-.ag-geography-disclaimer{display:block;margin-top:8px;color:#899386;font-size:8px;line-height:1.6}
+.ag-geography-policy-summary{margin:0;padding:9px 11px;border:1px solid #e5e9dc;border-radius:9px;background:#fafbf7;color:#66745f;font-size:9px;line-height:1.6}\n.ag-geography-disclaimer{display:block;margin-top:8px;color:#899386;font-size:8px;line-height:1.6}
 .ag-geo-readiness-art{overflow:hidden}
 .ag-geo-readiness-art svg{max-width:300px}
 .ag-geo-readiness-copy p{line-height:1.7}
