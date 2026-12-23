@@ -130,7 +130,8 @@ async function verifyWorkspaceMembership({ token, subject, orgId, workspaceId, e
       Accept: "application/json",
       "Accept-Profile": "sil",
       "Cache-Control": "no-store"
-    }
+    },
+    signal: AbortSignal.timeout(7000)
   });
   if (!response.ok) {
     const error = new Error("Workspace authorization could not be verified.");
@@ -226,6 +227,8 @@ export function createMonitoringBridgeHandler({
         max: 1,
         connectionTimeoutMillis: 10000,
         idleTimeoutMillis: 5000,
+        query_timeout: 8000,
+        statement_timeout: 7000,
         ssl: { rejectUnauthorized: true }
       });
       try {
