@@ -130,10 +130,10 @@ test("standalone Vercel staging runner is a separate daily India-time schedule",
   assert.equal(schedule.timezone, "Asia/Kolkata");
   assert.equal(schedule.path, "/api/monitoring-runner");
   assert.equal(schedule.requestMethod, "GET");
-  assert.match(route, /authorization !== "Bearer " \+ secret/);
-  assert.match(route, /req\.method !== "GET"/);
+  assert.match(route, /handleSchedule\(/);
+  assert.match(route, /metadata\.executionId/);
   assert.match(route, /runStagingMonitoring\(/);
-  assert.match(route, /Cache-Control/);
+  assert.match(route, /metadata\.scheduledAt\.toISOString\(\)/);
 });
 
 test("Vercel runner project has no feed-ingestion route or production-data capability", async () => {
@@ -146,4 +146,17 @@ test("Vercel runner project has no feed-ingestion route or production-data capab
   assert.match(runner, /live_collection_performed: false/);
   assert.doesNotMatch(runner, /feed_sources|feed_runs|runEnabledSources|collectSource/);
   assert.doesNotMatch(route, /INGEST_CRON_SECRET|FEED_DATABASE_URL|feed_sources/);
+});
+
+test("staging runner uses a private Vercel function target rather than a public cron route", async () => {
+  const config = JSON.parse(await read("monitoring-runner/vercel.json"));
+  const route = await read("monitoring-runner/api/monitoring-runner.js");
+  const pkg = JSON.parse(await read("monitoring-runner/package.json"));
+  assert.equal(config.functions["api/monitoring-runner.js"].experimentalTriggers[0].type, "schedule/v1beta");
+  assert.equal(config.schedules["sil-daily-monitoring"].function, "api/monitoring-runner");
+  assert.equal(config.schedules["sil-daily-monitoring"].path, undefined);
+  assert.equal(pkg.dependencies["@vercel/schedules"], "^0.0.3");
+  assert.match(route, /handleSchedule/);
+  assert.match(route, /runStagingMonitoring/);
+  assert.doesNotMatch(route, /CRON_SECRET|authorization|Bearer/);
 });
