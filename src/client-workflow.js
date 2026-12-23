@@ -25,6 +25,84 @@ function validMetric(value) {
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
+const RECORD_RIGHTS_STATUSES = new Set([
+  "authorized", "restricted", "research_only", "customer_owned", "expired"
+]);
+
+function useEvaluationTimestamp(value) {
+  const timestamp = value instanceof Date ? value.getTime() : Date.parse(String(value ?? ""));
+  if (!Number.isFinite(timestamp)) throw new TypeError("Record-use asOf must be a valid date");
+  return timestamp;
+}
+
+/**
+ * Fail-closed record-use gate shared by workspace analysis, maps and client delivery.
+ * Geography has its own independent permission; this gate evaluates the record's
+ * rights, retention and permitted_uses metadata only.
+ */
+export function assessRecordUseEligibility(row, { purpose = "workspace_analysis", asOf = new Date() } = {}) {
+  if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
+    throw new TypeError("Record-use purpose must be workspace_analysis or client_reporting");
+  }
+  const asOfTimestamp = useEvaluationTimestamp(asOf);
+  const result = reason => ({ eligible: false, reason });
+  if (!row || typeof row !== "object" || Array.isArray(row)) return result("invalid_record");
+
+  const scope = String(row.data_scope || "").trim().toLowerCase();
+  const sourceReference = String(row.source_reference || "").trim().toUpperCase();
+  if (scope === "synthetic_demo_only" || sourceReference.startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
+    return result("synthetic_demo");
+  }
+
+  const rightsStatus = String(row.rights_status || "").trim().toLowerCase();
+  if (rightsStatus === "restricted") return result("restricted");
+  if (rightsStatus === "expired") return result("expired");
+  if (!RECORD_RIGHTS_STATUSES.has(rightsStatus)) return result("rights_status_unknown");
+  if (purpose === "client_reporting" && rightsStatus === "research_only") {
+    return result("research_only");
+  }
+  if (row.raw_content_retained === true) return result("raw_content_retained");
+
+  const expiresAtValue = row.expires_at;
+  const hasExpiry = expiresAtValue !== null && expiresAtValue !== undefined &&
+    String(expiresAtValue).trim() !== "";
+  if (hasExpiry) {
+    const expiryTimestamp = Date.parse(String(expiresAtValue));
+    if (!Number.isFinite(expiryTimestamp)) return result("invalid_expiry");
+    if (expiryTimestamp <= asOfTimestamp) return result("expired");
+  }
+
+  const permittedUses = Array.isArray(row.permitted_uses)
+    ? row.permitted_uses.map(value => String(value).trim().toLowerCase())
+    : [];
+  if (!permittedUses.includes(purpose)) return result("permitted_use_missing");
+  return { eligible: true, reason: null };
+}
+
+export function summarizeRecordUseEligibility(rows = [], options = {}) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  const purpose = options.purpose || "workspace_analysis";
+  const asOf = options.asOf ?? new Date();
+  const asOfTimestamp = useEvaluationTimestamp(asOf);
+  const evaluatedAt = new Date(asOfTimestamp).toISOString();
+  const eligibleRows = [];
+  const reasons = Object.create(null);
+  for (const row of rows) {
+    const eligibility = assessRecordUseEligibility(row, { purpose, asOf: asOfTimestamp });
+    if (eligibility.eligible) eligibleRows.push(row);
+    else reasons[eligibility.reason] = (reasons[eligibility.reason] || 0) + 1;
+  }
+  return {
+    purpose,
+    evaluated_at: evaluatedAt,
+    total_rows: rows.length,
+    eligible_rows: eligibleRows.length,
+    withheld_rows: rows.length - eligibleRows.length,
+    reasons: Object.fromEntries(Object.entries(reasons).sort(([a], [b]) => a.localeCompare(b))),
+    eligibleRecords: eligibleRows
+  };
+}
+
 function comparisonKey(row) {
   return [
     row.platform, row.metric_key, row.metric_unit, row.data_scope,
@@ -36,7 +114,10 @@ function comparisonKey(row) {
  * Compares entities only for exactly matching measurement dimensions and periods.
  * Means are descriptive unweighted means of supplied records, never market estimates.
  */
-export function buildCompetitorComparisons({ rows = [], primaryEntityName = "", competitors = [] } = {}) {
+export function buildCompetitorComparisons({
+  rows = [], primaryEntityName = "", competitors = [],
+  purpose = "workspace_analysis", asOf = new Date()
+} = {}) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   const primaryName = String(primaryEntityName ?? "").trim();
   const primaryKey = normalizeName(primaryName);
@@ -47,8 +128,7 @@ export function buildCompetitorComparisons({ rows = [], primaryEntityName = "", 
   const requested = new Map(competitorNames.map(name => [normalizeName(name), name]));
   const groups = new Map();
   for (const row of rows) {
-    if (row?.data_scope === "synthetic_demo_only" ||
-        String(row?.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) continue;
+    if (!assessRecordUseEligibility(row, { purpose, asOf }).eligible) continue;
     const entity = normalizeName(row?.entity_name || row?.entity_key);
     if (entity !== primaryKey && !requested.has(entity)) continue;
     const value = validMetric(row?.metric_value);
@@ -423,7 +503,9 @@ export function buildEvidenceNetwork({
   rows = [],
   maxEntities = 8,
   maxMetricGroups = 10,
-  maxPlatforms = 6
+  maxPlatforms = 6,
+  purpose = "workspace_analysis",
+  asOf = new Date()
 } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   for (const [name, value] of Object.entries({ maxEntities, maxMetricGroups, maxPlatforms })) {
@@ -434,6 +516,8 @@ export function buildEvidenceNetwork({
 
   const triples = new Map();
   let syntheticRowsExcluded = 0;
+  let policyExcludedRows = 0;
+  const policyExclusionReasons = Object.create(null);
   let incompleteRowsExcluded = 0;
   let invalidMetricRowsExcluded = 0;
   let eligibleRows = 0;
@@ -443,9 +527,13 @@ export function buildEvidenceNetwork({
       incompleteRowsExcluded += 1;
       continue;
     }
-    if (row.data_scope === "synthetic_demo_only" ||
-        String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) {
-      syntheticRowsExcluded += 1;
+    const eligibility = assessRecordUseEligibility(row, { purpose, asOf });
+    if (!eligibility.eligible) {
+      if (eligibility.reason === "synthetic_demo") syntheticRowsExcluded += 1;
+      else {
+        policyExcludedRows += 1;
+        policyExclusionReasons[eligibility.reason] = (policyExclusionReasons[eligibility.reason] || 0) + 1;
+      }
       continue;
     }
 
@@ -534,6 +622,8 @@ export function buildEvidenceNetwork({
     eligibleRows,
     representedRecords,
     syntheticRowsExcluded,
+    policyExcludedRows,
+    policyExclusionReasons: Object.fromEntries(Object.entries(policyExclusionReasons).sort(([a], [b]) => a.localeCompare(b))),
     incompleteRowsExcluded,
     invalidMetricRowsExcluded,
     omittedRecords: Math.max(0, eligibleRows - representedRecords),
@@ -742,19 +832,15 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
       continue;
     }
     rowsWithCoordinates += 1;
-    const rightsStatus = String(row.rights_status || "");
-    const permittedUses = Array.isArray(row.permitted_uses) ? row.permitted_uses.map(String) : [];
-    const expiresAtValue = row.expires_at;
-    const hasExpiry = expiresAtValue !== null && expiresAtValue !== undefined &&
-      String(expiresAtValue).trim() !== "";
-    const expiryTimestamp = hasExpiry ? Date.parse(String(expiresAtValue)) : null;
-    const expiryAllowed = !hasExpiry ||
-      (Number.isFinite(expiryTimestamp) && expiryTimestamp > asOfTimestamp);
-    if (!expiryAllowed || rightsStatus === "expired") expiredRowsExcluded += 1;
-    const rightsAllowed = rightsStatus !== "restricted" && rightsStatus !== "expired" &&
-      !(purpose === "client_reporting" && rightsStatus === "research_only") &&
-      expiryAllowed;
-    if (geography.usage_permission !== purpose || !permittedUses.includes(purpose) || !rightsAllowed) {
+    const recordEligibility = assessRecordUseEligibility(row, { purpose, asOf: asOfTimestamp });
+    if (!recordEligibility.eligible) {
+      if (recordEligibility.reason === "expired" || recordEligibility.reason === "invalid_expiry") {
+        expiredRowsExcluded += 1;
+      }
+      permissionDeniedRows += 1;
+      continue;
+    }
+    if (geography.usage_permission !== purpose) {
       permissionDeniedRows += 1;
       continue;
     }
