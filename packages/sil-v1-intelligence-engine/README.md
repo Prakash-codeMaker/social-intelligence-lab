@@ -28,6 +28,10 @@ npm test
 npm run demo
 ```
 
+## Product experience
+
+See [the product experience and interaction model](./docs/product-experience.md) for the object hierarchy, navigation, terminology, trust contract, accessibility expectations and product quality gates.
+
 ## Client workflow
 
 See [the end-to-end client workflow](./docs/client-workflow.md) for brief definition, evidence coverage, comparison constraints, analyst review, outcome tracking and persistence boundaries. The Agency Desk uses the existing tenant-scoped `saved_reports` and append-only `audit_events` records; no new database role or production collection path is introduced.
