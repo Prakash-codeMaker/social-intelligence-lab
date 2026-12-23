@@ -239,7 +239,10 @@ test("Agency Desk presents the first report workflow before activity metrics and
   const reports = agency.slice(agency.indexOf("function renderReports()"), agency.indexOf("function latestMonitoringAlertEvents()"));
   assert.ok(overview.indexOf("${onboardingHtml}") < overview.indexOf("ag-card-grid"),
     "the first-report checklist should be the first major dashboard content");
-  assert.match(overview, /Once these steps are complete, review the evidence in Reports/);
+  assert.match(overview, /Your brief is saved\. Review the evidence, approve the current snapshot and generate its Evidence Passport/);
+  assert.match(overview, /Approve and generate the report/);
+  assert.match(agency, /buildAgencyOnboardingProgress\(/);
+  assert.match(agency, /reportEvents:state\.reportEvents/);
   assert.match(reports, /Review evidence/);
   assert.match(reports, /Generate client report/);
   assert.match(reports, /approve the current dataset snapshot/i);
@@ -249,7 +252,7 @@ test("workspace context changes never leave data from the previous workspace vis
   const agency = await read("src/agency.js");
   assert.match(agency, /function renderWorkspaceLoadError\(\)/);
   assert.match(agency, /state\.clients=\[\]; state\.datasets=\[\]; state\.metrics=\[\]/);
-  assert.match(agency, /state\.monitorEvents=\[\]; state\.monitorMembers=\[\]; state\.currentMemberRole=""/);
+  assert.match(agency, /state\.monitorEvents=\[\]; state\.monitorMembers=\[\]; state\.reportEvents=\[\]; state\.currentMemberRole=""/);
   assert.match(agency, /Nothing from another workspace will be shown here/);
   assert.match(agency, /data-action="retry-workspace-load"/);
   assert.match(agency, /if\(loadSequence===workspaceLoadSequence\) renderWorkspaceLoadError\(\)/);
