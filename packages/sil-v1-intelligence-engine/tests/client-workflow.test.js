@@ -4,6 +4,8 @@ import {
   parseCompetitorNames,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
+  assessRecordUseEligibility,
+  summarizeRecordUseEligibility,
   normalizeSourceGeography,
   buildGeographicCoverage,
   latestWorkflowReview,
@@ -21,7 +23,11 @@ const base = {
   data_scope: "customer_export",
   collection_method: "native_analytics_export",
   period_start: "2026-12-01",
-  period_end: "2026-12-07"
+  period_end: "2026-12-07",
+  rights_status: "authorized",
+  permitted_uses: ["workspace_analysis"],
+  raw_content_retained: false,
+  expires_at: null
 };
 
 test("parses competitors, removes duplicates case-insensitively and enforces limits", () => {
@@ -444,6 +450,71 @@ test("country-only source geography is retained but not mapped", () => {
   assert.equal(result.rows_without_coordinates, 1);
   assert.equal(result.unique_countries, 0);
   assert.equal(result.map_available, false);
+});
+
+
+test("record-use eligibility requires known rights, explicit purpose and live retention", () => {
+  const asOf = "2026-12-23T12:00:00.000Z";
+  const allowed = { ...base, rights_status: "authorized", permitted_uses: ["workspace_analysis"] };
+  assert.deepEqual(assessRecordUseEligibility(allowed, { purpose: "workspace_analysis", asOf }), { eligible: true, reason: null });
+  assert.equal(assessRecordUseEligibility({ ...allowed, rights_status: "" }, { asOf }).reason, "rights_status_unknown");
+  assert.equal(assessRecordUseEligibility({ ...allowed, rights_status: "unknown" }, { asOf }).reason, "rights_status_unknown");
+  assert.equal(assessRecordUseEligibility({ ...allowed, rights_status: "restricted" }, { asOf }).reason, "restricted");
+  assert.equal(assessRecordUseEligibility({ ...allowed, permitted_uses: [] }, { asOf }).reason, "permitted_use_missing");
+  assert.equal(assessRecordUseEligibility({ ...allowed, rights_status: "research_only" }, { purpose: "client_reporting", asOf }).reason, "research_only");
+  assert.equal(assessRecordUseEligibility({ ...allowed, raw_content_retained: true }, { asOf }).reason, "raw_content_retained");
+  assert.equal(assessRecordUseEligibility({ ...allowed, expires_at: "not-a-date" }, { asOf }).reason, "invalid_expiry");
+  assert.equal(assessRecordUseEligibility({ ...allowed, expires_at: "2026-12-23T12:00:00.000Z" }, { asOf }).reason, "expired");
+  assert.equal(assessRecordUseEligibility({ ...allowed, expires_at: "2026-12-23T12:00:01.000Z" }, { asOf }).eligible, true);
+  assert.equal(assessRecordUseEligibility({ ...allowed, data_scope: "synthetic_demo_only" }, { asOf }).reason, "synthetic_demo");
+
+  const summary = summarizeRecordUseEligibility([
+    allowed,
+    { ...allowed, rights_status: "restricted" },
+    { ...allowed, permitted_uses: [] }
+  ], { purpose: "workspace_analysis", asOf });
+  assert.equal(summary.total_rows, 3);
+  assert.equal(summary.eligible_rows, 1);
+  assert.equal(summary.withheld_rows, 2);
+  assert.deepEqual(summary.reasons, { permitted_use_missing: 1, restricted: 1 });
+  assert.throws(() => assessRecordUseEligibility(allowed, { purpose: "client_delivery", asOf }), /purpose/);
+  assert.throws(() => summarizeRecordUseEligibility({}, { asOf }), /array/);
+});
+
+test("evidence network excludes restricted, expired and otherwise unpermitted records", () => {
+  const rows = [
+    { ...base, entity_name: "Allowed", metric_value: 10 },
+    { ...base, entity_name: "Research only", metric_value: 11, rights_status: "research_only" },
+    { ...base, entity_name: "Restricted", metric_value: 12, rights_status: "restricted" },
+    { ...base, entity_name: "Missing use", metric_value: 13, permitted_uses: [] },
+    { ...base, entity_name: "Raw content", metric_value: 14, raw_content_retained: true },
+    { ...base, entity_name: "Expired", metric_value: 15, expires_at: "2026-12-23T11:59:59.000Z" }
+  ];
+  const network = buildEvidenceNetwork({ rows, asOf: "2026-12-23T12:00:00.000Z" });
+  assert.equal(network.eligibleRows, 2);
+  assert.equal(network.policyExcludedRows, 4);
+  assert.equal(network.policyExclusionReasons.expired, 1);
+  assert.equal(network.policyExclusionReasons.permitted_use_missing, 1);
+  assert.equal(network.policyExclusionReasons.raw_content_retained, 1);
+  assert.equal(network.policyExclusionReasons.restricted, 1);
+  assert.equal(network.syntheticRowsExcluded, 0);
+});
+
+test("geographic workspace maps require a positive rights allowlist and reject retained raw content", () => {
+  const geo = normalizeSourceGeography(validGeoCsvRow).geography;
+  const rows = [
+    { ...base, entity_name: "Authorized", dimensions: { geography: geo } },
+    { ...base, entity_name: "Owned", rights_status: "customer_owned", dimensions: { geography: geo } },
+    { ...base, entity_name: "Research", rights_status: "research_only", dimensions: { geography: geo } },
+    { ...base, entity_name: "Missing", rights_status: "", dimensions: { geography: geo } },
+    { ...base, entity_name: "Unknown", rights_status: "unverified", dimensions: { geography: geo } },
+    { ...base, entity_name: "Retained", raw_content_retained: true, dimensions: { geography: geo } },
+    { ...base, entity_name: "Restricted", rights_status: "restricted", dimensions: { geography: geo } }
+  ];
+  const result = buildGeographicCoverage(rows, { purpose: "workspace_analysis", asOf: "2026-12-23T12:00:00Z" });
+  assert.equal(result.map_eligible_rows, 3);
+  assert.equal(result.permission_denied_rows, 4);
+  assert.equal(result.unique_points, 1);
 });
 
 test("geography is part of the deterministic snapshot manifest", () => {
