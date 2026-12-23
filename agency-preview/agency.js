@@ -171,7 +171,7 @@ function syncWorkspaceIdentity() {
 async function switchOrganization(organizationId) {
   const next=state.organizations.find(item=>item.org_id===organizationId);
   if(!next||next.org_id===state.organization?.org_id) return;
-  state.organization=next; state.workspace=null; state.currentMemberRole="";
+  state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
@@ -181,7 +181,7 @@ async function switchOrganization(organizationId) {
 async function switchWorkspace(workspaceId) {
   const next=state.workspaces.find(item=>item.workspace_id===workspaceId);
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
-  state.workspace=next; state.currentMemberRole="";
+  state.workspace=next; state.currentMemberRole=""; state.tab="overview";
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
@@ -258,13 +258,14 @@ function renderOverview() {
   ];
   const setupDone=setupSteps.filter(step=>step.done).length;
   const setupPercent=Math.round(setupDone/setupSteps.length*100);
-  const onboardingHtml='<div class="ag-section-card ag-onboarding"><div class="ag-section-title"><div><h4>Your first evidence-backed report</h4><small>'+setupDone+' of '+setupSteps.length+' setup steps complete</small></div><span class="ag-pill">'+setupDone+'/'+setupSteps.length+'</span></div><div class="ag-onboard-track"><span style="width:'+setupPercent+'%"></span></div><div class="ag-onboard-list">'+setupSteps.map((step,index)=>'<div class="ag-onboard-step '+(step.done?'is-done':'')+'"><span class="ag-onboard-index">'+(step.done?'&#10003;':String(index+1).padStart(2,"0"))+'</span><div><b>'+esc(step.title)+'</b><small>'+esc(step.copy)+'</small></div><button class="ag-button ag-button-quiet" data-action="'+step.action+'" type="button">'+(step.done?'Review':'Continue')+' &rarr;</button></div>').join("")+'</div><p class="ag-help">When these are complete, open Reports and choose Generate + passport to create the client-facing deliverable.</p></div>';
+  const onboardingHtml='<div class="ag-section-card ag-onboarding"><div class="ag-section-title"><div><h4>Your first evidence-backed report</h4><small>'+setupDone+' of '+setupSteps.length+' setup steps complete</small></div><span class="ag-pill">'+setupDone+'/'+setupSteps.length+'</span></div><div class="ag-onboard-track"><span style="width:'+setupPercent+'%"></span></div><div class="ag-onboard-list">'+setupSteps.map((step,index)=>'<div class="ag-onboard-step '+(step.done?'is-done':'')+'"><span class="ag-onboard-index">'+(step.done?'&#10003;':String(index+1).padStart(2,"0"))+'</span><div><b>'+esc(step.title)+'</b><small>'+esc(step.copy)+'</small></div><button class="ag-button ag-button-quiet" data-action="'+step.action+'" type="button">'+(step.done?'Review':'Continue')+' &rarr;</button></div>').join("")+'</div><p class="ag-help">Once these steps are complete, review the evidence in Reports. An approved report can then be generated for your client.</p></div>';
   return `
     <div class="ag-view-head"><div><h3>Workspace overview</h3><p>Your client portfolio, structured datasets and recent research activity.</p></div><span class="ag-pill">PRIVATE WORKSPACE</span></div>
+    ${onboardingHtml}
     <div class="ag-card-grid">
       ${statCard("CLIENTS",state.clients.length,"Managed in this workspace")}
       ${statCard("DATASETS",state.datasets.length,"Customer-owned collections")}
-      ${statCard("OBSERVATIONS",state.recordCount>=500?"500+":String(state.recordCount),state.recordCount>=500?"At least 500 loaded; more may exist":"Stored aggregate records")}
+      ${statCard("DATA RECORDS",state.recordCount>=500?"500+":String(state.recordCount),state.recordCount>=500?"At least 500 loaded; more may exist":"Stored aggregate records")}
       ${statCard("COMPLETED IMPORTS",readyImports,"Validated CSV import jobs")}
     </div>
     <div class="ag-grid-two">
@@ -280,7 +281,6 @@ function renderOverview() {
         </div>
       </div>
     </div>
-${onboardingHtml}
     <div class="ag-section-card"><div class="ag-section-title"><h4>Start a workflow</h4><small>Choose the next action</small></div>
       <div class="ag-form-row">
         <button class="ag-button ag-button-secondary" data-action="go-clients" type="button">＋ Add a client</button>
@@ -358,14 +358,14 @@ function getMonitoringRules() {
 }
 function renderReports() {
   const reportRows=state.reports.filter(r=>!isMonitoringRule(r));
-  const rows=reportRows.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Client workflow</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate approved report + passport ↓</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
+  const rows=reportRows.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Review evidence</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate client report →</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
   return `
-    <div class="ag-view-head"><div><h3>Research reports</h3><p>Generate an Evidence Passport and inspect the private, append-only history of each report version.</p></div><span class="ag-pill">${reportRows.length} REPORTS</span></div>
+    <div class="ag-view-head"><div><h3>Research reports</h3><p>Review the evidence behind each report, approve the current dataset snapshot, then deliver a client-ready report with its Evidence Passport.</p></div><span class="ag-pill">${reportRows.length} REPORTS</span></div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>
       ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Saved report briefs</h4><small>Approval is bound to the current dataset snapshot</small></div>
-      <p class="ag-help">A report can be generated only after an analyst approves its exact current evidence snapshot. New imports or changes to the report brief invalidate the prior approval and require a fresh review.</p>
+      <p class="ag-help">A report can be delivered only after an analyst approves the exact dataset and brief. New imports or edits reset that approval, so the current version must be reviewed again.</p>
       ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Report</th><th>Status</th><th>Created</th><th>Dataset</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':empty("No saved reports","Create a report brief to store the scope and dataset for future analysis.")}
     </div>
     <div class="ag-section-card" id="reportHistoryPanel" hidden aria-live="polite"></div>`;
