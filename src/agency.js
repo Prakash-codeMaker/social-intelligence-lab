@@ -1007,6 +1007,10 @@ const CSV_CORRECTION_FIELDS = {
   observed_at:["Observed at","Optional date-time, e.g. 2026-11-15T23:00:00Z"],
   sample_size:["Sample size","Optional non-negative whole number"],
   source_reference:["Source reference","Optional export file, source URL or other record reference"],
+  rights_status:["Record rights status","Choose authorized, restricted, research_only, customer_owned or expired"],
+  permitted_uses:["Record permitted uses","Use workspace_analysis;client_reporting, workspace_analysis, client_reporting or none. Client reporting must be explicit."],
+  license_reference:["License reference","Optional source license or authorization reference (up to 500 characters)"],
+  expires_at:["Record expiry","Optional ISO date or ISO date-time with timezone; expired records are withheld"],
   geo_country_code:["Country code","Two-letter ISO-style country code from the source export"],
   geo_country_name:["Country name","Country label supplied by the source"],
   geo_admin1_name:["Region / state","Region or first-level administrative name supplied by the source"],
@@ -1041,8 +1045,11 @@ function renderCsvCorrectionEditors(review) {
           control='<select data-csv-field="'+key+'"><option value="">Choose entity type</option>'+CSV_ENTITY_TYPES.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else if(key==="metric_key"){
           control='<select data-csv-field="'+key+'"><option value="">Choose metric definition</option>'+(value&&!state.metrics.some(metric=>metric.metric_key===value)?'<option value="'+esc(value)+'" selected>Current value: '+esc(value)+' (not recognized)</option>':'')+state.metrics.map(metric=>'<option value="'+esc(metric.metric_key)+'" '+(value===metric.metric_key?'selected':'')+'>'+esc(metric.display_name)+' / '+esc(metric.metric_key)+'</option>').join("")+'</select>';
-        }else if(["geo_precision","geo_source_type","geo_usage_permission"].includes(key)){
-          const options=key==="geo_precision"?["country_centroid","region_centroid","locality_centroid"]:key==="geo_source_type"?["customer_export","platform_export","licensed_dataset"]:["none","workspace_analysis","client_reporting"];
+        }else if(["geo_precision","geo_source_type","geo_usage_permission","rights_status"].includes(key)){
+          const options=key==="geo_precision"?["country_centroid","region_centroid","locality_centroid"]
+            :key==="geo_source_type"?["customer_export","platform_export","licensed_dataset"]
+              :key==="geo_usage_permission"?["none","workspace_analysis","client_reporting"]
+                :["authorized","restricted","research_only","customer_owned","expired"];
           control='<select data-csv-field="'+key+'"><option value="">Choose '+esc(config[0].toLowerCase())+'</option>'+options.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else{
           const isCoordinate=key==="geo_latitude"||key==="geo_longitude";
@@ -1814,7 +1821,9 @@ function renderEvidenceNetwork(rows) {
       detail += " · Platform appearing in the selected evidence rows";
     }
     const label = truncateEvidenceLabel(item.label, column.key === "metricGroups" ? 27 : 25);
-    const aria = column.title.slice(0, -1) + ": " + detail;
+    const accessibleColumnLabel = column.key === "entities" ? "Entity"
+      : column.key === "metricGroups" ? "Metric group" : "Platform";
+    const aria = accessibleColumnLabel + ": " + detail;
     return '<g class="ag-evidence-node ' + column.key + '" role="button" tabindex="0" aria-pressed="false"'
       + ' data-evidence-node="' + column.key + '" data-evidence-detail="' + esc(detail) + '" aria-label="' + esc(aria) + '">'
       + '<rect x="' + x + '" y="' + y + '" width="' + nodeWidth + '" height="' + nodeHeight + '" rx="10"></rect>'
@@ -1838,6 +1847,7 @@ function renderEvidenceNetwork(rows) {
     + '<p class="ag-evidence-network-selection" data-evidence-selection role="status" aria-live="polite">Select any node to inspect its record count and evidence dimensions.</p>'
     + '<div class="ag-network-footnote">' + network.representedRecords.toLocaleString("en-IN") + " records represented"
     + omissions + ". Synthetic rows excluded: " + network.syntheticRowsExcluded
+    + ". Rights, permitted-use or retention exclusions: " + network.policyExcludedRows
     + ". Incomplete rows excluded: " + network.incompleteRowsExcluded
     + ". Invalid metric values excluded: " + network.invalidMetricRowsExcluded + '.</div></div>';
 }
@@ -1872,6 +1882,7 @@ function renderGeographyReadiness(rows) {
   if(coverage.rows_with_geography===0)reasons.push('No normalized records contain source-declared geography.');
   if(coverage.rows_without_coordinates)reasons.push(coverage.rows_without_coordinates+' rows contain country or region context but no centroid coordinates.');
   if(coverage.permission_denied_rows)reasons.push(coverage.permission_denied_rows+' rows are withheld because the requested purpose is not permitted by both geography metadata and record rights.');
+  if(coverage.expired_rows_excluded)reasons.push(coverage.expired_rows_excluded+' rows are withheld because their record rights or expiry timestamp has expired or is invalid.');
   if(coverage.invalid_geography_rows)reasons.push(coverage.invalid_geography_rows+' rows contain invalid or incomplete geographic metadata.');
   if(coverage.synthetic_rows_excluded)reasons.push(coverage.synthetic_rows_excluded+' synthetic demo rows were excluded.');
   if(!coverage.map_available){
@@ -1884,7 +1895,9 @@ function renderGeographyReadiness(rows) {
   return '<div class="ag-geo-readiness"><div class="ag-geography-summary"><span><b>'+coverage.map_eligible_rows.toLocaleString('en-IN')+'</b><small>map-eligible records</small></span><span><b>'+coverage.unique_points+'</b><small>unique centroids</small></span><span><b>'+coverage.unique_countries+'</b><small>countries</small></span></div>'
     +'<div class="ag-geography-map-wrap"><div class="ag-geography-map-controls"><span>Source-provided WGS84 centroids</span><button type="button" data-geo-view="global">Global view</button><button type="button" data-geo-view="fit">Fit points</button></div>'+renderGeographySvg(coverage,{interactive:true})+'</div>'
     +'<p class="ag-geography-selection" data-geo-selection role="status" aria-live="polite">Selected: '+esc(geographyLabel(selected))+' · '+selected.record_count+' records · '+esc(selected.precision)+'. Source assertions are not independently verified.</p>'
-    +'<div class="ag-geography-place-list">'+placeRows+'</div><small class="ag-geography-disclaimer">Only rows permitted for workspace analysis are plotted. Markers are aggregated source-declared centroids, not exact addresses or person-level locations.</small></div>';
+    +'<div class="ag-geography-place-list">'+placeRows+'</div>'
+    +(reasons.length?'<p class="ag-geography-policy-summary">'+esc(reasons.join(' '))+'</p>':'')
+    +'<small class="ag-geography-disclaimer">Only rows permitted for workspace analysis are plotted. Markers are aggregated source-declared centroids, not exact addresses or person-level locations.</small></div>';
 }
 function selectGeographyPoint(indexValue) {
   const root=document.querySelector('.ag-geo-readiness');if(!root)return;
