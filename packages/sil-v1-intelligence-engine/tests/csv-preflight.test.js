@@ -109,7 +109,7 @@ test("import rejects zero sample sizes while preserving zero-valued metric obser
   const csv = [
     "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,sample_size",
     "instagram,Brand,post_views,0,count,2026-12-01,2026-12-07,owned,0"
-  ].join("\\n");
+  ].join("\n");
 
   const result = await prepareCsvImport(csv, dataset, { metrics, organization, workspace });
   assert.equal(result.prepared.length, 0);
