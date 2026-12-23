@@ -460,7 +460,7 @@ export function buildEvidenceNetwork({
     }
 
     const entityId = JSON.stringify([entityType.toLocaleLowerCase("en"), entityIdentity]);
-    const metricId = JSON.stringify([metricKey, unit, scope, method]);
+    const metricId = JSON.stringify([metricKey, unit, scope, method, platformLabel.toLocaleLowerCase("en"), String(row.period_start || "Unspecified start"), String(row.period_end || "Unspecified end")]);
     const platformId = platformLabel.toLocaleLowerCase("en");
     const tripleId = JSON.stringify([entityId, metricId, platformId]);
 
@@ -493,7 +493,7 @@ export function buildEvidenceNetwork({
   const platformLabels = new Map();
   for (const item of triples.values()) {
     if (!entityLabels.has(item.entityId)) entityLabels.set(item.entityId, item.entityLabel);
-    if (!metricLabels.has(item.metricId)) metricLabels.set(item.metricId, item.metricKey + " · " + item.unit);
+    if (!metricLabels.has(item.metricId)) metricLabels.set(item.metricId, item.metricKey + " · " + item.unit + " · " + item.platformLabel);
     if (!platformLabels.has(item.platformId)) platformLabels.set(item.platformId, item.platformLabel);
   }
 
