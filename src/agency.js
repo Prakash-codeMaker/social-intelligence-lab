@@ -1895,7 +1895,7 @@ function renderReportHistoryPanel(panel, history) {
       panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>Loading private audit records…</small></div>';
       return;
     }
-    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button>';
+    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">'+(error?esc(error):'Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.')+'</p><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button>';
     return;
   }
   const integrity=evaluateReportHistoryLinks(events,{hasMore});
