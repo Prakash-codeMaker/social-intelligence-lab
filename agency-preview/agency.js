@@ -451,6 +451,12 @@ function renderMonitoring() {
     &&state.monitoringBridgeRequest.source_org_id===state.organization?.org_id
     &&state.monitoringBridgeRequest.source_workspace_id===state.workspace?.workspace_id
       ?state.monitoringBridgeRequest:null;
+  const currentBridgeMember=state.monitorMembers.find(member=>String(member.user_subject)===String(state.user?.id||""));
+  const bridgeRoleAllowed=["workspace_admin","analyst"].includes(String(currentBridgeMember?.member_role||""));
+  const bridgeAvailable=MONITORING_BRIDGE_ENABLED&&bridgeRoleAllowed;
+  const bridgeUnavailableText=!MONITORING_BRIDGE_ENABLED
+    ?"Bridge deployment pending. No request will be sent until the isolated service is deployed."
+    :"Only workspace administrators and analysts can submit staging requests.";
   const bridgeRunCount=Array.isArray(bridgeRequest?.runs)?bridgeRequest.runs.length:0;
   const bridgeAlertCount=Array.isArray(bridgeRequest?.alerts)?bridgeRequest.alerts.length:0;
   const bridgeResult=bridgeRequest
@@ -480,7 +486,7 @@ function renderMonitoring() {
       +'</form>':empty("No dataset or metric available","Create a dataset and confirm the metric dictionary before configuring monitoring."))
     +'</div>'
     +'<div class="ag-section-card"><div class="ag-section-title"><h4>Isolated staging handoff</h4><small>Authenticated · synthetic only</small></div>'
-    +'<p class="ag-help">Send a controlled test rule from this signed-in workspace to the separate staging runner. The bridge verifies your workspace membership, but it never copies your datasets, customer observations, client names or production monitoring rules. The test uses only fabricated Instagram post-view periods and is limited to 10 requests per user per day.</p>'
+    +'<p class="ag-help">Send a controlled test rule from this signed-in workspace to the separate staging runner. Only workspace administrators and analysts can submit. The bridge verifies your membership, but never copies your datasets, customer observations, client names or production monitoring rules. The test uses only fabricated Instagram post-view periods and is limited to 10 requests per user per day.</p>'
     +'<form id="monitorStagingBridgeForm" class="ag-inline-form">'
     +'<label class="ag-field">Staging test name<input name="rule_name" maxlength="100" value="Synthetic trend watch" required></label>'
     +'<label class="ag-field">Movement threshold (%)<input name="threshold_percent" type="number" min="0.1" max="500" step="0.1" value="20" required></label>'
@@ -488,7 +494,7 @@ function renderMonitoring() {
     +'<label class="ag-field">Baseline periods<input name="baseline_periods" type="number" min="2" max="6" step="1" value="3" required></label>'
     +'<label class="ag-field">Minimum sample size<input name="minimum_sample_size" type="number" min="1" max="1000000" step="1" value="30" required></label>'
     +'<label class="ag-field">Test cadence<select name="cadence" class="ag-select"><option value="daily">Daily · 09:00 India time</option><option value="weekly">Weekly · Monday 09:00 India time</option></select></label>'
-    +'<div class="span-two ag-form-actions"><span class="ag-help">'+(MONITORING_BRIDGE_ENABLED?"This submits a synthetic-only rule to the isolated staging runner.":"Bridge deployment pending. The submit control remains disabled until the isolated service is deployed.")+'</span><button class="ag-button ag-button-primary" type="submit" '+(MONITORING_BRIDGE_ENABLED?"":"disabled")+'>'+ (MONITORING_BRIDGE_ENABLED?"Send synthetic staging rule →":"Staging bridge not deployed")+'</button></div>'
+    +'<div class="span-two ag-form-actions"><span class="ag-help">'+(bridgeAvailable?"This submits a synthetic-only rule to the isolated staging runner.":bridgeUnavailableText)+'</span><button class="ag-button ag-button-primary" type="submit" '+(bridgeAvailable?"":"disabled")+'>'+ (bridgeAvailable?"Send synthetic staging rule →":!MONITORING_BRIDGE_ENABLED?"Staging bridge not deployed":"Admin or analyst required")+'</button></div>'
     +'</form>'+bridgeResult
     +'</div>'
     +'<div class="ag-section-card"><div class="ag-section-title"><h4>Saved watch rules</h4><small>'+rules.length+' rules</small></div>'
