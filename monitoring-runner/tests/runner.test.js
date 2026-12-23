@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runStagingMonitoring } from "../lib/runner.js";
+import { createMonitoringBridgeHandler } from "../lib/monitoring-bridge.js";
 
 const ORG = "a1111111-1111-4111-8111-111111111111";
 const WORKSPACE = "b2222222-2222-4222-8222-222222222222";
@@ -207,4 +208,215 @@ test("staging runner refuses an unexpected database hostname and still closes th
   );
   assert.equal(state.queries.length, 0);
   assert.equal(state.endCount, 1);
+});
+
+const BRIDGE_ORG = "11111111-1111-4111-8111-111111111111";
+const BRIDGE_WORKSPACE = "22222222-2222-4222-8222-222222222222";
+const BRIDGE_USER = "33333333-3333-4333-8333-333333333333";
+const BRIDGE_KEY = "44444444-4444-4444-8444-444444444444";
+const BRIDGE_ORIGIN = "https://sil-agency-ui-preview.vercel.app";
+const BRIDGE_STAGING_ORG = "a1111111-1111-4111-8111-111111111111";
+const BRIDGE_STAGING_WORKSPACE = "b2222222-2222-4222-8222-222222222222";
+const BRIDGE_DATASET = "c3333333-3333-4333-8333-333333333333";
+
+function bridgeToken({ sub = BRIDGE_USER, role = "authenticated", exp = 4102444800 } = {}) {
+  return "eyJhbGciOiJub25lIn0." + Buffer.from(JSON.stringify({ sub, role, exp })).toString("base64url") + ".sig";
+}
+
+function bridgeResponse() {
+  return {
+    statusCode: 200, headers: {}, body: null,
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; return this; },
+    status(value) { this.statusCode = value; return this; },
+    json(value) { this.body = value; return this; },
+    end() { this.ended = true; return this; }
+  };
+}
+
+function bridgeFetch(role = "workspace_admin", subject = BRIDGE_USER) {
+  return async (url, options) => {
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, "/social_intelligence/rest/v1/workspace_members");
+    assert.equal(parsed.searchParams.get("org_id"), "eq." + BRIDGE_ORG);
+    assert.equal(parsed.searchParams.get("workspace_id"), "eq." + BRIDGE_WORKSPACE);
+    assert.equal(parsed.searchParams.get("user_subject"), "eq." + subject);
+    assert.equal(options.headers["Accept-Profile"], "sil");
+    assert.match(options.headers.Authorization, /^Bearer /);
+    return {
+      ok: true, status: 200,
+      async json() {
+        return role ? [{ user_subject: subject, member_role: role, org_id: BRIDGE_ORG, workspace_id: BRIDGE_WORKSPACE }] : [];
+      }
+    };
+  };
+}
+
+function bridgePool(state) {
+  return class FakeBridgePool {
+    constructor(options) { state.poolOptions = options; state.poolCount = (state.poolCount || 0) + 1; }
+    async query(sql, params = []) {
+      state.queries.push(sql);
+      if (sql.includes("SELECT current_user AS current_user")) {
+        return { rows: [{ current_user: "sil_monitor_bridge", current_database: "social_intelligence" }], rowCount: 1 };
+      }
+      if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK" || sql.includes("pg_advisory_xact_lock")) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes("SELECT report_id, report_name, report_status, schedule_spec, created_at")) {
+        const [, , requester, key] = params;
+        const row = state.reports.find(item => item.config.requester_subject === requester && item.config.idempotency_key === key);
+        return { rows: row ? [{ report_id: row.report_id, report_name: row.report_name, report_status: row.report_status, schedule_spec: row.schedule_spec, created_at: row.created_at }] : [], rowCount: row ? 1 : 0 };
+      }
+      if (sql.includes("SELECT count(*)::int AS request_count")) {
+        return { rows: [{ request_count: state.reports.length }], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO sil_monitoring_staging.saved_reports")) {
+        const [reportId, orgId, workspaceId, name, configText, schedule] = params;
+        const config = JSON.parse(configText);
+        const row = { report_id: reportId, org_id: orgId, workspace_id: workspaceId, report_name: name,
+          report_status: "scheduled", schedule_spec: schedule, config, created_at: "2026-12-23T04:45:00.000Z" };
+        state.reports.push(row);
+        return { rows: [{ report_id: reportId, report_name: name, report_status: "scheduled", schedule_spec: schedule, created_at: row.created_at }], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO sil_monitoring_staging.audit_events")) {
+        const [eventId, orgId, workspaceId, actor, targetId, metadataText] = params;
+        state.events.push({ audit_event_id: eventId, org_id: orgId, workspace_id: workspaceId, actor_subject: actor,
+          action: "monitoring.bridge.rule.created", target_type: "monitoring_rule", target_id: targetId, metadata: JSON.parse(metadataText) });
+        return { rows: [{ audit_event_id: eventId }], rowCount: 1 };
+      }
+      if (sql.includes("SELECT report_id, report_name, report_status, schedule_spec, report_config, created_at")) {
+        const [, , requestId] = params;
+        const row = state.reports.find(item => item.report_id === requestId);
+        return { rows: row ? [{ report_id: row.report_id, report_name: row.report_name, report_status: row.report_status,
+          schedule_spec: row.schedule_spec, report_config: row.config, created_at: row.created_at }] : [], rowCount: row ? 1 : 0 };
+      }
+      if (sql.includes("target_type = 'monitoring_alert'") || sql.includes("target_type = 'monitoring_rule'")) {
+        return { rows: [], rowCount: 0 };
+      }
+      throw new Error("Unexpected bridge test SQL: " + sql.slice(0, 150));
+    }
+    async end() { state.endCount = (state.endCount || 0) + 1; }
+  };
+}
+
+function bridgeRequest(method = "POST", body = {}, query = {}, token = bridgeToken()) {
+  return {
+    method, body, query,
+    headers: {
+      origin: BRIDGE_ORIGIN,
+      authorization: "Bearer " + token,
+      "content-type": "application/json"
+    }
+  };
+}
+
+function bridgeEnvironment() {
+  return {
+    SIL_MONITORING_STAGING_MODE: "true",
+    SIL_MONITORING_BRIDGE_DATABASE_URL: "postgresql://sil_monitor_bridge:fake@staging-neon.example.test/social_intelligence?sslmode=require",
+    SIL_MONITORING_BRIDGE_DB_HOST: "staging-neon.example.test",
+    SIL_MONITORING_BRIDGE_DB_NAME: "social_intelligence",
+    SIL_SOURCE_DATA_API_URL: "https://data.example.test/social_intelligence/rest/v1"
+  };
+}
+
+const bridgeBody = () => ({
+  org_id: BRIDGE_ORG, workspace_id: BRIDGE_WORKSPACE, idempotency_key: BRIDGE_KEY,
+  rule_name: "Synthetic trend watch", threshold_percent: 20, direction: "either",
+  baseline_periods: 3, minimum_sample_size: 30, cadence: "daily",
+  dataset_id: "caller-selected-dataset-is-ignored"
+});
+
+test("authenticated workspace admin can create only a synthetic staging request", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state), fetchImpl: bridgeFetch(),
+    now: () => new Date("2026-12-23T04:45:00.000Z")
+  });
+  const response = bridgeResponse();
+  await handler(bridgeRequest("POST", bridgeBody()), response);
+  assert.equal(response.statusCode, 202);
+  assert.equal(response.body.dataset, "synthetic staging observations only");
+  assert.equal(response.body.schedule, "daily@09:00 Asia/Kolkata");
+  assert.equal(state.reports.length, 1);
+  assert.equal(state.reports[0].org_id, BRIDGE_STAGING_ORG);
+  assert.equal(state.reports[0].workspace_id, BRIDGE_STAGING_WORKSPACE);
+  assert.equal(state.reports[0].config.monitoring_rule.dataset_id, BRIDGE_DATASET);
+  assert.equal(state.reports[0].config.monitoring_rule.metric_key, "post_views");
+  assert.equal(state.reports[0].config.requester_subject, BRIDGE_USER);
+  assert.equal(state.events.length, 1);
+  assert.equal(state.poolOptions.max, 1);
+  assert.equal(state.poolOptions.ssl.rejectUnauthorized, true);
+  assert.equal(state.endCount, 1);
+});
+
+test("same idempotency key returns the same staging request without creating another report", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state), fetchImpl: bridgeFetch()
+  });
+  const first = bridgeResponse();
+  const second = bridgeResponse();
+  await handler(bridgeRequest("POST", bridgeBody()), first);
+  await handler(bridgeRequest("POST", bridgeBody()), second);
+  assert.equal(first.body.request_id, second.body.request_id);
+  assert.equal(second.body.idempotent_replay, true);
+  assert.equal(state.reports.length, 1);
+  assert.equal(state.events.length, 1);
+});
+
+test("workspace viewers cannot create staging monitoring rules", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state), fetchImpl: bridgeFetch("client_viewer")
+  });
+  const response = bridgeResponse();
+  await handler(bridgeRequest("POST", bridgeBody()), response);
+  assert.equal(response.statusCode, 403);
+  assert.equal(state.poolCount || 0, 0);
+});
+
+test("malformed or non-authenticated JWTs are rejected before database access", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state), fetchImpl: bridgeFetch()
+  });
+  const response = bridgeResponse();
+  await handler(bridgeRequest("POST", bridgeBody(), {}, bridgeToken({ role: "anonymous" })), response);
+  assert.equal(response.statusCode, 401);
+  assert.equal(state.poolCount || 0, 0);
+});
+
+test("the bridge rejects untrusted origins and non-JSON posts", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state), fetchImpl: bridgeFetch()
+  });
+  const originFailure = bridgeResponse();
+  const evil = bridgeRequest("OPTIONS");
+  evil.headers.origin = "https://attacker.example";
+  await handler(evil, originFailure);
+  assert.equal(originFailure.statusCode, 403);
+  const mediaFailure = bridgeResponse();
+  const nonJson = bridgeRequest("POST", bridgeBody());
+  nonJson.headers["content-type"] = "text/plain";
+  await handler(nonJson, mediaFailure);
+  assert.equal(mediaFailure.statusCode, 415);
+  assert.equal(state.poolCount || 0, 0);
+});
+
+test("request status is visible only to the authenticated creator and source workspace", async () => {
+  const state = { reports: [], events: [], queries: [] };
+  const handler = createMonitoringBridgeHandler({
+    env: bridgeEnvironment(), PoolClass: bridgePool(state), fetchImpl: bridgeFetch()
+  });
+  const created = bridgeResponse();
+  await handler(bridgeRequest("POST", bridgeBody()), created);
+  const status = bridgeResponse();
+  await handler(bridgeRequest("GET", {}, {
+    org_id: BRIDGE_ORG, workspace_id: BRIDGE_WORKSPACE, request_id: created.body.request_id
+  }), status);
+  assert.equal(status.statusCode, 200);
+  assert.equal(status.body.request_id, created.body.request_id);
+  assert.equal(status.body.dataset, "synthetic staging observations only");
 });
