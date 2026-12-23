@@ -91,6 +91,14 @@ export function validateMonitoringRule(input = {}) {
   };
 }
 
+function parsePermittedUses(value) {
+  if (typeof value === "string") {
+    try { value = JSON.parse(value); } catch { value = [value]; }
+  }
+  if (Array.isArray(value)) return new Set(value.map(item => String(item).trim().toLowerCase()));
+  return new Set();
+}
+
 function isEligibleRecord(row, nowMs, { allowStagingFixtures = false } = {}) {
   if (!row || row.raw_content_retained === true) return false;
   const sourceReference = String(row.source_reference ?? "");
@@ -98,7 +106,12 @@ function isEligibleRecord(row, nowMs, { allowStagingFixtures = false } = {}) {
       sourceReference.startsWith("SYNTHETIC-DEMO-NOT-REAL") ||
       (sourceReference.startsWith("SIL-STAGING-FIXTURE-NOT-REAL") && !allowStagingFixtures)) return false;
   if (!ALLOWED_RIGHTS.has(String(row.rights_status ?? "").toLowerCase())) return false;
-  if (parseFlags(row.quality_flags).size && [...parseFlags(row.quality_flags)].some(flag => BLOCKED_FLAGS.has(flag))) return false;
+  const permittedUses = parsePermittedUses(row.permitted_uses);
+  if (!permittedUses.has("internal_analysis") &&
+      !permittedUses.has("monitoring") &&
+      !permittedUses.has("trend_monitoring")) return false;
+  const flags = parseFlags(row.quality_flags);
+  if ([...flags].some(flag => BLOCKED_FLAGS.has(flag))) return false;
   if (row.expires_at) {
     const expiry = Date.parse(row.expires_at);
     if (Number.isNaN(expiry) || expiry <= nowMs) return false;
@@ -136,6 +149,7 @@ export function evaluateMonitoringRule({ rule: rawRule, rows = [], now = new Dat
   let invalidRows = 0;
 
   for (const row of rows) {
+    if (String(row?.dataset_id ?? "") !== rule.dataset_id) continue;
     if (String(row?.metric_key ?? "") !== rule.metric_key) continue;
     if (!isEligibleRecord(row, nowMs, { allowStagingFixtures })) {
       excludedRows += 1;
