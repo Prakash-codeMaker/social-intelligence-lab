@@ -199,10 +199,17 @@ test("browser acceptance: public Agency Desk demo works across desktop and mobil
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await page.locator(".mobile-nav").isVisible(), true);
-    const horizontalOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth
-    );
-    assert.equal(horizontalOverflow, false, "the demo must not overflow horizontally at mobile width");
+    const overflowDiagnostics = await page.evaluate(() => ({
+      overflows: document.documentElement.scrollWidth > window.innerWidth,
+      width: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      elements: [...document.querySelectorAll("body *")].map(element => {
+        const rect = element.getBoundingClientRect();
+        return { tag: element.tagName, id: element.id, className: String(element.className || "").slice(0, 100), left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
+      }).filter(item => item.width > 0 && (item.left < -1 || item.right > window.innerWidth + 1))
+        .sort((left, right) => right.right - left.right).slice(0, 12)
+    }));
+    assert.equal(overflowDiagnostics.overflows, false, "mobile horizontal overflow: " + JSON.stringify(overflowDiagnostics));
     await page.locator('.mobile-nav [data-view="reports"]').click();
     assert.equal(await page.locator("#view-reports").isVisible(), true);
 
@@ -260,6 +267,7 @@ test("browser acceptance: local Passport verifier accepts valid files and detect
       buffer: Buffer.from(JSON.stringify(passport))
     });
     await page.locator("#verifyButton").click();
+    await page.waitForFunction(() => document.querySelector("#statusTitle")?.textContent === "Evidence integrity check failed", null, { timeout: 10000 });
     assert.equal(await page.locator("#statusTitle").innerText(), "Evidence integrity check failed");
     const changedChecks = await page.locator(".check").evaluateAll(nodes =>
       Object.fromEntries(nodes.map(node => [
