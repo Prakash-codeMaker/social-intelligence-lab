@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
 import { worldLandPath, WORLD_LAND_VIEWBOX } from "./world-land.js";
-import { prepareCsvImport } from "./csv-preflight.js";
+import { prepareCsvImport, buildDatasetExportCsv } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -407,7 +407,7 @@ function renderDataStudio() {
         </form>
       </div>
       <div class="ag-section-card"><div class="ag-section-title"><h4>Import aggregate CSV</h4><small>Up to 2,000 rows per file</small></div>
-        ${state.datasets.length?'<form id="importForm"><label class="ag-field">Target dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><div class="ag-field"><label for="csvImportFile">CSV file</label><div class="ag-drop"><input id="csvImportFile" type="file" name="file" accept=".csv,text/csv" required><div class="ag-help" style="margin-top:8px">Choose a file to run a local preflight. Nothing is imported until you review and confirm.</div></div></div><div id="csvPreflight" class="ag-csv-preflight" hidden aria-live="polite"></div><div class="ag-form-actions"><button class="ag-text-button" type="button" data-action="download-template">Download CSV template ↓</button><button class="ag-button ag-button-primary" id="importSubmitButton" type="submit" disabled>Review a CSV first</button></div></form>':empty("Create a dataset first","Once you create a dataset, this panel will let you import an aggregate CSV.")}
+        ${state.datasets.length?'<form id="importForm"><label class="ag-field">Target dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><div class="ag-field"><label for="csvImportFile">CSV file</label><div class="ag-drop"><input id="csvImportFile" type="file" name="file" accept=".csv,text/csv" required><div class="ag-help" style="margin-top:8px">Choose a file for local preflight. Nothing is imported until you confirm. Blank permitted_uses defaults to workspace_analysis only; client reporting requires an explicit client_reporting value. Geographic permission never grants record-level sharing rights.</div></div></div><div id="csvPreflight" class="ag-csv-preflight" hidden aria-live="polite"></div><div class="ag-form-actions"><button class="ag-text-button" type="button" data-action="download-template">Download CSV template ↓</button><button class="ag-button ag-button-primary" id="importSubmitButton" type="submit" disabled>Review a CSV first</button></div></form>':empty("Create a dataset first","Once you create a dataset, this panel will let you import an aggregate CSV.")}
       </div>
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Datasets</h4><small>${state.datasets.length} collections</small></div>
@@ -1013,6 +1013,7 @@ const CSV_CORRECTION_FIELDS = {
   permitted_uses:["Record permitted uses","Use workspace_analysis;client_reporting, workspace_analysis, client_reporting or none. Client reporting must be explicit."],
   license_reference:["License reference","Optional source license or authorization reference (up to 500 characters)"],
   expires_at:["Record expiry","Optional ISO date or ISO date-time with timezone. Date-only means 00:00 UTC at the start of that date; expired records are withheld."],
+  raw_content_retained:["Raw content retained","Must be false. SIL accepts aggregate records only; any retained raw content is rejected."],
   geo_country_code:["Country code","Two-letter ISO-style country code from the source export"],
   geo_country_name:["Country name","Country label supplied by the source"],
   geo_admin1_name:["Region / state","Region or first-level administrative name supplied by the source"],
@@ -1047,11 +1048,12 @@ function renderCsvCorrectionEditors(review) {
           control='<select data-csv-field="'+key+'"><option value="">Choose entity type</option>'+CSV_ENTITY_TYPES.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else if(key==="metric_key"){
           control='<select data-csv-field="'+key+'"><option value="">Choose metric definition</option>'+(value&&!state.metrics.some(metric=>metric.metric_key===value)?'<option value="'+esc(value)+'" selected>Current value: '+esc(value)+' (not recognized)</option>':'')+state.metrics.map(metric=>'<option value="'+esc(metric.metric_key)+'" '+(value===metric.metric_key?'selected':'')+'>'+esc(metric.display_name)+' / '+esc(metric.metric_key)+'</option>').join("")+'</select>';
-        }else if(["geo_precision","geo_source_type","geo_usage_permission","rights_status"].includes(key)){
+        }else if(["geo_precision","geo_source_type","geo_usage_permission","rights_status","raw_content_retained"].includes(key)){
           const options=key==="geo_precision"?["country_centroid","region_centroid","locality_centroid"]
             :key==="geo_source_type"?["customer_export","platform_export","licensed_dataset"]
               :key==="geo_usage_permission"?["none","workspace_analysis","client_reporting"]
-                :["authorized","restricted","research_only","customer_owned","expired"];
+                :key==="rights_status"?["authorized","restricted","research_only","customer_owned","expired"]
+                  :["false"];
           control='<select data-csv-field="'+key+'"><option value="">Choose '+esc(config[0].toLowerCase())+'</option>'+options.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else{
           const isCoordinate=key==="geo_latitude"||key==="geo_longitude";
@@ -1107,7 +1109,7 @@ function renderCsvPreflight(review,file,preflight=null) {
     renderCsvMetadataEditors(review)+
     (preflight?.correctionCount?'<div class="ag-preflight-correction-success"><div><b>Corrections rechecked / '+preflight.correctionCount+' field edits</b><span>These exact changes are in the local working copy. The original CSV has not been changed.</span><ul>'+(preflight.correctionLog||[]).slice(-12).map(change=>'<li><b>Row '+change.line+' / '+esc(CSV_CORRECTION_FIELDS[change.field]?.[0]||change.field)+'</b><span>'+esc(change.before||"(blank)")+' <span aria-hidden="true">to</span> '+esc(change.after||"(blank)")+'</span></li>').join("")+'</ul>'+(preflight.correctionLog?.length>12?'<small>Showing the latest 12 of '+preflight.correctionLog.length+' edits.</small>':'')+'</div></div>':'')+
     '<p class="ag-preflight-note">The original CSV stays in your browser. Corrections create a local working copy; only normalized aggregate records and import metadata are sent after confirmation. Existing dataset duplicates are checked again during import.</p>'+
-    (canProceed?'<label class="ag-preflight-confirm"><input type="checkbox" id="importReviewConfirmed"><span><b>I reviewed this preview and confirm I am authorized to import these aggregate metrics.</b><small>Rejected rows will not be imported. Repeated rows in this file will be skipped.</small></span></label>':'<div class="ag-preflight-alert hold"><b>No importable records</b><span>Correct the file or choose a different CSV before continuing.</span></div>');
+    (canProceed?'<label class="ag-preflight-confirm"><input type="checkbox" id="importReviewConfirmed"><span><b>I reviewed this preview and confirm I am authorized to import these aggregate metrics and have accurately supplied their record-level rights and permitted uses.</b><small>client_reporting must be explicit in permitted_uses; geography permission alone does not authorize client sharing. Declarations are not independently verified by SIL. Rejected rows will not be imported; repeated rows in this file will be skipped.</small></span></label>':'<div class="ag-preflight-alert hold"><b>No importable records</b><span>Correct the file or choose a different CSV before continuing.</span></div>');
 }
 function updateImportReviewButton(form) {
   const button=form?.querySelector("#importSubmitButton"),check=form?.querySelector("#importReviewConfirmed");
@@ -1288,7 +1290,7 @@ async function importCSV(form,preflight) {
   toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows rejected.");
 }
 function downloadTemplate() {
-  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference,geo_country_code,geo_country_name,geo_admin1_name,geo_admin1_code,geo_locality_name,geo_latitude,geo_longitude,geo_precision,geo_source_type,geo_source_reference,geo_observed_at,geo_usage_permission";
+  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,geo_country_code,geo_country_name,geo_admin1_name,geo_admin1_code,geo_locality_name,geo_latitude,geo_longitude,geo_precision,geo_source_type,geo_source_reference,geo_observed_at,geo_usage_permission";
   downloadFile("social-intelligence-import-template.csv",header+"\n","text/csv;charset=utf-8");
 }
 function downloadDemoCSV() {
@@ -1313,29 +1315,15 @@ function downloadFile(name,content,type) {
 }
 async function exportDataset(datasetId) {
   const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
-  const rows=await query(neon.from("dataset_records").select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,collection_method,source_reference").eq("dataset_id",datasetId).order("period_start",{ascending:false}).limit(500));
-  const headers=["platform","entity_type","entity_name","entity_key","topic_key","metric_key","metric_value","metric_unit","period_start","period_end","observed_at","sample_size","data_scope","rights_status","collection_method","source_reference"];
-  const csv=[headers.join(","),...rows.map(r=>headers.map(h=>'"'+String(r[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
+  const rows=await query(neon.from("dataset_records")
+    .select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,permitted_uses,license_reference,expires_at,raw_content_retained,source_reference,dimensions")
+    .eq("dataset_id",datasetId)
+    .order("period_start",{ascending:false})
+    .limit(500));
+  const csv=buildDatasetExportCsv(rows);
   downloadFile(slugify(dataset?.name||"dataset")+"-latest-500.csv",csv,"text/csv;charset=utf-8");
-  toast("Exported "+rows.length+" records with metric and source metadata.");
+  toast("Exported "+rows.length+" records with rights, permitted-use, expiry and source-geography metadata.");
 }
-
-async function fetchReportRows(datasetId,cap=10000) {
-  const fields="record_id,record_fingerprint,import_id,source_connection_id,platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,collected_at,sample_size,data_scope,collection_method,coverage_note,quality_score,quality_flags,rights_status,permitted_uses,license_reference,source_reference,raw_content_retained,expires_at,dimensions,created_at";
-  const rows=[];
-  const pageSize=500;
-  for(let offset=0;offset<cap;offset+=pageSize){
-    const page=await query(neon.from("dataset_records").select(fields)
-      .eq("dataset_id",datasetId)
-      .order("period_start",{ascending:false})
-      .order("observed_at",{ascending:false})
-      .range(offset,Math.min(offset+pageSize,cap)-1));
-    rows.push(...page);
-    if(page.length<pageSize) return {rows,truncated:false};
-  }
-  return {rows,truncated:true};
-}
-
 function uniqueValues(values) {
   return Array.from(new Set(values.filter(v=>v!==null&&v!==undefined&&v!=="").map(v=>String(v)))).sort();
 }
