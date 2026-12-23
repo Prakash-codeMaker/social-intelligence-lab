@@ -148,20 +148,28 @@ const pilotDataset = {
   created_at: "2026-12-20T09:00:00.000Z",
   updated_at: "2026-12-20T09:00:00.000Z"
 };
+const pilotSnapshotHash = "a".repeat(64);
 const pilotReview = {
   audit_event_id: "review-1",
   action: "report.analyst.reviewed",
+  target_type: "saved_report",
   target_id: "report-1",
   occurred_at: "2026-12-22T10:00:00.000Z",
-  metadata: { decision: "approved", partial: false }
+  metadata: {
+    decision: "approved",
+    partial: false,
+    dataset_snapshot_sha256: pilotSnapshotHash
+  }
 };
 const pilotPassport = {
   audit_event_id: "passport-1",
   action: "report.passport.generated",
+  target_type: "saved_report",
   target_id: "report-1",
   occurred_at: "2026-12-22T10:05:00.000Z",
   metadata: {
     review_event_id: "review-1",
+    review_snapshot_sha256: pilotSnapshotHash,
     record_count: 12,
     partial: false,
     version_number: 1
@@ -195,6 +203,35 @@ test("a generated passport must reference the latest approval event", () => {
   assert.equal(reportDeliveryStatus(
     pilotReport, [pilotReview, pilotPassport, laterApproval], [], [pilotDataset]
   ), "review_changed");
+});
+
+test("a generated passport must carry the exact SHA-256 snapshot hash approved by the analyst", () => {
+  const mismatchedPassport = {
+    ...pilotPassport,
+    metadata: { ...pilotPassport.metadata, review_snapshot_sha256: "b".repeat(64) }
+  };
+  assert.equal(reportDeliveryStatus(
+    pilotReport, [pilotReview, mismatchedPassport], [], [pilotDataset]
+  ), "snapshot_mismatch");
+
+  const missingHashPassport = {
+    ...pilotPassport,
+    metadata: { ...pilotPassport.metadata, review_snapshot_sha256: "" }
+  };
+  assert.equal(reportDeliveryStatus(
+    pilotReport, [pilotReview, missingHashPassport], [], [pilotDataset]
+  ), "snapshot_mismatch");
+});
+
+test("events from a different target type cannot approve or complete a customer report", () => {
+  const foreignReview = {
+    ...pilotReview,
+    target_type: "monitoring_alert",
+    audit_event_id: "foreign-review"
+  };
+  assert.equal(reportDeliveryStatus(
+    pilotReport, [foreignReview, pilotPassport], [], [pilotDataset]
+  ), "pending_review");
 });
 
 test("a generated passport timestamp must follow the approval it references", () => {
