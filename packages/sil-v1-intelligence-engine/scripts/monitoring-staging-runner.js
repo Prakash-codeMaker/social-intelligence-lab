@@ -197,7 +197,7 @@ async function run() {
       }
 
       const data = await pool.query(
-        `SELECT entity_type, entity_key, entity_name, platform, metric_key, metric_value,
+        `SELECT dataset_id, entity_type, entity_key, entity_name, platform, metric_key, metric_value,
                 metric_unit, period_start::text, period_end::text, sample_size, data_scope,
                 collection_method, dimensions, rights_status, permitted_uses, quality_flags,
                 raw_content_retained, expires_at, source_reference
