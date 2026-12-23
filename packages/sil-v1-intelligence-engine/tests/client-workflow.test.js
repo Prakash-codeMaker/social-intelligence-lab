@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseCompetitorNames,
+  evaluateReportHistoryLinks,
   assertWorkspaceContextMatches,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
@@ -677,4 +678,89 @@ test("record-use expiry parsing rejects impossible calendar dates and clock valu
     true,
     "year 0400 is a Gregorian leap year"
   );
+});
+
+
+const HISTORY_V2 = "social-intelligence-lab/report-version/v2";
+const digest = char => char.repeat(64);
+function historyEvent(version, {
+  schema = HISTORY_V2,
+  manifest = digest(String(version).padStart(1, "0").slice(-1)),
+  chain = digest(String.fromCharCode(96 + version)),
+  previousManifest = version > 1 ? digest(String(version - 1)) : null,
+  previousChain = version > 1 ? digest(String.fromCharCode(95 + version)) : null
+} = {}) {
+  return {
+    audit_event_id: "event-" + version,
+    metadata: {
+      history_schema: schema,
+      version_number: version,
+      manifest_sha256: manifest,
+      chain_sha256: chain,
+      previous_manifest_sha256: previousManifest,
+      previous_chain_sha256: previousChain,
+      research_dossier_id: "passport-" + version,
+      research_dossier_sha256: digest("d"),
+      chain_hash_canonicalization: "PostgreSQL jsonb::text UTF-8 SHA-256",
+      version_lock_strategy: "database_advisory_xact_lock"
+    }
+  };
+}
+
+test("report history identifies a complete v2 chain linked back to genesis", () => {
+  const v1 = historyEvent(1, { manifest: digest("a"), chain: digest("b") });
+  const v2 = historyEvent(2, {
+    manifest: digest("c"), chain: digest("d"),
+    previousManifest: digest("a"), previousChain: digest("b")
+  });
+  const result = evaluateReportHistoryLinks([v2, v1]);
+  assert.equal(result.status, "linked");
+  assert.deepEqual(result.checked_versions, [2, 1]);
+  assert.deepEqual(result.reason_codes, []);
+});
+
+test("report history detects a predecessor receipt digest mismatch", () => {
+  const v1 = historyEvent(1, { manifest: digest("a"), chain: digest("b") });
+  const v2 = historyEvent(2, {
+    manifest: digest("c"), chain: digest("d"),
+    previousManifest: digest("a"), previousChain: digest("e")
+  });
+  const result = evaluateReportHistoryLinks([v2, v1]);
+  assert.equal(result.status, "broken");
+  assert.ok(result.reason_codes.includes("previous-chain-link-mismatch"));
+});
+
+test("report history treats missing versions, legacy boundaries and full windows as incomplete", () => {
+  const v3 = historyEvent(3);
+  const v1 = historyEvent(1, { schema: "social-intelligence-lab/report-version/v1", manifest: digest("a"), chain: "" });
+  const gap = evaluateReportHistoryLinks([v3, v1]);
+  assert.equal(gap.status, "incomplete");
+  assert.ok(gap.reason_codes.includes("missing-intermediate-version"));
+  assert.ok(gap.reason_codes.includes("legacy-or-unsupported-schema"));
+
+  const completeLooking = [historyEvent(2, {
+    manifest: digest("c"), chain: digest("d"), previousManifest: digest("a"), previousChain: digest("b")
+  }), historyEvent(1, { manifest: digest("a"), chain: digest("b") })];
+  assert.equal(evaluateReportHistoryLinks(completeLooking, { maxEvents: 2 }).status, "incomplete");
+});
+
+test("report history rejects malformed v2 receipts and duplicate version numbers", () => {
+  const malformed = historyEvent(1, { manifest: "not-a-sha", chain: digest("b") });
+  assert.equal(evaluateReportHistoryLinks([malformed]).status, "broken");
+  assert.equal(evaluateReportHistoryLinks([historyEvent(1), historyEvent(1)]).reason_codes[0], "duplicate-version-number");
+  assert.equal(evaluateReportHistoryLinks([]).status, "empty");
+  assert.throws(() => evaluateReportHistoryLinks({}), /must be an array/);
+});
+
+test("Agency Desk displays report-history link status and sorts rows by allocated version", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /evaluateReportHistoryLinks\(events,\{maxEvents:100\}\)/);
+  assert.match(agency, /CHAIN LINKS MATCH/);
+  assert.match(agency, /CHAIN LINK MISMATCH/);
+  assert.match(agency, /CHAIN INCOMPLETE/);
+  assert.match(agency, /Number\(b\.metadata\?\.version_number\|\|0\)-Number\(a\.metadata\?\.version_number\|\|0\)/);
 });
