@@ -149,7 +149,7 @@ export function buildDatasetExportCsv(rows = []) {
       (typeof value === "string" && raw.trim() !== "" && Number.isFinite(Number(raw)));
     // Prefix dangerous text cells before CSV quoting so spreadsheet apps treat
     // attacker-controlled names/references as text rather than formulas.
-    const safe = !numericLiteral && /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw)
+    const safe = !numericLiteral && /^[\u0000-\u0020]*[=+@-]/.test(raw)
       ? "'" + raw
       : raw;
     return '"' + safe.replace(/"/g, '""') + '"';
