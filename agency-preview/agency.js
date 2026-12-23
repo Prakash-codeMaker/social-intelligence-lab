@@ -166,7 +166,7 @@ function syncWorkspaceIdentity() {
   $("organizationCrumb").textContent=state.organization?.name||"Organization";
   $("userEmailChip").textContent=state.user?.email||"Signed in";
   const roleLabels={owner:"Owner",workspace_admin:"Workspace admin",analyst:"Analyst",editor:"Editor",viewer:"Viewer"};
-  $("workspaceRoleChip").textContent=roleLabels[state.currentMemberRole]||"Workspace member";
+  $("workspaceRoleChip").textContent=roleLabels[state.currentMemberRole]||"Access not verified";
 }
 async function switchOrganization(organizationId) {
   const next=state.organizations.find(item=>item.org_id===organizationId);
