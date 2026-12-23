@@ -26,7 +26,7 @@
   </header>
 
   <main class="ag-main" id="main-content" tabindex="-1">
-    <section class="ag-hero">
+    <section id="agencyHero" class="ag-hero">
       <div>
         <div class="ag-eyebrow"><span class="ag-eyebrow-line"></span> THE AGENCY DESK</div>
         <h1>Client intelligence,<br><em>made decision-ready.</em></h1>
@@ -93,8 +93,16 @@
 
     <section id="workspaceScreen" hidden>
       <div class="ag-workspace-bar">
-        <div><div class="ag-breadcrumb">YOUR ORGANIZATION <span>/</span> <b id="workspaceCrumb">Workspace</b></div><h2 id="workspaceHeading">Agency workspace</h2></div>
-        <div class="ag-workspace-meta"><span class="ag-secure"><i></i> Tenant isolated</span><span class="ag-user-chip" id="userEmailChip"></span></div>
+        <div><div class="ag-breadcrumb"><b id="organizationCrumb">Organization</b><span>/</span><b id="workspaceCrumb">Workspace</b></div><h2 id="workspaceHeading">Workspace</h2></div>
+        <div class="ag-workspace-meta">
+          <div class="ag-workspace-pickers">
+            <select id="organizationSwitcher" class="ag-workspace-select" aria-label="Switch organization" hidden></select>
+            <select id="workspaceSwitcher" class="ag-workspace-select" aria-label="Switch workspace" hidden></select>
+          </div>
+          <span class="ag-secure"><i></i> Tenant isolated</span>
+          <span class="ag-access-chip" id="workspaceRoleChip">Checking access…</span>
+          <span class="ag-user-chip" id="userEmailChip"></span>
+        </div>
       </div>
       <div class="ag-workspace-layout">
         <aside class="ag-sidebar">
