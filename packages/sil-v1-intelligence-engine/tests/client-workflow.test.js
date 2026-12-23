@@ -778,6 +778,10 @@ test("Agency Desk displays report-history link status and sorts rows by allocate
   assert.match(agency, /if\(name==="load-older-report-history"\)loadOlderReportHistory\(\)/);
   assert.match(agency, /function navTo\(tab\) \{\s*activeReportHistory=null;reportHistoryLoadSequence\+\+/);
   assert.match(agency, /Number\(b\.metadata\?\.version_number\|\|0\)-Number\(a\.metadata\?\.version_number\|\|0\)/);
+  assert.match(agency, /verifyReportHistoryReceiptDigests\(history\.events,sha256\)/);
+  assert.match(agency, /RECEIPT DIGEST MISMATCH/);
+  assert.match(agency, /Digest recomputation/);
+  assert.match(agency, /The Evidence Passport dossier digest cannot be recomputed/);
 });
 
 
