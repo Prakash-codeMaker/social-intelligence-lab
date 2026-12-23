@@ -79,17 +79,18 @@ The platform schedule is daily at 10:00 Asia/Kolkata. It checks each saved rule 
 
 ## CI evidence
 
-Latest code-tested commit: `7d7fee7d9b9799c567218bee1735b0ac159b6994` (2026-12-23).
+Latest code-tested commit: `8fe76fa68dd4c6a64b927e7b566d2e81de6d97c5` (2026-12-23).
 
-- Push workflow run [#51254439872](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51254439872) passed.
-- Pull-request workflow run [#51254451822](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51254451822) passed.
-- Standalone runner integration tests: **23 passed, 0 failed**.
+- Push workflow run [#51255524347](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51255524347) passed.
+- Pull-request workflow run [#51255532360](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51255532360) passed.
+- Standalone runner integration tests: **25 passed, 0 failed**.
 - Intelligence engine tests: **131 passed, 0 failed**.
 - Agency Desk JavaScript syntax checks and the synthetic demo passed.
-- Runner regression coverage now includes disabled staging mode, unexpected database identity, disabled fixture override, and the 10,000-row hard stop, in addition to dry-run accounting and overlapping invocation idempotency.
+- Runner regression coverage includes staging-mode enforcement, restricted database identity, fixture-only override, the 10,000-row hard stop, truthful dry-run counters, and overlapping invocation idempotency.
+- Bridge regression coverage includes unavailable source membership verification, incorrect bridge database identity, timeout configuration, request idempotency, per-user daily cap, and status ownership.
 - Runner database statements have a 25-second server deadline and 30-second client query timeout. Bridge membership verification is bounded to 7 seconds; bridge database statements have a 7-second server deadline and 8-second client timeout.
 
-These checks validate code paths and synthetic fixtures. They do **not** constitute manual browser QA, a live Vercel schedule execution, or a deployed staging verification. The isolated runner project was re-checked on 2026-12-23 and still has zero deployments and no assigned domain. Its previous deployment attempt was rejected by the Vercel free-deploys-per-day quota; do not retry until the quota window clears.
+These checks validate code paths and synthetic fixtures. They do **not** constitute manual browser QA, a live Vercel schedule execution, or a deployed staging verification. The isolated runner project was re-checked on 2026-12-23 and still has zero deployments and no assigned domain. Its previous deployment attempt was rejected by the Vercel free-deploys-per-day quota with a 24-hour retry window; do not retry until that window clears.
 
 ## References
 
