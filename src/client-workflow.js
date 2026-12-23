@@ -914,11 +914,8 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
       invalidGeographyRows += 1;
       continue;
     }
-    if (geography.latitude === null || geography.longitude === null) {
-      rowsWithoutCoordinates += 1;
-      continue;
-    }
-    rowsWithCoordinates += 1;
+    const hasCoordinates = geography.latitude !== null && geography.longitude !== null;
+    if (hasCoordinates) rowsWithCoordinates += 1;
     const recordEligibility = assessRecordUseEligibility(row, { purpose, asOf: asOfTimestamp });
     if (!recordEligibility.eligible) {
       if (recordEligibility.reason === "expired" || recordEligibility.reason === "invalid_expiry") {
@@ -929,6 +926,17 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
     }
     if (geography.usage_permission !== purpose) {
       permissionDeniedRows += 1;
+      continue;
+    }
+
+    const countryLabel = geography.country_name || geography.country_code;
+    countryCounts.set(geography.country_code, {
+      country_code: geography.country_code,
+      country_name: countryLabel,
+      record_count: (countryCounts.get(geography.country_code)?.record_count || 0) + 1
+    });
+    if (!hasCoordinates) {
+      rowsWithoutCoordinates += 1;
       continue;
     }
 
@@ -963,12 +971,6 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
     point.source_reference_count += 1;
     if (String(geography.observed_at) < point.observed_from) point.observed_from = geography.observed_at;
     if (String(geography.observed_at) > point.observed_to) point.observed_to = geography.observed_at;
-    const countryLabel = geography.country_name || geography.country_code;
-    countryCounts.set(geography.country_code, {
-      country_code: geography.country_code,
-      country_name: countryLabel,
-      record_count: (countryCounts.get(geography.country_code)?.record_count || 0) + 1
-    });
   }
 
   const mappedPoints = Array.from(points.values()).map(point => ({
