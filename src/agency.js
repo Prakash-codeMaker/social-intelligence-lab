@@ -92,6 +92,20 @@ async function refreshSession() {
   if(!state.user) { showSection("auth"); return; }
   await loadWorkspace();
 }
+function captureWorkspaceContext() {
+  return {
+    orgId:String(state.organization?.org_id||""),
+    workspaceId:String(state.workspace?.workspace_id||""),
+    userId:String(state.user?.id||"")
+  };
+}
+function assertWorkspaceContext(context) {
+  if(!context||context.orgId!==String(state.organization?.org_id||"")
+    ||context.workspaceId!==String(state.workspace?.workspace_id||"")
+    ||context.userId!==String(state.user?.id||"")) {
+    throw new Error("This action was interrupted because the active workspace changed. Reopen the item in the current workspace and try again.");
+  }
+}
 async function loadWorkspace() {
   showSection("workspace");
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading your organization…</div>';
@@ -665,6 +679,8 @@ async function setMonitoringRulePaused(reportId,paused) {
   await loadWorkspace();navTo("monitoring");
 }
 async function loadMonitoringEvents() {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A verified workspace is required to load monitoring history.");
   const fields="audit_event_id,actor_subject,action,target_type,target_id,metadata,occurred_at";
   const [alertEvents,ruleEvents,members]=await Promise.all([
     query(neon.from("audit_events").select(fields).eq("org_id",state.organization.org_id)
@@ -677,6 +693,7 @@ async function loadMonitoringEvents() {
       .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
       .order("member_role",{ascending:true}).limit(200))
   ]);
+  assertWorkspaceContext(context);
   state.monitorEvents=[...alertEvents,...ruleEvents].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
   state.monitorMembers=members;
 }
@@ -1507,6 +1524,8 @@ if(clear)clear.addEventListener("click",()=>{rows.forEach(row=>row.hidden=false)
 })();</script></body></html>`;
 }
 async function generateReport(reportId) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const report=state.reports.find(r=>r.report_id===reportId);
   if(!report) throw new Error("Saved report not found.");
   const datasetId=report.report_config?.dataset_id;
@@ -1514,11 +1533,14 @@ async function generateReport(reportId) {
   if(!dataset) throw new Error("The source dataset for this report is no longer available.");
   toast("Preparing report and recording its version…");
   const result=await fetchReportRows(datasetId,10000);
+  assertWorkspaceContext(context);
   const reviewEvents=await query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at")
-    .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
     .eq("target_type","saved_report").eq("target_id",report.report_id)
     .eq("action","report.analyst.reviewed").order("occurred_at",{ascending:false}).limit(100));
+  assertWorkspaceContext(context);
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,result.rows);
+  assertWorkspaceContext(context);
   const reportInsights=buildReportInsights({rows:result.rows,metricDefinitions:state.metrics,truncated:result.truncated});
   const reviewState=reviewStatusForSnapshot(reviewEvents,snapshotHash,{
     truncated:result.truncated,syntheticDemoRows:reportInsights.syntheticDemoRows
@@ -1535,6 +1557,7 @@ async function generateReport(reportId) {
   }
   const client=state.clients.find(c=>c.client_id===dataset.client_id)||null;
   const passport=await buildEvidencePassport(report,dataset,client,result.rows,result.truncated);
+  assertWorkspaceContext(context);
   passport.analyst_review={
     review_event_id:reviewState.review.audit_event_id||null,
     decision:reviewState.review.metadata.decision,
@@ -1547,7 +1570,7 @@ async function generateReport(reportId) {
   };
   let historySaved=false;
   try {
-    await persistReportVersion(report,passport,result.rows,result.truncated);
+    await persistReportVersion(report,passport,result.rows,result.truncated,context);
     historySaved=true;
   } catch(error) {
     passport.report_version={report_id:report.report_id,version_number:null,history_persisted:false,history_storage:"unavailable"};
@@ -1566,11 +1589,14 @@ async function generateReport(reportId) {
 }
 
 
-async function persistReportVersion(report,passport,rows,truncated) {
+async function persistReportVersion(report,passport,rows,truncated,context=captureWorkspaceContext()) {
+  assertWorkspaceContext(context);
   const prior=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-    .eq("org_id",state.organization.org_id).eq("target_type","saved_report")
-    .eq("target_id",report.report_id).eq("action","report.passport.generated")
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+    .eq("target_type","saved_report").eq("target_id",report.report_id)
+    .eq("action","report.passport.generated")
     .order("occurred_at",{ascending:false}).limit(100));
+  assertWorkspaceContext(context);
   const latest=prior[0]?.metadata||{};
   const versionNumber=(Number(latest.version_number)||0)+1;
   const previousManifestSha256=latest.manifest_sha256||null;
@@ -1584,8 +1610,9 @@ async function persistReportVersion(report,passport,rows,truncated) {
     review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
     review_event_id:passport.analyst_review?.review_event_id||null,
     history_schema:"social-intelligence-lab/report-version/v1"};
+  assertWorkspaceContext(context);
   const inserted=await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
   }).select("audit_event_id").single());
   passport.report_version={report_id:report.report_id,version_number:versionNumber,
@@ -1595,6 +1622,8 @@ async function persistReportVersion(report,passport,rows,truncated) {
   return passport;
 }
 async function viewReportHistory(reportId) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const panel=$("reportHistoryPanel");
   if(!panel)throw new Error("Report history panel is unavailable. Reopen the Reports tab.");
   const report=state.reports.find(r=>r.report_id===reportId);
@@ -1602,9 +1631,11 @@ async function viewReportHistory(reportId) {
   panel.hidden=false;
   panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>Loading private audit records…</small></div>';
   const events=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-    .eq("org_id",state.organization.org_id).eq("target_type","saved_report")
-    .eq("target_id",reportId).eq("action","report.passport.generated")
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+    .eq("target_type","saved_report").eq("target_id",reportId)
+    .eq("action","report.passport.generated")
     .order("occurred_at",{ascending:false}).limit(100));
+  assertWorkspaceContext(context);
   if(!events.length){
     panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>';
     return;
@@ -1750,6 +1781,8 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
 }
 
 async function openClientWorkflow(reportId) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const panel=$("reportHistoryPanel");
   const report=state.reports.find(item=>item.report_id===reportId);
   if(!report)throw new Error("Saved report not found.");
@@ -1761,10 +1794,11 @@ async function openClientWorkflow(reportId) {
   const [records,events]=await Promise.all([
     fetchReportRows(dataset.dataset_id,10000),
     query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at,actor_subject")
-      .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+      .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
       .eq("target_type","saved_report").eq("target_id",reportId)
       .order("occurred_at",{ascending:false}).limit(100))
   ]);
+  assertWorkspaceContext(context);
   const config=report.report_config||{};
   const comparisons=buildCompetitorComparisons({
     rows:records.rows,
@@ -1772,10 +1806,13 @@ async function openClientWorkflow(reportId) {
     competitors:Array.isArray(config.competitor_names)?config.competitor_names:[]
   });
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  assertWorkspaceContext(context);
   renderClientWorkflow(report,dataset,client,records,comparisons,events,snapshotHash);
 }
 
 async function recordAnalystReview(form) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const fd=new FormData(form);
   const reportId=String(fd.get("report_id")||"");
   const report=state.reports.find(item=>item.report_id===reportId);
@@ -1786,6 +1823,7 @@ async function recordAnalystReview(form) {
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
   const records=await fetchReportRows(dataset.dataset_id,10000);
+  assertWorkspaceContext(context);
   if(decision==="approved"&&(records.truncated||records.rows.length===0)){
     throw new Error(records.truncated
       ?"A report with an incomplete retrieval snapshot cannot be approved. Reduce the dataset size or use a complete reporting slice."
@@ -1795,6 +1833,7 @@ async function recordAnalystReview(form) {
     throw new Error("Confirm that you checked the source context, usage rights, limitations and comparison eligibility before approving.");
   }
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  assertWorkspaceContext(context);
   const client=state.clients.find(item=>item.client_id===dataset?.client_id)||null;
   const comparisons=buildCompetitorComparisons({
     rows:records.rows,primaryEntityName:report.report_config?.primary_entity||client?.name||"",
@@ -1804,8 +1843,9 @@ async function recordAnalystReview(form) {
   if(decision==="approved"&&evidence.syntheticDemoRows>0){
     throw new Error("Synthetic demo observations cannot be approved for client delivery. Remove the fabricated rows, then rerun the evidence review.");
   }
+  assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.analyst.reviewed",target_type:"saved_report",target_id:reportId,
     metadata:{
       review_schema:"sil/analyst-review/v1",decision,notes,
@@ -1825,6 +1865,8 @@ async function recordAnalystReview(form) {
 }
 
 async function recordOutcome(form) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const fd=new FormData(form);
   const reportId=String(fd.get("report_id")||"");
   const report=state.reports.find(item=>item.report_id===reportId);
@@ -1835,8 +1877,9 @@ async function recordOutcome(form) {
   });
   const difference=outcome.current-outcome.baseline;
   const percent=outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null;
+  assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.outcome.recorded",target_type:"saved_report",target_id:reportId,
     metadata:{
       outcome_schema:"sil/client-outcome/v1",...outcome,measured_on:outcome.measuredOn,
