@@ -187,7 +187,9 @@ export function createMonitoringBridgeHandler({
     }
     if (req.method === "POST") {
       const contentLength = Number(req.headers?.["content-length"] || 0);
-      if (Number.isFinite(contentLength) && contentLength > 8192) {
+      let bodyLength = 0;
+      try { bodyLength = Buffer.byteLength(JSON.stringify(req.body ?? {})); } catch {}
+      if ((Number.isFinite(contentLength) && contentLength > 8192) || bodyLength > 8192) {
         return send(res, 413, { error: "Request body is too large." });
       }
       const contentType = String(req.headers?.["content-type"] || "");
