@@ -772,6 +772,8 @@ test("Agency Desk displays report-history link status and sorts rows by allocate
   assert.match(agency, /request=request\.or\(buildReportHistoryCursorFilter\(cursor\)\)/);
   assert.match(agency, /data-action="load-older-report-history"/);
   assert.match(agency, /order\("audit_event_id",\{ascending:false\}\)/);
+  assert.match(agency, /if\(name==="load-older-report-history"\)loadOlderReportHistory\(\)/);
+  assert.match(agency, /function navTo\(tab\) \{\s*activeReportHistory=null;reportHistoryLoadSequence\+\+/);
   assert.match(agency, /Number\(b\.metadata\?\.version_number\|\|0\)-Number\(a\.metadata\?\.version_number\|\|0\)/);
 });
 
