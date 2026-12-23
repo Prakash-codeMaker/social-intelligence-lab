@@ -31,6 +31,7 @@ const $ = (id) => document.getElementById(id);
 let activeCsvPreflight = null;
 let csvPreflightSequence = 0;
 let workspaceLoadSequence = 0;
+let workspaceSelectionSequence = 0;
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
 function toast(message, isError=false) {
   const el=$("agencyToast"); el.textContent=message; el.classList.toggle("error",isError); el.classList.add("show");
@@ -107,8 +108,11 @@ async function loadWorkspace() {
 }
 async function loadOrganizationWorkspaces(preferredWorkspaceId=null) {
   if(!state.organization?.org_id) { renderSetup(); return; }
+  const requestedOrgId=state.organization.org_id;
+  const selectionSequence=++workspaceSelectionSequence;
   const workspaces=await query(neon.from("workspaces").select("workspace_id,org_id,name,slug,timezone,created_at")
-    .eq("org_id",state.organization.org_id).order("created_at",{ascending:true}).limit(100));
+    .eq("org_id",requestedOrgId).order("created_at",{ascending:true}).limit(100));
+  if(selectionSequence!==workspaceSelectionSequence||state.organization?.org_id!==requestedOrgId) return;
   state.workspaces=workspaces;
   if(!workspaces.length) {
     state.workspace=null; state.currentMemberRole=""; syncWorkspaceSelectors();
@@ -169,7 +173,7 @@ async function switchOrganization(organizationId) {
   if(!next||next.org_id===state.organization?.org_id) return;
   state.organization=next; state.workspace=null; state.currentMemberRole="";
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
-  workspaceLoadSequence++;
+  workspaceSelectionSequence++; workspaceLoadSequence++;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadOrganizationWorkspaces(null);
   if(state.workspace) toast("Opened "+next.name+".");
@@ -179,7 +183,7 @@ async function switchWorkspace(workspaceId) {
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
   state.workspace=next; state.currentMemberRole="";
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
-  workspaceLoadSequence++;
+  workspaceSelectionSequence++; workspaceLoadSequence++;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadWorkspaceData();
   toast("Switched to "+next.name+".");
