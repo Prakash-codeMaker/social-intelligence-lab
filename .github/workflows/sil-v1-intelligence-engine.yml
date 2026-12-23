@@ -64,6 +64,7 @@ jobs:
           node --check src/app.js
           node --check src/agency.js
           node --check src/client-workflow.js
+          node --check src/world-land.js
           node --check src/csv-preflight.js
           node --check src/report-insights.js
           node --check src/monitoring-engine.js
@@ -83,6 +84,7 @@ jobs:
           node --check monitoring-runner/api/monitoring-bridge.js
           node --check agency-preview/agency.js
           node --check agency-preview/client-workflow.js
+          node --check agency-preview/world-land.js
           node --check agency-preview/csv-preflight.js
           node --check agency-preview/report-insights.js
           node --check agency-preview/monitoring-engine.js
