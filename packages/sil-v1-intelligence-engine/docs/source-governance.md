@@ -10,7 +10,7 @@
 - Do not infer broad population sentiment, purchase intent or market size from self-selected public posts.
 - Keep synthetic demo data separate from customer and production observations.
 
-## Geographic metadata
+## Record and geographic metadata
 
 Optional record-governance fields are rights_status, permitted_uses, license_reference and expires_at. rights_status accepts only authorized, restricted, research_only, customer_owned or expired. A blank rights_status defaults to authorized with a quality flag recording that the workspace uploader attested to authorization; this is not independent verification. A blank permitted_uses defaults to workspace_analysis only. Explicit permitted_uses values are separated with semicolons or pipes and may contain workspace_analysis, client_reporting or none. Client reporting is never inferred from a geography permission. A date-only expires_at is interpreted as 00:00 UTC at the start of that date. A record with an explicit expires_at at or before the evaluation time, or a non-empty malformed expiry, is withheld fail-closed. license_reference is a separate optional authorization/license reference and is not substituted by source_reference. Only rows whose raw_content_retained field is explicitly false are eligible; true, missing or malformed raw-content status is withheld fail-closed. Dataset CSV exports encode missing rights_status or raw_content_retained as the explicit value unknown, which the importer rejects until corrected. This prevents an export/import round trip from silently changing unknown rights to authorized or unknown retention to false.
 
