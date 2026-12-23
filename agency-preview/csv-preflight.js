@@ -183,7 +183,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     const observedDate=new Date(observed);
     if(Number.isNaN(observedDate.getTime())){const problems=["observed_at must be a valid date-time"];errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:["observed_at"],problems});continue;}
     const sampleRaw=val(row,"sample_size"),sample=sampleRaw?Number(sampleRaw):null;
-    if(sample!==null&&(!Number.isInteger(sample)||sample<0)){const problems=["sample_size must be a non-negative whole number"];errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:["sample_size"],problems});continue;}
+    if(sample!==null&&(!Number.isInteger(sample)||sample<1)){const problems=["sample_size must be a positive whole number"];errors.push("Row "+line+": "+problems.join("; "));rejectedRows.push({rowIndex:i,line,row,fields:["sample_size"],problems});continue;}
     if(dataScope==="synthetic_demo_only"||String(val(row,"source_reference")||"").startsWith("SYNTHETIC-DEMO-NOT-REAL"))syntheticDemoRows++;
     const metadataFields=[],metadataProblems=[];
     if(!val(row,"source_reference")){missingSourceReference++;metadataFields.push("source_reference");metadataProblems.push("source_reference is missing");}
