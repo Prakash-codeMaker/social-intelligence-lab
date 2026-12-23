@@ -1811,21 +1811,16 @@ function renderEvidenceNetwork(rows) {
 
 function renderGeographyReadiness() {
   return '<div class="ag-geo-readiness"><div class="ag-geo-readiness-art" aria-hidden="true">'
-    + '<svg viewBox="0 0 320 150" role="presentation"><g fill="none" stroke="#b4c4a9" stroke-width="1.2">'
-    + '<path d="M20 28 C55 8 78 34 102 24 S148 18 163 34 S212 19 235 33 S282 18 301 37"/>'
-    + '<path d="M18 72 C42 58 67 85 91 70 S138 56 161 76 S209 62 234 75 S278 62 301 82"/>'
-    + '<path d="M18 116 C48 98 72 125 100 110 S143 98 166 116 S209 104 236 116 S275 104 301 126"/>'
-    + '<path d="M65 10 C52 42 80 62 65 91 S73 126 84 142"/><path d="M145 8 C130 39 159 59 144 88 S153 124 164 142"/>'
-    + '<path d="M233 8 C218 41 246 60 231 90 S240 124 252 142"/></g>'
-    + '<g fill="#f0f4e9" stroke="#9eb28c" stroke-width="1.3"><circle cx="102" cy="52" r="5"/>'
-    + '<circle cx="191" cy="91" r="5"/><circle cx="270" cy="49" r="5"/></g>'
-    + '<g stroke="#829b69" stroke-width="1.4" stroke-dasharray="4 4" fill="none"><path d="M102 52 Q143 17 191 91 T270 49"/></g>'
-    + '<g fill="#6a825a"><circle cx="102" cy="52" r="2"/><circle cx="191" cy="91" r="2"/><circle cx="270" cy="49" r="2"/></g></svg></div>'
+    + '<svg viewBox="0 0 320 150" role="presentation"><g fill="none" stroke="#aebfa3" stroke-width="1.5">'
+    + '<ellipse cx="160" cy="75" rx="104" ry="60"/><path d="M56 75 H264"/>'
+    + '<path d="M160 15 C115 40 115 110 160 135"/><path d="M160 15 C205 40 205 110 160 135"/>'
+    + '<path d="M68 50 Q160 35 252 50"/><path d="M68 100 Q160 115 252 100"/>'
+    + '</g><g fill="#81966e" font-family="Inter,Arial,sans-serif" font-size="9" letter-spacing="1.5">'
+    + '<text x="160" y="79" text-anchor="middle">NO VERIFIED PLACES</text></g></svg></div>'
     + '<div class="ag-geo-readiness-copy"><div class="ag-geo-readiness-title"><b>Geographic intelligence</b><span class="ag-pill muted">Not available yet</span></div>'
-    + '<p>The current normalized evidence snapshot does not include standardized country, region, city or coordinate fields. SIL will not guess a location from an entity name or account context.</p>'
+    + '<p>The current Evidence Passport snapshot manifest does not bind standardized country, region, city or coordinate fields. SIL will not guess a location from an entity name or account context.</p>'
     + '<small>To enable maps responsibly, the import contract needs source-supplied geography, provenance, collection date, usage permission and an explicit confidence rule for any geocoding. This requires a separately reviewed schema and import change.</small></div></div>';
 }
-
 function selectEvidenceNetworkNode(node) {
   const graph = node?.closest(".ag-evidence-network");
   if (!graph) return;
