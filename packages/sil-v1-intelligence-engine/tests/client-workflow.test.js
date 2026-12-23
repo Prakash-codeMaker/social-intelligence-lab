@@ -564,6 +564,35 @@ test("geography is part of the deterministic snapshot manifest", () => {
   assert.notDeepEqual(buildReviewSnapshotManifest(first), buildReviewSnapshotManifest(changed));
 });
 
+test("review snapshot manifest binds record rights, sharing, retention and expiry metadata", () => {
+  const record = {
+    ...base,
+    record_id: "rights-bound-record",
+    record_fingerprint: "rights-bound-fingerprint",
+    rights_status: "authorized",
+    permitted_uses: ["workspace_analysis", "client_reporting"],
+    license_reference: "license:source-one",
+    source_reference: "exports/source-one.csv#row-7",
+    raw_content_retained: false,
+    expires_at: "2027-12-31T00:00:00.000Z"
+  };
+  const baseline = buildReviewSnapshotManifest([record]);
+  for (const [field, value] of [
+    ["rights_status", "restricted"],
+    ["permitted_uses", ["workspace_analysis"]],
+    ["license_reference", "license:source-two"],
+    ["source_reference", "exports/source-two.csv#row-7"],
+    ["raw_content_retained", true],
+    ["expires_at", "2027-06-30T00:00:00.000Z"]
+  ]) {
+    assert.notDeepEqual(
+      buildReviewSnapshotManifest([{ ...record, [field]: value }]),
+      baseline,
+      field + " must invalidate an earlier analyst approval"
+    );
+  }
+});
+
 test("geographic coverage fails closed for expired or malformed expiry timestamps", () => {
   const geo = normalizeSourceGeography(validGeoCsvRow).geography;
   const permitted = {
