@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
+import { withReportVersionLock } from "./report-version-lock.js";
 import { worldLandPath, WORLD_LAND_VIEWBOX } from "./world-land.js";
 import { prepareCsvImport, buildDatasetExportCsv } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
@@ -1811,38 +1812,43 @@ async function generateReport(reportId) {
 
 
 async function persistReportVersion(report,passport,rows,truncated,context=captureWorkspaceContext()) {
-  assertWorkspaceContext(context);
-  const prior=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
-    .eq("target_type","saved_report").eq("target_id",report.report_id)
-    .eq("action","report.passport.generated")
-    .order("occurred_at",{ascending:false}).limit(100));
-  assertWorkspaceContext(context);
-  const latest=prior[0]?.metadata||{};
-  const versionNumber=(Number(latest.version_number)||0)+1;
-  const previousManifestSha256=latest.manifest_sha256||null;
-  const receipt={report_id:report.report_id,version_number:versionNumber,passport_id:passport.passport_id,
-    manifest_sha256:passport.verification.manifest_sha256,previous_manifest_sha256:previousManifestSha256,
-    review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
-    review_event_id:passport.analyst_review?.review_event_id||null,generated_at:passport.generated_at};
-  const chainSha256=await sha256(JSON.stringify(receipt));
-  const metadata={...receipt,chain_sha256:chainSha256,dataset_id:passport.dataset.dataset_id,
-    record_count:rows.length,partial:truncated===true,
-    review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
-    review_event_id:passport.analyst_review?.review_event_id||null,
-    history_schema:"social-intelligence-lab/report-version/v1"};
-  assertWorkspaceContext(context);
-  const inserted=await query(neon.from("audit_events").insert({
-    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
-    action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
-  }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
-  assertWorkspaceContext(context);
-  state.reportEvents.unshift(inserted);
-  passport.report_version={report_id:report.report_id,version_number:versionNumber,
-    previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
-    history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log"};
-  passport.verification.history_chain_sha256=chainSha256;
-  return passport;
+  const lockName=["sil-report-version",context.orgId,context.workspaceId,report.report_id].join(":");
+  return withReportVersionLock(lockName,async()=>{
+    assertWorkspaceContext(context);
+    const prior=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
+      .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+      .eq("target_type","saved_report").eq("target_id",report.report_id)
+      .eq("action","report.passport.generated")
+      .order("occurred_at",{ascending:false}).limit(100));
+    assertWorkspaceContext(context);
+    const latest=prior[0]?.metadata||{};
+    const versionNumber=(Number(latest.version_number)||0)+1;
+    const previousManifestSha256=latest.manifest_sha256||null;
+    const receipt={report_id:report.report_id,version_number:versionNumber,passport_id:passport.passport_id,
+      manifest_sha256:passport.verification.manifest_sha256,previous_manifest_sha256:previousManifestSha256,
+      review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
+      review_event_id:passport.analyst_review?.review_event_id||null,generated_at:passport.generated_at};
+    const chainSha256=await sha256(JSON.stringify(receipt));
+    const metadata={...receipt,chain_sha256:chainSha256,dataset_id:passport.dataset.dataset_id,
+      record_count:rows.length,partial:truncated===true,
+      review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
+      review_event_id:passport.analyst_review?.review_event_id||null,
+      version_lock_strategy:globalThis.navigator?.locks?.request?"same_origin_web_lock":"module_instance_queue",
+      history_schema:"social-intelligence-lab/report-version/v1"};
+    assertWorkspaceContext(context);
+    const inserted=await query(neon.from("audit_events").insert({
+      org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
+      action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
+    }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
+    assertWorkspaceContext(context);
+    state.reportEvents.unshift(inserted);
+    passport.report_version={report_id:report.report_id,version_number:versionNumber,
+      previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
+      history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log",
+      version_lock_strategy:metadata.version_lock_strategy};
+    passport.verification.history_chain_sha256=chainSha256;
+    return passport;
+  });
 }
 async function viewReportHistory(reportId) {
   const context=captureWorkspaceContext();
