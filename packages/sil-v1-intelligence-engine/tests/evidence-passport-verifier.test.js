@@ -10,7 +10,7 @@ import {
 
 const sha256 = value => createHash("sha256").update(value, "utf8").digest("hex");
 const digest = value => String(value).repeat(64);
-const SQL_DOSSIER_SHA256 = "46e2dce7b0432cd2d91bd823525cdcef98c99f2e194cac96ee277f2077219045";
+const SQL_DOSSIER_SHA256 = "5a344caebb7ea58692e7fcf10b164948b3597d2c1f83869f0414e321fe9fccb0";
 
 function samplePassport() {
   return {
@@ -44,7 +44,7 @@ test("PostgreSQL JSONB canonicalizer matches the exact SQL Unicode fixture", () 
     records: [{ value: 12.5, entity: "München", labels: ["one", "two"] }],
     verification: { manifest_sha256: digest("a"), digitally_signed: false }
   };
-  const expected = '{"report": {"name": "Café Growth 💛", "configuration": {"a": 1, "z": 2}}, "records": [{"value": 12.5, "entity": "München", "labels": ["one", "two"]}], "passport_id": "SIL-EP-ABCD", "generated_at": "2026-12-23T12:00:00.000Z", "verification": {"manifest_sha256": "'+digest("a")+'", "digitally_signed": false}, "passport_schema": "social-intelligence-lab/evidence-passport/v1"}';
+  const expected = '{"report": {"name": "Café Growth 💛", "configuration": {"a": 1, "z": 2}}, "records": [{"value": 12.5, "entity": "München", "labels": ["one", "two"]}], "coverage": {"records": 1}, "passport_id": "SIL-EP-ABCD", "generated_at": "2026-12-23T12:00:00.000Z", "verification": {"manifest_sha256": "'+digest("a")+'", "digitally_signed": false}, "passport_schema": "social-intelligence-lab/evidence-passport/v1"}';
   assert.equal(postgresJsonbText(value), expected);
   assert.equal(sha256(expected), SQL_DOSSIER_SHA256);
 });
@@ -130,5 +130,5 @@ test("verifier rejects unsupported schemas, malformed hashes and unsupported can
   await assert.rejects(verifyEvidencePassport({ ...passport, passport_schema: "unknown" }, async value => sha256(value)), /Unsupported/);
   await assert.rejects(verifyEvidencePassport({ ...passport, verification: { manifest_sha256: "bad" } }, async value => sha256(value)), /valid SHA-256/);
   assert.throws(() => postgresJsonbText({ value: undefined }), /Unsupported value/);
-  assert.throws(() => postgresJsonbText({ value: "\\u0000" }), /NUL/);
+  assert.throws(() => postgresJsonbText({ value: String.fromCharCode(0) }), /NUL/);
 });
