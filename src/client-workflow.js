@@ -704,7 +704,7 @@ export function buildEligibleMonthlyBuckets(rows = [], { purpose = "workspace_an
   for (const row of rows) {
     if (!assessRecordUseEligibility(row, { purpose, asOf }).eligible) continue;
     const month = String(row.period_start || "").slice(0, 7);
-    if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
     const value = validMetric(row.metric_value);
     if (value === null) continue;
     const platform = String(row.platform || "").trim();
@@ -713,7 +713,7 @@ export function buildEligibleMonthlyBuckets(rows = [], { purpose = "workspace_an
     const scope = String(row.data_scope || "").trim();
     const method = String(row.collection_method || "").trim();
     if (!platform || !metric || !unit || !scope || !method) continue;
-    const key = [platform, metric, unit, scope, method, month].join("\\u001f");
+    const key = [platform, metric, unit, scope, method, month].join("\u001f");
     if (!buckets.has(key)) {
       buckets.set(key, { platform, metric, unit, scope, method, month, count: 0, sum: 0 });
     }
