@@ -8,7 +8,7 @@ const exists = (relative) => fs.existsSync(path.resolve(root, relative));
 
 const required = [
   "index.html", "agency.html", "agency.js", "agency.css", "agency-premium.css",
-  "client-workflow.js", "csv-preflight.js", "report-insights.js", "monitoring-engine.js", "world-land.js",
+  "client-workflow.js", "report-version-lock.js", "csv-preflight.js", "report-insights.js", "monitoring-engine.js", "world-land.js",
   "demo.html", "demo.js", "demo.css", "demo-data.js", "verify.html"
 ];
 for (const file of required) assert.ok(exists(file), `Agency preview is missing required file: ${file}`);
@@ -20,6 +20,7 @@ assert.equal(read("verify.html"), fs.readFileSync("src/verify.html", "utf8"), "T
 const mirrors = [
   ["agency.js", "src/agency.js"],
   ["client-workflow.js", "src/client-workflow.js"],
+  ["report-version-lock.js", "src/report-version-lock.js"],
   ["world-land.js", "src/world-land.js"],
   ["agency-premium.css", "src/agency-premium.css"],
   ["csv-preflight.js", "src/csv-preflight.js"],
