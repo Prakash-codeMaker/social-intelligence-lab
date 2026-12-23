@@ -9,11 +9,12 @@ Vercel project ID: `prj_9lgcMf4so7Q9p6F6PXWmmNuWHF4s`
 
 - The runner is a separate Vercel project linked to this repository.
 - The project currently has no deployments, no assigned domains and no latest deployment.
+- This is a monorepo. The Vercel project must use `monitoring-runner` as its Root Directory so Vercel discovers the runner package manifest, `api/` functions and package-local `vercel.json`. An update request was sent, but the project read-back did not confirm the setting; treat it as an unresolved pre-deploy gate.
 - The `feature/sil-v1-intelligence-engine` Preview environment has branch-scoped runner and bridge variables configured. The required names were inspected without decrypting values.
 - The runner's database variables are described in Vercel as a restricted read-only monitoring role with audit INSERT only. The bridge uses a separate restricted role for staging saved rules and audit events.
 - The runner is locked in code to `sil_monitoring_staging`, the `sil_monitor_runner` database identity, the configured staging host and database, TLS certificate verification, and a 10,000-row evaluation cap.
 - Monitoring writes audit events only. The run metadata explicitly records `live_collection_performed: false`; this project has no feed-ingestion route.
-- The Vercel team API rejected a deployment attempt with `api-deployments-free-per-day` after more than 100 deployments in the 24-hour allowance. No retry or billing change was attempted.
+- The Vercel team API rejected a deployment attempt with `api-deployments-free-per-day` after more than 100 deployments in the 24-hour allowance. The 24-hour window had not elapsed at the latest check on 2026-12-23; no repeat attempt, quota bypass or billing change was made.
 
 ## Deployment boundary
 
@@ -51,15 +52,17 @@ The current Preview configuration has staging mode enabled, staging fixtures exp
 ## Ordered release checks
 
 1. Confirm the project ID and branch above. Confirm the deployment commit is the reviewed PR head, not an older preview commit.
-2. Deploy a Preview for the branch only. Verify the build is READY and that the deployment metadata identifies `feature/sil-v1-intelligence-engine`.
-3. Inspect the Schedules view for exactly one schedule named `sil-daily-monitoring`, targeting the private function `api/monitoring-runner`, with `0 10 * * *` in `Asia/Kolkata`.
-4. Trigger one controlled staging schedule run from the Vercel Schedules interface when the preview exists. Verify the execution ID, schedule name, scheduled time and function result in execution history and logs.
-5. Verify runtime identity checks report only the configured staging host, database and `sil_monitor_runner` role. Stop immediately if any identity differs.
-6. Verify a staging run evaluates only records in the selected staging dataset, respects the fixture-only flag, and writes only to the isolated staging audit table.
-7. Verify each alert has evidence dimensions, baseline and latest periods, sample-size eligibility and deduplication key. Confirm `live_collection_performed: false`.
-8. Verify a repeated delivery or manual replay does not create duplicate alert or run events. The runner uses deterministic event IDs and conflict-safe inserts.
-9. Exercise the bridge separately: valid signed-in workspace admin/analyst accepted; viewer denied; foreign origin denied; same idempotency key returns the same request; daily per-user cap enforced; status restricted to the requester and source workspace.
-10. Leave the customer-facing app, production database and live social ingestion untouched.
+2. Confirm Vercel project Root Directory is exactly `monitoring-runner`. Verify the setting by reading the project back; do not proceed if Vercel does not confirm it.
+3. Confirm the 24-hour deployment quota window has cleared. Do not repeatedly retry a `api-deployments-free-per-day` rejection.
+4. Deploy a Preview for the branch only. Verify the build is READY and that deployment metadata identifies `feature/sil-v1-intelligence-engine`.
+5. Inspect the Schedules view for exactly one schedule named `sil-daily-monitoring`, targeting the private function `api/monitoring-runner`, with `0 10 * * *` in `Asia/Kolkata`.
+6. Trigger one controlled staging schedule run from the Vercel Schedules interface when the preview exists. Verify the execution ID, schedule name, scheduled time and function result in execution history and logs.
+7. Verify runtime identity checks report only the configured staging host, database and `sil_monitor_runner` role. Stop immediately if any identity differs.
+8. Verify a staging run evaluates only records in the selected staging dataset, respects the fixture-only flag, and writes only to the isolated staging audit table.
+9. Verify each alert has evidence dimensions, baseline and latest periods, sample-size eligibility and deduplication key. Confirm `live_collection_performed: false`.
+10. Verify a repeated delivery or manual replay does not create duplicate alert or run events. The runner uses deterministic event IDs and conflict-safe inserts.
+11. Exercise the bridge separately: valid signed-in workspace admin/analyst accepted; viewer denied; foreign origin denied; same idempotency key returns the same request; daily per-user cap enforced; status restricted to the requester and source workspace.
+12. Leave the customer-facing app, production database and live social ingestion untouched.
 
 ## Failure and replay policy
 
