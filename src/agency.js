@@ -1012,7 +1012,7 @@ const CSV_CORRECTION_FIELDS = {
   rights_status:["Record rights status","Choose authorized, restricted, research_only, customer_owned or expired"],
   permitted_uses:["Record permitted uses","Use workspace_analysis;client_reporting, workspace_analysis, client_reporting or none. Client reporting must be explicit."],
   license_reference:["License reference","Optional source license or authorization reference (up to 500 characters)"],
-  expires_at:["Record expiry","Optional ISO date or ISO date-time with timezone; expired records are withheld"],
+  expires_at:["Record expiry","Optional ISO date or ISO date-time with timezone. Date-only means 00:00 UTC at the start of that date; expired records are withheld."],
   geo_country_code:["Country code","Two-letter ISO-style country code from the source export"],
   geo_country_name:["Country name","Country label supplied by the source"],
   geo_admin1_name:["Region / state","Region or first-level administrative name supplied by the source"],
