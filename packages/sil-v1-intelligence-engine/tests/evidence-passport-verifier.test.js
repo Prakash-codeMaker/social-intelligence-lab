@@ -10,7 +10,7 @@ import {
 
 const sha256 = value => createHash("sha256").update(value, "utf8").digest("hex");
 const digest = value => String(value).repeat(64);
-const SQL_DOSSIER_SHA256 = "5a344caebb7ea58692e7fcf10b164948b3597d2c1f83869f0414e321fe9fccb0";
+const SQL_DOSSIER_SHA256 = "98977ae3d01751ac9465619cfac8f60aa422611b3767ceea535e721f6e5f2448";
 
 function samplePassport() {
   return {
@@ -42,9 +42,11 @@ test("PostgreSQL JSONB canonicalizer matches the exact SQL Unicode fixture", () 
     generated_at: "2026-12-23T12:00:00.000Z",
     report: { name: "Café Growth 💛", configuration: { z: 2, a: 1 } },
     records: [{ value: 12.5, entity: "München", labels: ["one", "two"] }],
+    coverage: { records: 1 },
+    analyst_review: null,
     verification: { manifest_sha256: digest("a"), digitally_signed: false }
   };
-  const expected = '{"report": {"name": "Café Growth 💛", "configuration": {"a": 1, "z": 2}}, "records": [{"value": 12.5, "entity": "München", "labels": ["one", "two"]}], "coverage": {"records": 1}, "passport_id": "SIL-EP-ABCD", "generated_at": "2026-12-23T12:00:00.000Z", "verification": {"manifest_sha256": "'+digest("a")+'", "digitally_signed": false}, "passport_schema": "social-intelligence-lab/evidence-passport/v1"}';
+  const expected = '{"report": {"name": "Café Growth 💛", "configuration": {"a": 1, "z": 2}}, "records": [{"value": 12.5, "entity": "München", "labels": ["one", "two"]}], "coverage": {"records": 1}, "passport_id": "SIL-EP-ABCD", "generated_at": "2026-12-23T12:00:00.000Z", "verification": {"manifest_sha256": "'+digest("a")+'", "digitally_signed": false}, "analyst_review": null, "passport_schema": "social-intelligence-lab/evidence-passport/v1"}';
   assert.equal(postgresJsonbText(value), expected);
   assert.equal(sha256(expected), SQL_DOSSIER_SHA256);
 });
