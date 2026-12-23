@@ -439,31 +439,35 @@ async function getMonitoringBridgeHeaders(json=false) {
 }
 async function fetchMonitoringBridgeRequest(requestId) {
   if(!MONITORING_BRIDGE_ENABLED) throw new Error("The isolated staging bridge has not been deployed yet.");
-  if(!state.organization?.org_id||!state.workspace?.workspace_id) throw new Error("Select an authenticated workspace first.");
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId) throw new Error("Select an authenticated workspace first.");
   const headers=await getMonitoringBridgeHeaders(false);
+  assertWorkspaceContext(context);
   const params=new URLSearchParams({
-    org_id:state.organization.org_id,
-    workspace_id:state.workspace.workspace_id,
+    org_id:context.orgId,
+    workspace_id:context.workspaceId,
     request_id:requestId
   });
   const response=await fetch(MONITORING_BRIDGE_URL+"?"+params.toString(),{
     method:"GET",headers,credentials:"omit",cache:"no-store"
   });
   const data=await response.json().catch(()=>({}));
+  assertWorkspaceContext(context);
   if(!response.ok) throw new Error(data.error||"Could not read the staging request status.");
   state.monitoringBridgeRequest={
-    ...data,source_org_id:state.organization.org_id,source_workspace_id:state.workspace.workspace_id
+    ...data,source_org_id:context.orgId,source_workspace_id:context.workspaceId
   };
   if(state.tab==="monitoring") $("workspaceContent").innerHTML=renderMonitoring();
   return data;
 }
 async function submitMonitoringBridgeRule(form) {
   if(!MONITORING_BRIDGE_ENABLED) throw new Error("The isolated staging bridge is not deployed yet. No request has been sent.");
-  if(!state.organization?.org_id||!state.workspace?.workspace_id) throw new Error("Select an authenticated workspace first.");
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId) throw new Error("Select an authenticated workspace first.");
   const fd=new FormData(form);
   const body={
-    org_id:state.organization.org_id,
-    workspace_id:state.workspace.workspace_id,
+    org_id:context.orgId,
+    workspace_id:context.workspaceId,
     idempotency_key:form.dataset.idempotencyKey||(form.dataset.idempotencyKey=crypto.randomUUID()),
     rule_name:String(fd.get("rule_name")||"Synthetic staging watch").trim(),
     threshold_percent:Number(fd.get("threshold_percent")),
@@ -476,13 +480,15 @@ async function submitMonitoringBridgeRule(form) {
   setBusy(button,true,"Sending synthetic rule…");
   try {
     const headers=await getMonitoringBridgeHeaders(true);
+    assertWorkspaceContext(context);
     const response=await fetch(MONITORING_BRIDGE_URL,{
       method:"POST",headers,body:JSON.stringify(body),credentials:"omit",cache:"no-store"
     });
     const data=await response.json().catch(()=>({}));
+    assertWorkspaceContext(context);
     if(!response.ok) throw new Error(data.error||"The synthetic staging request could not be submitted.");
     state.monitoringBridgeRequest={
-      ...data,source_org_id:state.organization.org_id,source_workspace_id:state.workspace.workspace_id,
+      ...data,source_org_id:context.orgId,source_workspace_id:context.workspaceId,
       runs:[],alerts:[]
     };
     await fetchMonitoringBridgeRequest(data.request_id);
@@ -664,19 +670,25 @@ async function refreshMonitoringRule(reportId) {
   return state.reports.find(item=>item.report_id===reportId);
 }
 async function setMonitoringRulePaused(reportId,paused) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const report=state.reports.find(item=>item.report_id===reportId);
   if(!isMonitoringRule(report))throw new Error("Monitoring rule not found.");
   const nextStatus=paused?"archived":(report.report_config.monitoring_rule.cadence==="manual"?"draft":"scheduled");
   await query(neon.from("saved_reports").update({report_status:nextStatus})
-    .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
     .eq("report_id",reportId).select("report_id").single());
+  assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
-    org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,actor_subject:state.user.id,
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:paused?"monitoring.rule.paused":"monitoring.rule.resumed",
     target_type:"monitoring_rule",target_id:reportId,
     metadata:{schema:"sil/monitoring-event/v1",rule_name:report.report_name,report_status:nextStatus}
   }).select("audit_event_id").single());
-  await loadWorkspace();navTo("monitoring");
+  assertWorkspaceContext(context);
+  await loadWorkspace();
+  assertWorkspaceContext(context);
+  navTo("monitoring");
 }
 async function loadMonitoringEvents() {
   const context=captureWorkspaceContext();
