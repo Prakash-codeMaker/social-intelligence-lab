@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   parseCompetitorNames,
   evaluateReportHistoryLinks,
   buildReportHistoryCursorFilter,
+  buildReportReceiptCanonicalText,
+  verifyReportHistoryReceiptDigests,
   assertWorkspaceContextMatches,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
@@ -796,4 +799,57 @@ test("report history cursor uses a stable timestamp and UUID tie-breaker", () =>
     occurred_at: cursor.occurred_at,
     audit_event_id: "not-a-uuid"
   }), /database timestamp and UUID/);
+});
+
+
+function fixtureReceiptMetadata() {
+  return {
+    history_schema: HISTORY_V2,
+    report_id: "report-1",
+    version_number: 2,
+    passport_id: "passport-2",
+    manifest_sha256: digest("a"),
+    research_dossier_id: "passport-2",
+    research_dossier_sha256: digest("b"),
+    previous_manifest_sha256: digest("c"),
+    previous_chain_sha256: digest("d"),
+    review_snapshot_sha256: digest("e"),
+    review_event_id: "event-1",
+    generated_at: "2026-12-23T12:00:00.000Z",
+    chain_hash_canonicalization: "PostgreSQL jsonb::text UTF-8 SHA-256",
+    version_lock_strategy: "database_advisory_xact_lock"
+  };
+}
+const nodeSha256 = async value => createHash("sha256").update(value, "utf8").digest("hex");
+
+test("receipt canonical text matches PostgreSQL jsonb::text key order and spacing", () => {
+  const metadata = {
+    ...fixtureReceiptMetadata(),
+    report_id: "report-1",
+    passport_id: "passport-2",
+    generated_at: "2026-12-23T12:00:00.000Z"
+  };
+  const expected = '{"report_id": "report-1", "passport_id": "passport-2", "generated_at": "2026-12-23T12:00:00.000Z", "version_number": 2, "manifest_sha256": "'+digest("a")+'", "review_event_id": "event-1", "research_dossier_id": "passport-2", "previous_chain_sha256": "'+digest("d")+'", "review_snapshot_sha256": "'+digest("e")+'", "research_dossier_sha256": "'+digest("b")+'", "previous_manifest_sha256": "'+digest("c")+'"}';
+  assert.equal(buildReportReceiptCanonicalText(metadata), expected);
+  assert.equal(await nodeSha256(expected), "c7fd43e534952adc8a37b9ec20ed532ade5ca36af67bf733059532de83d53a1f");
+});
+
+test("receipt verifier detects a modified digest and leaves legacy receipts unverifiable", async () => {
+  const validText = buildReportReceiptCanonicalText(fixtureReceiptMetadata());
+  const validHash = await nodeSha256(validText);
+  const events = [
+    { audit_event_id: "valid", metadata: { ...fixtureReceiptMetadata(), chain_sha256: validHash } },
+    { audit_event_id: "bad", metadata: { ...fixtureReceiptMetadata(), chain_sha256: digest("f") } },
+    { audit_event_id: "legacy", metadata: { history_schema: "social-intelligence-lab/report-version/v1", chain_sha256: digest("f") } },
+    { audit_event_id: "unsupported", metadata: { ...fixtureReceiptMetadata(), generated_at: "non-ascii-☃", chain_sha256: digest("f") } }
+  ];
+  const results = await verifyReportHistoryReceiptDigests(events, nodeSha256);
+  assert.deepEqual(results.map(item => item.status), ["match", "mismatch", "unverifiable", "unverifiable"]);
+  assert.equal(results[0].computed_chain_sha256, validHash);
+  assert.equal(results[1].stored_chain_sha256, digest("f"));
+});
+
+test("receipt verifier requires a hashing function and an array", async () => {
+  await assert.rejects(verifyReportHistoryReceiptDigests([], null), /hashText/);
+  await assert.rejects(verifyReportHistoryReceiptDigests({}, nodeSha256), /array/);
 });
