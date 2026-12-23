@@ -361,25 +361,27 @@ test("customer report review and passport reads are scoped to the active tenant 
   const generationStart = agency.indexOf("async function generateReport(");
   const generationEnd = agency.indexOf("\nasync function persistReportVersion(", generationStart);
   const generation = agency.slice(generationStart, generationEnd);
-  assert.match(generation, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
-  assert.match(generation, /\.eq\("target_type","saved_report"\)\.eq\("target_id",report\.report_id\)/);
+  assert.match(generation, /loadReviewEvents:[\s\S]*?\.eq\("org_id",workspaceContext\.orgId\)\.eq\("workspace_id",workspaceContext\.workspaceId\)/);
+  assert.match(generation, /\.eq\("target_type","saved_report"\)\.eq\("target_id",targetReportId\)/);
   assert.match(generation, /\.eq\("action","report\.analyst\.reviewed"\)/);
 });
 
 test("client report download fails closed when private Evidence Passport history cannot persist", async () => {
-  const [agency, preview] = await Promise.all([
+  const [agency, preview, workflow] = await Promise.all([
     read("src/agency.js"),
-    read("agency-preview/agency.js")
+    read("agency-preview/agency.js"),
+    read("src/client-workflow.js")
   ]);
   assert.equal(agency, preview);
   const start = agency.indexOf("async function generateReport(");
   const end = agency.indexOf("\nasync function persistReportVersion(", start);
   const generate = agency.slice(start, end);
-  assert.match(generate, /await persistReportVersion\(report,passport,result\.rows,result\.truncated,context\)/);
-  assert.match(generate, /catch\(error\)[\s\S]*?throw new Error\("Report generation was stopped because its Evidence Passport could not be saved/);
-  assert.ok(generate.indexOf("await persistReportVersion") < generate.indexOf("downloadFile("),
+  assert.match(generate, /persistPassport:[\s\S]*?persistReportVersion\(/);
+  assert.match(generate, /deliverArtifact:[\s\S]*?downloadFile\(/);
+  assert.match(workflow, /catch \(error\)[\s\S]*?Report generation was stopped because its Evidence Passport could not be saved[\s\S]*?No report was downloaded/);
+  assert.ok(workflow.indexOf("await persistPassport") < workflow.indexOf("await deliverArtifact"),
     "the Evidence Passport history must persist before the report can be downloaded");
-  assert.doesNotMatch(generate, /historySaved|Report downloaded, but its private version-history entry could not be saved/);
+  assert.doesNotMatch(workflow, /historySaved|Report downloaded, but its private version-history entry could not be saved/);
 });
 
 test("persisted Evidence Passports preserve the review event and snapshot digest used for approval", async () => {
