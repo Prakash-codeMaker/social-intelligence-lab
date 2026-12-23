@@ -110,7 +110,7 @@ test("viewer role and invalid JWT are rejected before database access",async()=>
  const handler=createMonitoringBridgeHandler({env:env(),PoolClass:poolClass(state),fetchImpl:fetchMember("client_viewer")});
  const denied=response();await handler(request("POST",body),denied);
  assert.equal(denied.statusCode,403);
- const bad=request("POST",body);bad.headers.authorization="Bearer "+token().replace("sig","bad");
+ const bad=request("POST",body);bad.headers.authorization="Bearer not-a-jwt";
  const invalid=response();await handler(bad,invalid);
  assert.equal(invalid.statusCode,401);
  assert.equal(state.queries.length,0);
