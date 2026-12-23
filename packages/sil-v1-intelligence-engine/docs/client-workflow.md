@@ -47,7 +47,7 @@ Required provenance fields: country code, supported source class, source referen
 Map eligibility is purpose-specific and fail-closed:
 - Workspace maps require geo_usage_permission = workspace_analysis and permitted_uses to include workspace_analysis.
 - Client report maps require geo_usage_permission = client_reporting and permitted_uses to include client_reporting.
-- restricted, expired and (for client reporting) research_only rows are withheld. Synthetic demo rows, malformed geography and records without coordinate pairs are never plotted.
+- restricted, expired and (for client reporting) research_only rows are withheld. The separate record-level expires_at timestamp is also enforced: values at or before the evaluation time are withheld, and a non-empty malformed timestamp is withheld fail-closed. A missing expires_at is allowed only when every other geography, rights and purpose check passes. Synthetic demo rows, malformed geography and records without coordinate pairs are never plotted.
 - Country/region-only context may be retained in the passport, but it does not produce a map marker without coordinates.
 - The map uses bundled Natural Earth land outlines and source-supplied centroids only. It makes no geocoding or tile requests.
 
