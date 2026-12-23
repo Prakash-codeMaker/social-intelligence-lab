@@ -8,6 +8,7 @@ import {
   assertWorkspaceContextMatches,
   evaluateReportHistoryLinks,
   buildReportHistoryCursorFilter,
+  verifyReportHistoryReceiptDigests,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildGeographicCoverage,
@@ -1903,6 +1904,20 @@ function renderReportHistoryPanel(panel, history) {
   const integrityLabel=integrity.status==="linked"?"CHAIN LINKS MATCH":
     integrity.status==="broken"?"CHAIN LINK MISMATCH":"CHAIN INCOMPLETE";
   const integrityClass=integrity.status==="linked"?"ag-pill":"ag-pill warn";
+  const digestChecks=Array.isArray(history.digestChecks)?history.digestChecks:[];
+  const digestByEvent=new Map(digestChecks.map(item=>[String(item.audit_event_id),item]));
+  const mismatchCount=digestChecks.filter(item=>item.status==="mismatch").length;
+  const matchCount=digestChecks.filter(item=>item.status==="match").length;
+  const digestUnverifiableCount=Math.max(0,events.length-matchCount-mismatchCount);
+  const digestLabel=mismatchCount
+    ? "RECEIPT DIGEST MISMATCH"
+    : history.digestError
+      ? "DIGEST CHECK UNAVAILABLE"
+      : digestUnverifiableCount
+        ? "DIGEST CHECK INCOMPLETE"
+        : "RECEIPT DIGESTS MATCH";
+  const digestClass=mismatchCount||history.digestError||digestUnverifiableCount
+    ? "ag-pill warn":"ag-pill";
   const orderedEvents=[...events].sort((a,b)=>{
     const versionDifference=Number(b.metadata?.version_number||0)-Number(a.metadata?.version_number||0);
     if(versionDifference!==0)return versionDifference;
@@ -1915,7 +1930,13 @@ function renderReportHistoryPanel(panel, history) {
     const parsedDate=event.occurred_at?new Date(event.occurred_at):null;
     const when=parsedDate&&!Number.isNaN(parsedDate.getTime())?parsedDate.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"—";
     const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),previousChain=String(m.previous_chain_sha256||""),chain=String(m.chain_sha256||"");
-    return '<tr><td><b>v'+esc(m.version_number??"—")+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(previousChain)+'">'+esc(previousChain?previousChain.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
+    const check=digestByEvent.get(String(event.audit_event_id));
+    const digestStatus=check?.status==="match"
+      ? '<span class="ag-pill">MATCH</span>'
+      : check?.status==="mismatch"
+        ? '<span class="ag-pill warn">MISMATCH</span>'
+        : '<span class="ag-pill muted">NOT AVAILABLE</span>';
+    return '<tr><td><b>v'+esc(m.version_number??"—")+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(previousChain)+'">'+esc(previousChain?previousChain.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td><td>'+digestStatus+'</td></tr>';
   }).join("");
   const pageStatus=hasMore
     ? "Showing "+events.length+" loaded receipts · older versions are available."
@@ -1923,7 +1944,7 @@ function renderReportHistoryPanel(panel, history) {
   const olderButton=hasMore
     ? '<button class="ag-button ag-button-secondary" data-action="load-older-report-history" type="button" '+(loading?'disabled':'')+'>'+(loading?'Loading older versions…':'Load older versions')+'</button>'
     : '<span class="ag-pill muted">END OF HISTORY</span>';
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' loaded version'+(events.length===1?"":"s")+' · <span class="'+integrityClass+'" title="'+esc(integrity.message)+'">'+integrityLabel+'</span></small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="ag-section-title"><small>'+esc(pageStatus)+'</small>'+olderButton+'</div>'+(error?'<p class="ag-help" role="alert">'+esc(error)+'</p>':'')+'<p class="ag-help">'+esc(integrity.message)+' Receipt digests are not digital signatures and do not independently authenticate the underlying source data. Loading older pages checks additional predecessor links against the receipts already displayed.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' loaded version'+(events.length===1?"":"s")+' · <span class="'+integrityClass+'" title="'+esc(integrity.message)+'">'+integrityLabel+'</span> · <span class="'+digestClass+'" title="Recomputed SHA-256 over the canonical PostgreSQL jsonb::text receipt payload">'+digestLabel+'</span></small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th><th>Digest recomputation</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="ag-section-title"><small>'+esc(pageStatus)+'</small>'+olderButton+'</div>'+(history.digestError?'<p class="ag-help" role="alert">'+esc(history.digestError)+'</p>':'')+(error?'<p class="ag-help" role="alert">'+esc(error)+'</p>':'')+'<p class="ag-help">'+esc(integrity.message)+' Each v2 receipt digest is recomputed using the canonical PostgreSQL jsonb::text receipt fields. Legacy or unsupported receipts are left unverified. The Evidence Passport dossier digest cannot be recomputed from history alone because the Passport contents are not stored in the audit event. Matching receipt digests do not establish a digital signature or authenticate the original source data.</p>';
 }
 
 async function viewReportHistory(reportId) {
@@ -1947,6 +1968,14 @@ async function viewReportHistory(reportId) {
     history.events=page.events;
     history.cursor=page.cursor;
     history.hasMore=page.hasMore;
+    try {
+      history.digestChecks=await verifyReportHistoryReceiptDigests(history.events,sha256);
+    } catch(digestError) {
+      history.digestError="Receipt digest recomputation was unavailable: "+(digestError.message||"cryptographic check failed")+".";
+      history.digestChecks=[];
+    }
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(context);
   } catch(error) {
     if(activeReportHistory!==history)return;
     history.error=error.message||"Could not load report history.";
@@ -1979,7 +2008,19 @@ async function loadOlderReportHistory() {
     if(history.hasMore&&!page.events.length) {
       throw new Error("The report-history page was empty while the database indicated older events. The cursor was not advanced.");
     }
-    history.events.push(...page.events);
+    const combinedEvents=[...history.events,...page.events];
+    let digestChecks=[];
+    let digestError=null;
+    try {
+      digestChecks=await verifyReportHistoryReceiptDigests(combinedEvents,sha256);
+    } catch(checkError) {
+      digestError="Receipt digest recomputation was unavailable: "+(checkError.message||"cryptographic check failed")+".";
+    }
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(history.context);
+    history.events=combinedEvents;
+    history.digestChecks=digestChecks;
+    history.digestError=digestError;
     history.cursor=page.cursor;
     history.hasMore=page.hasMore;
   } catch(error) {
