@@ -76,7 +76,7 @@ function fetchMember(role="workspace_admin"){
 function request(method="POST",body={},query={}){
  return {method,body,query,headers:{origin,authorization:"Bearer "+token(),"content-type":"application/json"}};
 }
-const body={org_id:org,workspace_id:workspace,idempotency_key:idempotency,rule_name:"Staging signal watch",threshold_percent:20,direction:"either",baseline_periods:3,minimum_sample_size:30,cadence:"daily"};
+const body={org_id:org,workspace_id:workspace,idempotency_key:idempotency,rule_name:"Staging signal watch",threshold_percent:20,direction:"either",baseline_periods:3,minimum_sample_size:30,cadence:"daily",dataset_id:"caller-supplied-production-dataset"};
 
 test("workspace analyst queues a fixed synthetic staging rule and audit event",async()=>{
  const state={rules:[],events:[],queries:[]};
@@ -124,4 +124,24 @@ test("status lookup is workspace- and user-scoped",async()=>{
  assert.equal(status.statusCode,200);
  assert.equal(status.body.request_id,created.body.request_id);
  assert.equal(status.body.dataset,"synthetic staging observations only");
+});
+
+test("Neon Data API rejection of the JWT prevents any bridge database access",async()=>{
+ const state={rules:[],events:[],queries:[]};
+ const handler=createMonitoringBridgeHandler({env:env(),PoolClass:poolClass(state),fetchImpl:async()=>({ok:false,status:401,json:async()=>[]})});
+ const res=response();await handler(request("POST",body),res);
+ assert.equal(res.statusCode,401);
+ assert.equal(state.queries.length,0);
+});
+
+test("bridge rejects unknown origins and non-JSON submissions",async()=>{
+ const state={rules:[],events:[],queries:[]};
+ const handler=createMonitoringBridgeHandler({env:env(),PoolClass:poolClass(state),fetchImpl:fetchMember()});
+ const badOrigin=request("OPTIONS");badOrigin.headers.origin="https://attacker.example";
+ const originResponse=response();await handler(badOrigin,originResponse);
+ assert.equal(originResponse.statusCode,403);
+ const badType=request("POST",body);badType.headers["content-type"]="text/plain";
+ const typeResponse=response();await handler(badType,typeResponse);
+ assert.equal(typeResponse.statusCode,415);
+ assert.equal(state.queries.length,0);
 });
