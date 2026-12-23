@@ -1,9 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [
-    {
+  "schedules": {
+    "sil-daily-monitoring": {
+      "schedule": "0 10 * * *",
+      "timezone": "Asia/Kolkata",
       "path": "/api/monitoring-runner",
-      "schedule": "0 4 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }
