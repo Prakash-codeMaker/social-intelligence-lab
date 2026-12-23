@@ -60,6 +60,13 @@ const observations = [
   source_reference: "SIL-STAGING-FIXTURE-NOT-REAL:" + day
 }));
 
+function readJsonParameter(value, label, params) {
+  if (typeof value !== "string") {
+    throw new Error(label + " metadata parameter missing; params=" + JSON.stringify(params));
+  }
+  return JSON.parse(value);
+}
+
 function makeFakePoolClass(state) {
   return class FakePool {
     constructor(options) {
@@ -97,7 +104,7 @@ function makeFakePoolClass(state) {
         state.events.push({
           audit_event_id: eventId, org_id: orgId, workspace_id: workspaceId, actor_subject: actor,
           action: "monitoring.alert.detected", target_type: "monitoring_alert",
-          target_id: targetId, metadata: JSON.parse(metadata)
+          target_id: targetId, metadata: readJsonParameter(metadata, "alert", params)
         });
         return { rows: [{ audit_event_id: eventId }], rowCount: 1 };
       }
@@ -107,7 +114,7 @@ function makeFakePoolClass(state) {
         state.events.push({
           audit_event_id: eventId, org_id: orgId, workspace_id: workspaceId, actor_subject: actor,
           action: "monitoring.run.completed", target_type: "monitoring_rule",
-          target_id: targetId, metadata: JSON.parse(metadata)
+          target_id: targetId, metadata: readJsonParameter(metadata, "run", params)
         });
         return { rows: [{ audit_event_id: eventId }], rowCount: 1 };
       }
@@ -117,7 +124,7 @@ function makeFakePoolClass(state) {
         state.events.push({
           audit_event_id: eventId, org_id: orgId, workspace_id: workspaceId, actor_subject: actor,
           action: "monitoring.runner.bootstrap.completed", target_type: "monitoring_runner",
-          target_id: "sil-monitor-runner-bootstrap", metadata: JSON.parse(metadata)
+          target_id: "sil-monitor-runner-bootstrap", metadata: readJsonParameter(metadata, "bootstrap", params)
         });
         return { rows: [], rowCount: 1 };
       }
