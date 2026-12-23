@@ -78,12 +78,13 @@ test("report-version lock delegates to the browser Web Locks API when available"
 });
 
 test("Agency Desk wraps report-history read-and-insert in a tenant-scoped lock", async () => {
-  const [agency, preview, helper, previewHelper, packageCheck] = await Promise.all([
+  const [agency, preview, helper, previewHelper, packageCheck, migration] = await Promise.all([
     read("src/agency.js"),
     read("agency-preview/agency.js"),
     read("src/report-version-lock.js"),
     read("agency-preview/report-version-lock.js"),
-    read("scripts/check-agency-preview.mjs")
+    read("scripts/check-agency-preview.mjs"),
+    read("migrations/20261223_report_version_allocator.sql")
   ]);
   assert.equal(agency, preview, "Agency Desk source and preview must match");
   assert.equal(helper, previewHelper, "Report-version lock source and preview must match");
@@ -93,11 +94,17 @@ test("Agency Desk wraps report-history read-and-insert in a tenant-scoped lock",
   assert.match(agency, /neon\.rpc\("append_report_passport_version"/);
   assert.match(agency, /metadata\.research_dossier_id!==passport\.passport_id/);
   assert.match(agency, /history_chain_canonicalization=metadata\.chain_hash_canonicalization/);
-  assert.match(agency, /const previousChainSha256=latest\.chain_sha256\|\|null/);
-  assert.match(agency, /previous_chain_sha256:previousChainSha256/);
-  assert.match(agency, /history_schema:"social-intelligence-lab\/report-version\/v2"/);
-  assert.match(agency, /previousChain=String\(m\.previous_chain_sha256\|\|""\)/);
-  assert.match(agency, /Previous receipt digest/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION sil\.append_report_passport_version/);
+  assert.match(migration, /pg_catalog\.pg_advisory_xact_lock/);
+  assert.match(migration, /sil\.can_edit_workspace\(p_org_id, p_workspace_id\)/);
+  assert.match(migration, /sil\.saved_reports/);
+  assert.match(migration, /research_dossier_id/);
+  assert.match(migration, /research_dossier_sha256/);
+  assert.match(migration, /previous_chain_sha256/);
+  assert.match(migration, /history_schema', 'social-intelligence-lab\/report-version\/v2'/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION[\s\S]*TO authenticated/);
+  assert.match(migration, /CASE[\s\S]*jsonb_array_length/);
   assert.match(packageCheck, /"report-version-lock\.js"/);
   assert.match(packageCheck, /\["report-version-lock\.js",\s*"src\/report-version-lock\.js"\]/);
 });
