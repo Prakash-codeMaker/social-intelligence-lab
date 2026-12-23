@@ -1607,6 +1607,8 @@ function buildEvidencePassportSection(passport) {
     ["Reviewed snapshot SHA-256",passport.analyst_review?.dataset_snapshot_sha256||"—"],
     ["Review audit event",passport.analyst_review?.review_event_id||"—"],
     ["Version receipt digest",passport.report_version?.chain_sha256||"Not recorded"],
+    ["Research dossier ID",passport.report_version?.research_dossier_id||"—"],
+    ["Research dossier SHA-256",passport.report_version?.research_dossier_sha256||"—"],
     ["Digital signature",v.digitally_signed?"Signed":"Not signed"]
   ];
   const table=values.map(([k,val])=>"<tr><td>"+h(k)+"</td><td>"+h(val)+"</td></tr>").join("");
@@ -1815,43 +1817,44 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
   const lockName=["sil-report-version",context.orgId,context.workspaceId,report.report_id].join(":");
   return withReportVersionLock(lockName,async()=>{
     assertWorkspaceContext(context);
-    const prior=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-      .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
-      .eq("target_type","saved_report").eq("target_id",report.report_id)
-      .eq("action","report.passport.generated")
-      .order("occurred_at",{ascending:false}).limit(100));
+    const response=await query(neon.rpc("append_report_passport_version",{
+      p_org_id:context.orgId,
+      p_workspace_id:context.workspaceId,
+      p_report_id:report.report_id,
+      p_passport:passport,
+      p_record_count:rows.length,
+      p_partial:truncated===true
+    }));
     assertWorkspaceContext(context);
-    const latest=prior[0]?.metadata||{};
-    const versionNumber=(Number(latest.version_number)||0)+1;
-    const previousManifestSha256=latest.manifest_sha256||null;
-    const previousChainSha256=latest.chain_sha256||null;
-    const receipt={report_id:report.report_id,version_number:versionNumber,passport_id:passport.passport_id,
-      manifest_sha256:passport.verification.manifest_sha256,previous_manifest_sha256:previousManifestSha256,
-      previous_chain_sha256:previousChainSha256,review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
-      review_event_id:passport.analyst_review?.review_event_id||null,generated_at:passport.generated_at};
-    const chainSha256=await sha256(JSON.stringify(receipt));
-    const metadata={...receipt,chain_sha256:chainSha256,dataset_id:passport.dataset.dataset_id,
-      record_count:rows.length,partial:truncated===true,
-      review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
-      review_event_id:passport.analyst_review?.review_event_id||null,
-      version_lock_strategy:typeof globalThis.navigator?.locks?.request==="function"?"same_origin_web_lock":"module_instance_queue",
-      history_schema:"social-intelligence-lab/report-version/v2"};
-    assertWorkspaceContext(context);
-    const inserted=await query(neon.from("audit_events").insert({
-      org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
-      action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
-    }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
-    assertWorkspaceContext(context);
+    const inserted=Array.isArray(response)?response[0]:response;
+    if(!inserted?.audit_event_id||!inserted?.metadata) {
+      throw new Error("The database could not verify your workspace access or append the Evidence Passport version. No report was downloaded.");
+    }
+    const metadata=inserted.metadata;
+    const versionNumber=Number(metadata.version_number);
+    if(!Number.isSafeInteger(versionNumber)||versionNumber<1||
+       metadata.history_schema!=="social-intelligence-lab/report-version/v2"||
+       metadata.research_dossier_id!==passport.passport_id||
+       !/^[0-9a-f]{64}$/.test(String(metadata.research_dossier_sha256||""))||
+       !/^[0-9a-f]{64}$/.test(String(metadata.chain_sha256||""))) {
+      throw new Error("The database returned an invalid Evidence Passport version receipt. No report was downloaded.");
+    }
     state.reportEvents.unshift(inserted);
     passport.report_version={report_id:report.report_id,version_number:versionNumber,
-      previous_manifest_sha256:previousManifestSha256,previous_chain_sha256:previousChainSha256,
-      chain_sha256:chainSha256,history_persisted:true,
-      history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log",
-      version_lock_strategy:metadata.version_lock_strategy};
-    passport.verification.history_chain_sha256=chainSha256;
+      previous_manifest_sha256:metadata.previous_manifest_sha256||null,
+      previous_chain_sha256:metadata.previous_chain_sha256||null,
+      chain_sha256:metadata.chain_sha256,history_persisted:true,
+      history_event_id:inserted.audit_event_id,history_storage:"private_workspace_audit_log",
+      version_lock_strategy:metadata.version_lock_strategy,
+      research_dossier_id:metadata.research_dossier_id,
+      research_dossier_sha256:metadata.research_dossier_sha256,
+      chain_hash_canonicalization:metadata.chain_hash_canonicalization};
+    passport.verification.history_chain_sha256=metadata.chain_sha256;
+    passport.verification.history_chain_canonicalization=metadata.chain_hash_canonicalization;
     return passport;
   });
 }
+
 async function viewReportHistory(reportId) {
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
@@ -1877,7 +1880,7 @@ async function viewReportHistory(reportId) {
     const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),previousChain=String(m.previous_chain_sha256||""),chain=String(m.chain_sha256||"");
     return '<tr><td><b>v'+esc(m.version_number??(events.length-index))+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(previousChain)+'">'+esc(previousChain?previousChain.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
   }).join("");
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">The database serializes version allocation per report and appends a metadata-only event. Receipt digests link each version to its predecessor; they are not digital signatures and do not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {
