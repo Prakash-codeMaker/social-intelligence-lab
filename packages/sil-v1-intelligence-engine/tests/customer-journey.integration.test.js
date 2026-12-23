@@ -362,6 +362,8 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   const persistenceStart = agency.indexOf("async function persistReportVersion(");
   const persistenceEnd = agency.indexOf("\nasync function viewReportHistory(", persistenceStart);
   const persistenceBlock = agency.slice(persistenceStart, persistenceEnd);
-  assert.match(persistenceBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
-  assert.match(persistenceBlock, /assertWorkspaceContext\(context\);\s*state\.reportEvents\.unshift\(inserted\)/);
+  assert.match(persistenceBlock, /p_org_id:context\.orgId[\s\S]*?p_workspace_id:context\.workspaceId[\s\S]*?p_report_id:report\.report_id/);
+  assert.match(persistenceBlock, /neon\.rpc\("append_report_passport_version"/);
+  assert.match(persistenceBlock, /assertWorkspaceContext\(context\)[\s\S]*?state\.reportEvents\.unshift\(inserted\)/);
+  assert.match(persistenceBlock, /metadata\.research_dossier_id!==passport\.passport_id/);
 });
