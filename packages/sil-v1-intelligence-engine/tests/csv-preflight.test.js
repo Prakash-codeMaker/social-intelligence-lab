@@ -7,7 +7,26 @@ const dataset = { dataset_id: "dataset-1", client_id: "client-1" };
 const organization = { org_id: "org-1" };
 const workspace = { workspace_id: "workspace-1" };
 
-test("CSV parser preserves escaped quotes, commas and multiline fields with physical source lines", () => {
+
+test("dataset CSV export preserves an empty permitted-use array as explicit none", () => {
+  const csvText = buildDatasetExportCsv([{
+    platform: "instagram",
+    entity_type: "brand",
+    entity_name: "Restricted Use",
+    metric_key: "post_views",
+    metric_value: 1,
+    metric_unit: "views",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    data_scope: "customer_export",
+    rights_status: "authorized",
+    permitted_uses: [],
+    raw_content_retained: false
+  }]);
+  const parsed = parseCsvText(csvText);
+  assert.equal(parsed[0].permitted_uses, "none");
+});
+\ntest("CSV parser preserves escaped quotes, commas and multiline fields with physical source lines", () => {
   const rows = parseCsvText(
     'platform,entity_name,note\r\n' +
     'instagram,"Brand, ""A""","first line\r\nsecond line"\r\n' +
