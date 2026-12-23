@@ -7,6 +7,7 @@ import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssig
 import {
   assertWorkspaceContextMatches,
   evaluateReportHistoryLinks,
+  buildReportHistoryCursorFilter,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildGeographicCoverage,
@@ -42,6 +43,8 @@ let activeCsvPreflight = null;
 let csvPreflightSequence = 0;
 let workspaceLoadSequence = 0;
 let workspaceSelectionSequence = 0;
+let activeReportHistory = null;
+const REPORT_HISTORY_PAGE_SIZE = 100;
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
 function toast(message, isError=false) {
   const el=$("agencyToast"); el.textContent=message; el.classList.toggle("error",isError); el.classList.add("show");
@@ -261,6 +264,7 @@ function syncWorkspaceIdentity() {
   $("workspaceRoleChip").textContent=roleLabels[state.currentMemberRole]||"Access not verified";
 }
 async function switchOrganization(organizationId) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   const next=state.organizations.find(item=>item.org_id===organizationId);
   if(!next||next.org_id===state.organization?.org_id) return;
   state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
@@ -273,6 +277,7 @@ async function switchOrganization(organizationId) {
   if(state.organization?.org_id===next.org_id&&state.workspace) toast("Opened "+next.name+".");
 }
 async function switchWorkspace(workspaceId) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   const next=state.workspaces.find(item=>item.workspace_id===workspaceId);
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
   state.workspace=next; state.currentMemberRole=""; state.tab="overview";
@@ -1857,6 +1862,68 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
   });
 }
 
+async function fetchReportHistoryPage(reportId, context, cursor=null) {
+  assertWorkspaceContext(context);
+  let request=neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+    .eq("target_type","saved_report").eq("target_id",reportId)
+    .eq("action","report.passport.generated");
+  if(cursor)request=request.or(buildReportHistoryCursorFilter(cursor));
+  const fetched=await query(request
+    .order("occurred_at",{ascending:false})
+    .order("audit_event_id",{ascending:false})
+    .limit(REPORT_HISTORY_PAGE_SIZE+1));
+  assertWorkspaceContext(context);
+  const hasMore=fetched.length>REPORT_HISTORY_PAGE_SIZE;
+  const events=fetched.slice(0,REPORT_HISTORY_PAGE_SIZE);
+  const last=events[events.length-1]||null;
+  if(hasMore&&(!last?.occurred_at||!last?.audit_event_id)) {
+    throw new Error("The database returned an incomplete report-history cursor. No older page was loaded.");
+  }
+  return {
+    events,
+    hasMore,
+    cursor:last?{occurred_at:last.occurred_at,audit_event_id:last.audit_event_id}:null
+  };
+}
+
+function renderReportHistoryPanel(panel, history) {
+  const {report,events,hasMore,loading,error}=history;
+  if(!events.length) {
+    if(loading) {
+      panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>Loading private audit records…</small></div>';
+      return;
+    }
+    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button>';
+    return;
+  }
+  const integrity=evaluateReportHistoryLinks(events,{hasMore});
+  const integrityLabel=integrity.status==="linked"?"CHAIN LINKS MATCH":
+    integrity.status==="broken"?"CHAIN LINK MISMATCH":"CHAIN INCOMPLETE";
+  const integrityClass=integrity.status==="linked"?"ag-pill":"ag-pill warn";
+  const orderedEvents=[...events].sort((a,b)=>{
+    const versionDifference=Number(b.metadata?.version_number||0)-Number(a.metadata?.version_number||0);
+    if(versionDifference!==0)return versionDifference;
+    const timeDifference=Date.parse(b.occurred_at||"")-Date.parse(a.occurred_at||"");
+    if(Number.isFinite(timeDifference)&&timeDifference!==0)return timeDifference;
+    return String(b.audit_event_id||"").localeCompare(String(a.audit_event_id||""));
+  });
+  const rows=orderedEvents.map((event,index)=>{
+    const m=event.metadata||{};
+    const parsedDate=event.occurred_at?new Date(event.occurred_at):null;
+    const when=parsedDate&&!Number.isNaN(parsedDate.getTime())?parsedDate.toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"—";
+    const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),previousChain=String(m.previous_chain_sha256||""),chain=String(m.chain_sha256||"");
+    return '<tr><td><b>v'+esc(m.version_number??"—")+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(previousChain)+'">'+esc(previousChain?previousChain.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
+  }).join("");
+  const pageStatus=hasMore
+    ? "Showing "+events.length+" loaded receipts · older versions are available."
+    : "All available report-history pages have been loaded.";
+  const olderButton=hasMore
+    ? '<button class="ag-button ag-button-secondary" data-action="load-older-report-history" type="button" '+(loading?'disabled':'')+'>'+(loading?'Loading older versions…':'Load older versions')+'</button>'
+    : '<span class="ag-pill muted">END OF HISTORY</span>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' loaded version'+(events.length===1?"":"s")+' · <span class="'+integrityClass+'" title="'+esc(integrity.message)+'">'+integrityLabel+'</span></small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="ag-section-title"><small>'+esc(pageStatus)+'</small>'+olderButton+'</div>'+(error?'<p class="ag-help" role="alert">'+esc(error)+'</p>':'')+'<p class="ag-help">'+esc(integrity.message)+' Receipt digests are not digital signatures and do not independently authenticate the underlying source data. Loading older pages checks additional predecessor links against the receipts already displayed.</p>';
+}
+
 async function viewReportHistory(reportId) {
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
@@ -1864,34 +1931,65 @@ async function viewReportHistory(reportId) {
   if(!panel)throw new Error("Report history panel is unavailable. Reopen the Reports tab.");
   const report=state.reports.find(r=>r.report_id===reportId);
   if(!report)throw new Error("Saved report not found.");
+  const history={
+    reportId,report,context,events:[],cursor:null,hasMore:false,
+    loading:true,error:null,sequence:++reportHistoryLoadSequence
+  };
+  activeReportHistory=history;
   panel.hidden=false;
-  panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>Loading private audit records…</small></div>';
-  const events=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
-    .eq("target_type","saved_report").eq("target_id",reportId)
-    .eq("action","report.passport.generated")
-    .order("occurred_at",{ascending:false}).limit(100));
-  assertWorkspaceContext(context);
-  if(!events.length){
-    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>';
-    return;
+  renderReportHistoryPanel(panel,history);
+  try {
+    const page=await fetchReportHistoryPage(reportId,context);
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(context);
+    history.events=page.events;
+    history.cursor=page.cursor;
+    history.hasMore=page.hasMore;
+  } catch(error) {
+    if(activeReportHistory!==history)return;
+    history.error=error.message||"Could not load report history.";
+  } finally {
+    if(activeReportHistory===history) {
+      history.loading=false;
+      renderReportHistoryPanel(panel,history);
+    }
   }
-  const integrity=evaluateReportHistoryLinks(events,{maxEvents:100});
-  const integrityLabel=integrity.status==="linked"?"CHAIN LINKS MATCH":
-    integrity.status==="broken"?"CHAIN LINK MISMATCH":"CHAIN INCOMPLETE";
-  const integrityClass=integrity.status==="linked"?"ag-pill":"ag-pill warn";
-  const orderedEvents=[...events].sort((a,b)=>{
-    const versionDifference=Number(b.metadata?.version_number||0)-Number(a.metadata?.version_number||0);
-    if(versionDifference!==0)return versionDifference;
-    return Date.parse(b.occurred_at||"")-Date.parse(a.occurred_at||"");
-  });
-  const rows=orderedEvents.map((event,index)=>{
-    const m=event.metadata||{};
-    const when=event.occurred_at?new Date(event.occurred_at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"—";
-    const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),previousChain=String(m.previous_chain_sha256||""),chain=String(m.chain_sha256||"");
-    return '<tr><td><b>v'+esc(m.version_number??"—")+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(previousChain)+'">'+esc(previousChain?previousChain.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
-  }).join("");
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · <span class="'+integrityClass+'" title="'+esc(integrity.message)+'">'+integrityLabel+'</span></small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">'+esc(integrity.message)+' Receipt digests are not digital signatures and do not independently authenticate the underlying source data. The history view shows at most the latest 100 events.</p>';
+}
+
+async function loadOlderReportHistory() {
+  const history=activeReportHistory;
+  if(!history||!history.hasMore||history.loading)return;
+  const panel=$("reportHistoryPanel");
+  if(!panel)return;
+  assertWorkspaceContext(history.context);
+  history.loading=true;
+  history.error=null;
+  renderReportHistoryPanel(panel,history);
+  try {
+    const page=await fetchReportHistoryPage(history.reportId,history.context,history.cursor);
+    if(activeReportHistory!==history)return;
+    assertWorkspaceContext(history.context);
+    const knownIds=new Set(history.events.map(event=>String(event.audit_event_id)));
+    const duplicates=page.events.filter(event=>knownIds.has(String(event.audit_event_id)));
+    if(duplicates.length) {
+      throw new Error("The report-history page repeated previously loaded events. The cursor was not advanced; retry this page.");
+    }
+    if(history.hasMore&&!page.events.length) {
+      throw new Error("The report-history page was empty while the database indicated older events. The cursor was not advanced.");
+    }
+    history.events.push(...page.events);
+    history.cursor=page.cursor;
+    history.hasMore=page.hasMore;
+  } catch(error) {
+    if(activeReportHistory!==history)return;
+    history.error=error.message||"Could not load older report versions.";
+    toast(history.error,true);
+  } finally {
+    if(activeReportHistory===history) {
+      history.loading=false;
+      renderReportHistoryPanel(panel,history);
+    }
+  }
 }
 
 async function createReport(form) {
@@ -2436,8 +2534,9 @@ function handleClick(event) {
   if(name==="export-dataset")exportDataset(action.dataset.id).catch(e=>toast(e.message,true));
   if(name==="generate-report")generateReport(action.dataset.id).catch(e=>toast(e.message||"Report generation failed.",true));
   if(name==="view-report-history")viewReportHistory(action.dataset.id).catch(e=>toast(e.message||"Could not load report history.",true));
+  if(name==="load-older-report-history")loadOlderReportHistory().catch(e=>toast(e.message||"Could not load older report versions.",true));
   if(name==="open-client-workflow")openClientWorkflow(action.dataset.id).catch(e=>toast(e.message||"Could not open client workflow.",true));
-  if(name==="close-report-history"){const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;}
+  if(name==="close-report-history"){activeReportHistory=null;reportHistoryLoadSequence++;const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;}
   if(name==="billing-start") startAgencySubscription().catch(e=>toast(e.message||"Checkout could not start.",true));
   if(name==="billing-cancel") cancelAgencySubscription().catch(e=>toast(e.message||"Cancellation failed.",true));
 }
