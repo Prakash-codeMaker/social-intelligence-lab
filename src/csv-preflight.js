@@ -148,10 +148,13 @@ export function buildDatasetExportCsv(rows = []) {
     const geography = row?.dimensions?.geography || {};
     const values = {
       ...row,
+      rights_status: String(row?.rights_status ?? "").trim() || "unknown",
       permitted_uses: Array.isArray(row?.permitted_uses) && row.permitted_uses.length
         ? row.permitted_uses.join(";")
         : "none",
-      raw_content_retained: row?.raw_content_retained === false ? "false" : String(row?.raw_content_retained ?? ""),
+      raw_content_retained: row?.raw_content_retained === false
+        ? "false"
+        : row?.raw_content_retained === true ? "true" : "unknown",
       geo_country_code: geography.country_code,
       geo_country_name: geography.country_name,
       geo_admin1_name: geography.admin1_name,
