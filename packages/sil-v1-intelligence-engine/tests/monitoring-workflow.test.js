@@ -322,3 +322,73 @@ test("workspace and organization labels update immediately while their data is l
   assert.match(workspaceSwitch, /syncWorkspaceSelectors\(\); syncWorkspaceIdentity\(\);/);
   assert.match(agency, /state\.workspace=workspaces\.find\(item=>item\.workspace_id===preferredWorkspaceId\)\|\|workspaces\[0\];\s*state\.monitoringBridgeRequest=null;\s*syncWorkspaceSelectors\(\); syncWorkspaceIdentity\(\);/);
 });
+
+
+test("all protected Agency Desk JavaScript helpers remain byte-for-byte aligned with source", async () => {
+  const pairs = [
+    ["src/agency.js", "agency-preview/agency.js"],
+    ["src/client-workflow.js", "agency-preview/client-workflow.js"],
+    ["src/csv-preflight.js", "agency-preview/csv-preflight.js"],
+    ["src/report-insights.js", "agency-preview/report-insights.js"],
+    ["src/monitoring-engine.js", "agency-preview/monitoring-engine.js"]
+  ];
+  const contents = await Promise.all(pairs.flatMap(pair => pair.map(read)));
+  for (let index = 0; index < pairs.length; index += 1) {
+    assert.equal(
+      contents[index * 2],
+      contents[index * 2 + 1],
+      pairs[index][1] + " must match " + pairs[index][0]
+    );
+  }
+});
+
+test("customer report review and passport reads are scoped to the active tenant and report", async () => {
+  const agency = await read("src/agency.js");
+  const loadStart = agency.indexOf("async function loadWorkspaceData()");
+  const loadEnd = agency.indexOf("\nfunction syncWorkspaceSelectors()", loadStart);
+  const load = agency.slice(loadStart, loadEnd);
+  assert.match(load, /neon\.from\("audit_events"\)[\s\S]*?\.eq\("org_id",state\.organization\.org_id\)\.eq\("workspace_id",state\.workspace\.workspace_id\)/);
+  assert.match(load, /\.eq\("target_type","saved_report"\)/);
+  assert.match(load, /\.in\("target_id",reports\.filter\(report=>report\.report_config\?\.schema !== "sil\/monitoring-rule\/v1"\)/);
+  assert.match(load, /\.in\("action",\["report\.analyst\.reviewed","report\.passport\.generated"\]\)/);
+
+  const reviewStart = agency.indexOf("async function recordAnalystReview(");
+  const reviewEnd = agency.indexOf("\nasync function ", reviewStart + 10);
+  const review = agency.slice(reviewStart, reviewEnd);
+  assert.match(review, /org_id:context\.orgId,workspace_id:context\.workspaceId/);
+  assert.match(review, /action:"report\.analyst\.reviewed",target_type:"saved_report",target_id:reportId/);
+
+  const generationStart = agency.indexOf("async function generateReport(");
+  const generationEnd = agency.indexOf("\nasync function persistReportVersion(", generationStart);
+  const generation = agency.slice(generationStart, generationEnd);
+  assert.match(generation, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
+  assert.match(generation, /\.eq\("target_type","saved_report"\)\.eq\("target_id",report\.report_id\)/);
+  assert.match(generation, /\.eq\("action","report\.analyst\.reviewed"\)/);
+});
+
+test("client report download fails closed when private Evidence Passport history cannot persist", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  const start = agency.indexOf("async function generateReport(");
+  const end = agency.indexOf("\nasync function persistReportVersion(", start);
+  const generate = agency.slice(start, end);
+  assert.match(generate, /await persistReportVersion\(report,passport,result\.rows,result\.truncated,context\)/);
+  assert.match(generate, /catch\(error\)[\s\S]*?throw new Error\("Report generation was stopped because its Evidence Passport could not be saved/);
+  assert.ok(generate.indexOf("await persistReportVersion") < generate.indexOf("downloadFile("),
+    "the Evidence Passport history must persist before the report can be downloaded");
+  assert.doesNotMatch(generate, /historySaved|Report downloaded, but its private version-history entry could not be saved/);
+});
+
+test("persisted Evidence Passports preserve the review event and snapshot digest used for approval", async () => {
+  const agency = await read("src/agency.js");
+  const start = agency.indexOf("async function persistReportVersion(");
+  const end = agency.indexOf("\nasync function ", start + 10);
+  const persist = agency.slice(start, end);
+  assert.match(persist, /review_snapshot_sha256:passport\.analyst_review\?\.dataset_snapshot_sha256\|\|null/);
+  assert.match(persist, /review_event_id:passport\.analyst_review\?\.review_event_id\|\|null/);
+  assert.match(persist, /action:"report\.passport\.generated",target_type:"saved_report",target_id:report\.report_id/);
+  assert.match(persist, /org_id:context\.orgId,workspace_id:context\.workspaceId,actor_subject:context\.userId/);
+});
