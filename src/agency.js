@@ -1378,10 +1378,12 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated,delive
   const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis",asOf:mapAsOf});
   const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting",asOf:mapAsOf});
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
-  const imports=await query(neon.from("dataset_imports")
+  const allImports=await query(neon.from("dataset_imports")
     .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
     .eq("dataset_id",dataset.dataset_id)
     .order("created_at",{ascending:false}).limit(100));
+  const referencedImportIds=new Set(rows.map(r=>r.import_id).filter(Boolean));
+  const imports=allImports.filter(batch=>referencedImportIds.has(batch.import_id));
   const referencedConnectionIds=new Set(rows.map(r=>r.source_connection_id).filter(Boolean));
   const sourceConnections=(state.sources||[]).filter(s=>referencedConnectionIds.has(s.source_connection_id)).map(s=>({
     source_connection_id:s.source_connection_id,platform:s.platform||null,connector_key:s.connector_key||null,
