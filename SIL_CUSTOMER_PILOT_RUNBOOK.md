@@ -53,6 +53,17 @@ The dedicated monitoring runner is a separate release gate. Its Root Directory m
 
 Do not deploy this feature branch to the customer-facing production project. Do not modify production rewrites, live ingestion, production database roles or payment settings as part of the pilot.
 
+## Current readiness snapshot
+
+As of 2026-12-23:
+- Latest validated branch head: `8604800c44a950279c6f95147431abf2e7550e16`.
+- Push and PR workflows passed on that head: runner **25/25**, engine/workflow **139/139**, syntax checks and synthetic demo passed.
+- The latest READY Agency Desk UI Preview is still on `e79fa16d`; the latest READY staging API Preview is still on `0cfc4f65`. They are not aligned with the reviewed branch head or each other.
+- The dedicated monitoring runner still has zero deployments. Its Root Directory and Vercel quota gate are unresolved.
+- The public fictional demo was inspected live and clearly discloses that its rows are synthetic, its review state is session-only, and it does not poll platforms or persist workspace data.
+
+Consequently, the manual-first customer workflow is implemented and automated-tested, but **no real customer pilot has been run**. Do not invite customers to rely on the authenticated Preview until the UI/API deploys are aligned and an operator completes the acceptance checks below in a protected session.
+
 ## Customer journey and acceptance checks
 
 ### 1. Access and workspace
