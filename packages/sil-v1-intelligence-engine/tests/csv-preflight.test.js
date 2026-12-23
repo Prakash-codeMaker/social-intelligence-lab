@@ -26,7 +26,8 @@ test("dataset CSV export preserves an empty permitted-use array as explicit none
   const parsed = parseCsvText(csvText);
   assert.equal(parsed[0].permitted_uses, "none");
 });
-\ntest("CSV parser preserves escaped quotes, commas and multiline fields with physical source lines", () => {
+
+test("CSV parser preserves escaped quotes, commas and multiline fields with physical source lines", () => {
   const rows = parseCsvText(
     'platform,entity_name,note\r\n' +
     'instagram,"Brand, ""A""","first line\r\nsecond line"\r\n' +
