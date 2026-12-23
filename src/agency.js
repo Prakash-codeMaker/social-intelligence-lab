@@ -7,6 +7,7 @@ import {
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildGeographicCoverage,
+  summarizeRecordUseEligibility,
   parseCompetitorNames,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
@@ -1959,6 +1960,11 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
   const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const clientEligibility=summarizeRecordUseEligibility(records.rows,{purpose:"client_reporting"});
+  const clientEligibilityReasons=Object.entries(clientEligibility.reasons).map(([reason,count])=>
+    esc(reason.replace(/_/g," "))+" · "+esc(count.toLocaleString("en-IN"))
+  ).join(", ");
+  const clientEligibilityHtml='<div class="ag-preflight-alert '+(clientEligibility.eligible_rows>0?"info":"hold")+'"><b>Client-sharing eligibility · '+clientEligibility.eligible_rows+' of '+clientEligibility.total_rows+' records</b><span>'+clientEligibility.withheld_rows+' source rows are withheld by independent rights, permitted-use or retention checks. '+(clientEligibilityReasons?'Reasons: '+clientEligibilityReasons+'. ':'')+'A map permission does not grant record-level client_reporting. The report generator repeats this check immediately before creating the client artifact.</span></div>';
   const evidenceNetworkHtml=renderEvidenceNetwork(records.rows);
   const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
     truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows
@@ -2027,7 +2033,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
         <p class="ag-help">A connection means at least one normalized record contains this entity, metric group and platform combination. It is not a claim of affiliation, influence, causation or a real-world relationship.</p>
         ${evidenceNetworkHtml}
       </div>
-      <div class="ag-section-card ag-geography-card"><div class="ag-section-title"><h4>Location coverage</h4><span class="ag-pill muted">Schema gap</span></div>
+      <div class="ag-section-card ag-geography-card"><div class="ag-section-title"><h4>Location coverage</h4><span class="ag-pill muted">Centroids only</span></div>
         ${renderGeographyReadiness(records.rows)}
       </div>
     </div>
@@ -2051,6 +2057,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span></div>
         <div class="ag-preflight-alert ${workflowStatus==="approved"?"info":"review"}"><b>Snapshot-bound approval</b><span>${esc(reviewGuidance)} Approval covers the report configuration and every included normalized record, including its measurement and provenance fields.</span></div>
+        ${clientEligibilityHtml}
         <form id="analystReviewForm" class="ag-form">
           <input type="hidden" name="report_id" value="${esc(report.report_id)}">
           <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="changes_requested">Request changes</option><option value="approved">Approve for client delivery</option></select></label>
