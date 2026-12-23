@@ -2240,7 +2240,7 @@ async function recordAnalystReview(form) {
   if(notes.length<10||notes.length>2000)throw new Error("Reviewer notes must be between 10 and 2,000 characters.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
-  const records=await fetchReportRows(dataset.dataset_id,10000);
+  const records=await fetchReportRows(dataset.dataset_id,10000,context);
   assertWorkspaceContext(context);
   if(decision==="approved"&&(records.truncated||records.rows.length===0)){
     throw new Error(records.truncated
