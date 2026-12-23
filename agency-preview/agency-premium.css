@@ -655,3 +655,51 @@ body.agency-body{
     transition:none!important;transform:none!important;
   }
 }
+
+
+/* Interactive evidence coverage network */
+.ag-evidence-intelligence-grid{grid-template-columns:minmax(0,1.45fr) minmax(260px,.7fr);align-items:stretch}
+.ag-evidence-network-card,.ag-geography-card{min-width:0;overflow:hidden}
+.ag-evidence-network-card>.ag-section-title,.ag-geography-card>.ag-section-title{align-items:flex-start}
+.ag-evidence-network-card>.ag-section-title h4,.ag-geography-card>.ag-section-title h4{font:400 21px/1.2 Georgia,"Times New Roman",serif;color:#294231}
+.ag-evidence-network-card>.ag-section-title small{display:block;color:#82907e;font-size:9px;margin-top:4px}
+.ag-network-legend{display:flex;gap:13px;flex-wrap:wrap;margin:11px 0 8px}
+.ag-network-legend span{display:inline-flex;align-items:center;gap:6px;color:#748274;font-size:9px;font-weight:750}
+.ag-network-legend i{display:inline-block;width:8px;height:8px;border-radius:3px;background:#7d9860}
+.ag-network-legend i.metric{background:#6f9690}
+.ag-network-legend i.platform{background:#8797b3}
+.ag-evidence-network-scroll{width:100%;overflow-x:auto;overflow-y:hidden;border:1px solid #e4eadd;border-radius:12px;background:linear-gradient(145deg,#fbfcf8,#f4f7ef);scrollbar-width:thin;scrollbar-color:#c5d3b9 transparent}
+.ag-evidence-network-svg{display:block;width:100%;min-width:700px;height:auto;max-width:960px;margin:0 auto}
+.ag-evidence-column-label{font:800 10px Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:.14em;fill:#83917e}
+.ag-evidence-edge{fill:none;opacity:.56;transition:opacity .2s,stroke-width .2s}
+.ag-evidence-edge.metric-platform{stroke-dasharray:3 4}
+.ag-evidence-network:has(.ag-evidence-node.selected) .ag-evidence-edge{opacity:.22}
+.ag-evidence-node{cursor:pointer;outline:none}
+.ag-evidence-node rect{fill:#fffefa;stroke:#dbe4d5;stroke-width:1.2;filter:drop-shadow(0 2px 3px rgba(37,58,38,.045));transition:fill .18s,stroke .18s,stroke-width .18s}
+.ag-evidence-node circle{fill:#7d9860}
+.ag-evidence-node.metricGroups circle{fill:#6f9690}
+.ag-evidence-node.platforms circle{fill:#8797b3}
+.ag-evidence-node-label{font:750 11px Inter,ui-sans-serif,system-ui,sans-serif;fill:#334b37}
+.ag-evidence-node-meta{font:9px Inter,ui-sans-serif,system-ui,sans-serif;fill:#839080}
+.ag-evidence-node:hover rect,.ag-evidence-node:focus rect{stroke:#9db58a;stroke-width:2}
+.ag-evidence-node.selected rect{fill:#edf4e7;stroke:#7d9860;stroke-width:2.3}
+.ag-evidence-node.selected .ag-evidence-node-label{fill:#213a2a}
+.ag-evidence-network-selection{margin:9px 0 0;padding:9px 11px;border:1px solid #e1e8dc;border-radius:9px;background:#fffefa;color:#50634f;font-size:10px;line-height:1.55;min-height:36px}
+.ag-network-footnote{margin-top:8px;color:#879184;font-size:9px;line-height:1.55}
+.ag-evidence-network-empty{margin-top:10px}
+.ag-geography-card{background:linear-gradient(145deg,#fffefa,#f7f9f2)}
+.ag-geo-readiness{display:flex;flex-direction:column;gap:12px}
+.ag-geo-readiness-art{display:grid;place-items:center;min-height:132px;border:1px solid #e5ebdf;border-radius:11px;background:linear-gradient(145deg,#f7faf2,#eef3e6)}
+.ag-geo-readiness-art svg{width:100%;max-width:280px;height:auto}
+.ag-geo-readiness-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ag-geo-readiness-title b{font:400 16px Georgia,"Times New Roman",serif;color:#344c38}
+.ag-geo-readiness-copy p{color:#6d7b6e;font-size:10px;line-height:1.7;margin:9px 0}
+.ag-geo-readiness-copy>small{display:block;padding-top:9px;border-top:1px solid #e5eadf;color:#879184;font-size:9px;line-height:1.65}
+@media(max-width:760px){
+ .ag-evidence-intelligence-grid{grid-template-columns:1fr}
+ .ag-evidence-network-card>.ag-section-title,.ag-geography-card>.ag-section-title{align-items:flex-start}
+ .ag-evidence-network-svg{min-width:700px}
+}
+@media(prefers-reduced-motion:reduce){
+ .ag-evidence-edge,.ag-evidence-node rect{transition:none!important}
+}
