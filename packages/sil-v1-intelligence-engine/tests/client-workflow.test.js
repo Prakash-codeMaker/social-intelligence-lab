@@ -530,11 +530,11 @@ test("monthly trend buckets include only purpose-eligible records and exact comp
     { ...base, period_start: "2027-02-01", metric_value: 666, expires_at: "2027-02-01T00:00:00Z" },
     { ...base, period_start: "2027-02-01", metric_value: 555, rights_status: "research_only" }
   ];
-  const workspace = buildEligibleMonthlyBuckets(rows, { purpose: "workspace_analysis", asOf: "2027-01-31T00:00:00Z" });
+  const workspace = buildEligibleMonthlyBuckets(rows, { purpose: "workspace_analysis", asOf: "2027-02-01T00:00:00Z" });
   assert.deepEqual(workspace.map(bucket => [bucket.month, bucket.count, bucket.sum]), [
-    ["2026-12", 1, 10], ["2027-01", 2, 50]
+    ["2026-12", 1, 10], ["2027-01", 2, 50], ["2027-02", 1, 555]
   ]);
-  const client = buildEligibleMonthlyBuckets(rows, { purpose: "client_reporting", asOf: "2027-01-31T00:00:00Z" });
+  const client = buildEligibleMonthlyBuckets(rows, { purpose: "client_reporting", asOf: "2027-02-01T00:00:00Z" });
   assert.deepEqual(client.map(bucket => [bucket.month, bucket.count, bucket.sum]), [
     ["2026-12", 1, 10], ["2027-01", 2, 50]
   ]);
