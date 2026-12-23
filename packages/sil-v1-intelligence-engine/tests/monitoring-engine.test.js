@@ -49,6 +49,11 @@ test("validates persisted monitoring rule configuration", () => {
   assert.throws(() => validateMonitoringRule({ ...baseRule, threshold_percent: 0 }), /threshold/);
   assert.throws(() => validateMonitoringRule({ ...baseRule, baseline_periods: 1 }), /Baseline periods/);
   assert.throws(() => validateMonitoringRule({ ...baseRule, direction: "sideways" }), /direction/);
+  assert.throws(() => validateMonitoringRule({ ...baseRule, cadence: "daliy" }), /cadence/);
+  assert.throws(() => validateMonitoringRule({ ...baseRule, threshold_percent: true }), /numeric/);
+  assert.throws(() => validateMonitoringRule({ ...baseRule, minimum_sample_size: true }), /numeric/);
+  assert.throws(() => validateMonitoringRule({ ...baseRule, enabled: "false" }), /boolean/);
+  assert.equal(validateMonitoringRule({ ...baseRule, cadence: "weekly" }).cadence, "weekly");
 });
 
 test("triggers against the median of the preceding comparable periods", () => {
