@@ -9,7 +9,7 @@ const exists = (relative) => fs.existsSync(path.resolve(root, relative));
 const required = [
   "index.html", "agency.html", "agency.js", "agency.css", "agency-premium.css",
   "client-workflow.js", "csv-preflight.js", "report-insights.js", "monitoring-engine.js",
-  "workspace.html", "demo.html", "demo.js", "demo.css", "demo-data.js", "verify.html"
+  "demo.html", "demo.js", "demo.css", "demo-data.js", "verify.html"
 ];
 for (const file of required) assert.ok(exists(file), `Agency preview is missing required file: ${file}`);
 
@@ -23,7 +23,6 @@ const mirrors = [
   ["csv-preflight.js", "src/csv-preflight.js"],
   ["report-insights.js", "src/report-insights.js"],
   ["monitoring-engine.js", "src/monitoring-engine.js"],
-  ["workspace.html", "src/workspace.html"],
   ["demo.html", "src/demo.html"]
 ];
 for (const [preview, source] of mirrors) {
@@ -53,6 +52,8 @@ for (const file of htmlFiles) {
 for (const item of localReferences) {
   assert.ok(exists(item.relative), `Broken local route/asset in ${item.from}: ${item.reference}`);
 }
+
+assert.doesNotMatch(read("index.html"), /href=["\']\/workspace\.html["\']/, "The isolated pilot must not link to the non-isolated research workspace");
 
 const verifier = read("verify.html");
 assert.match(verifier, /crypto\.subtle|SHA-256/i, "The Evidence Passport verifier must calculate a local digest");
