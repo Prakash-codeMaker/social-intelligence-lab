@@ -54,12 +54,33 @@ function median(values) {
 export function validateMonitoringRule(input = {}) {
   const datasetId = String(input.dataset_id ?? input.datasetId ?? "").trim();
   const metricKey = String(input.metric_key ?? input.metricKey ?? "").trim();
-  const threshold = Number(input.threshold_percent ?? input.thresholdPercent);
+  const thresholdInput = input.threshold_percent ?? input.thresholdPercent;
+  const baselineInput = input.baseline_periods ?? input.baselinePeriods ?? 3;
+  const sampleSizeInput = input.minimum_sample_size ?? input.minimumSampleSize ?? 1;
   const direction = String(input.direction ?? "either");
-  const baselinePeriods = Number(input.baseline_periods ?? input.baselinePeriods ?? 3);
-  const minimumSampleSize = Number(input.minimum_sample_size ?? input.minimumSampleSize ?? 1);
+  const cadence = String(input.cadence ?? "manual");
   const entityFilter = String(input.entity_filter ?? input.entityFilter ?? "").trim();
 
+  for (const [name, value] of [
+    ["movement threshold", thresholdInput],
+    ["baseline periods", baselineInput],
+    ["minimum sample size", sampleSizeInput]
+  ]) {
+    if ((typeof value !== "number" && typeof value !== "string")
+        || (typeof value === "string" && value.trim() === "")) {
+      throw new TypeError(name + " must be numeric.");
+    }
+  }
+  const threshold = Number(thresholdInput);
+  const baselinePeriods = Number(baselineInput);
+  const minimumSampleSize = Number(sampleSizeInput);
+
+  if (!["manual", "daily", "weekly"].includes(cadence)) {
+    throw new TypeError("Choose manual, daily or weekly monitoring cadence.");
+  }
+  if (input.enabled !== undefined && typeof input.enabled !== "boolean") {
+    throw new TypeError("Monitoring enabled must be a boolean.");
+  }
   if (!datasetId) throw new TypeError("Select a dataset for this monitoring rule.");
   if (!metricKey) throw new TypeError("Select a metric for this monitoring rule.");
   if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 500) {
@@ -85,9 +106,7 @@ export function validateMonitoringRule(input = {}) {
     minimum_sample_size: minimumSampleSize,
     entity_filter: entityFilter,
     enabled: input.enabled !== false,
-    cadence: ["manual", "daily", "weekly"].includes(String(input.cadence ?? "manual"))
-      ? String(input.cadence ?? "manual")
-      : "manual"
+    cadence
   };
 }
 
