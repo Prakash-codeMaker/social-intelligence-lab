@@ -702,7 +702,7 @@ function persistedGeographyIsValid(geography) {
  * Aggregate geographic coverage without geocoding. A map point is emitted only
  * when source provenance, centroid precision, rights status and requested use pass.
  */
-export function buildGeographicCoverage(rows = [], { purpose = "workspace_analysis" } = {}) {
+export function buildGeographicCoverage(rows = [], { purpose = "workspace_analysis", asOf = new Date() } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
   if (!["workspace_analysis", "client_reporting"].includes(purpose)) {
     throw new TypeError("Geographic purpose must be workspace_analysis or client_reporting");
@@ -713,6 +713,13 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
   let invalidGeographyRows = 0;
   let syntheticRowsExcluded = 0;
   let permissionDeniedRows = 0;
+  let expiredRowsExcluded = 0;
+  const asOfTimestamp = asOf instanceof Date
+    ? asOf.getTime()
+    : Date.parse(String(asOf ?? ""));
+  if (!Number.isFinite(asOfTimestamp)) {
+    throw new TypeError("Geographic asOf must be a valid date");
+  }
   const points = new Map();
   const countryCounts = new Map();
 
@@ -737,8 +744,16 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
     rowsWithCoordinates += 1;
     const rightsStatus = String(row.rights_status || "");
     const permittedUses = Array.isArray(row.permitted_uses) ? row.permitted_uses.map(String) : [];
+    const expiresAtValue = row.expires_at;
+    const hasExpiry = expiresAtValue !== null && expiresAtValue !== undefined &&
+      String(expiresAtValue).trim() !== "";
+    const expiryTimestamp = hasExpiry ? Date.parse(String(expiresAtValue)) : null;
+    const expiryAllowed = !hasExpiry ||
+      (Number.isFinite(expiryTimestamp) && expiryTimestamp > asOfTimestamp);
+    if (!expiryAllowed || rightsStatus === "expired") expiredRowsExcluded += 1;
     const rightsAllowed = rightsStatus !== "restricted" && rightsStatus !== "expired" &&
-      !(purpose === "client_reporting" && rightsStatus === "research_only");
+      !(purpose === "client_reporting" && rightsStatus === "research_only") &&
+      expiryAllowed;
     if (geography.usage_permission !== purpose || !permittedUses.includes(purpose) || !rightsAllowed) {
       permissionDeniedRows += 1;
       continue;
@@ -803,6 +818,7 @@ export function buildGeographicCoverage(rows = [], { purpose = "workspace_analys
     invalid_geography_rows: invalidGeographyRows,
     synthetic_rows_excluded: syntheticRowsExcluded,
     permission_denied_rows: permissionDeniedRows,
+    expired_rows_excluded: expiredRowsExcluded,
     map_eligible_rows: mapEligibleRows,
     unique_points: mappedPoints.length,
     unique_countries: countries.length,
