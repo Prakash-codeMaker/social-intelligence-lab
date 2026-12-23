@@ -353,3 +353,134 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
  .ag-workspace-select{width:100%;font-size:9px;padding-left:9px}
  .ag-secure,.ag-access-chip,.ag-user-chip{justify-content:center;text-align:center}
 }
+
+
+/* SIL design refresh: editorial intelligence UI + restrained motion.
+   Inspired by open component ecosystems; implemented in native CSS to
+   preserve the existing HTML/CSS/JS architecture and keep the bundle lean. */
+:root{
+  --ag-ink:#17291f;
+  --ag-ink-soft:#294233;
+  --ag-paper:#fbfcf7;
+  --ag-paper-raised:#fffefa;
+  --ag-border:color-mix(in srgb,var(--ag-line) 82%,#fff 18%);
+  --ag-shadow-soft:0 10px 30px rgba(26,48,34,.055);
+  --ag-shadow-lift:0 18px 42px rgba(26,48,34,.10);
+  --ag-ease:cubic-bezier(.2,.72,.2,1);
+}
+html{scroll-padding-top:88px}
+body.agency-body{
+  background:
+    radial-gradient(ellipse at 84% 4%,rgba(216,233,106,.14),transparent 28%),
+    radial-gradient(ellipse at 8% 38%,rgba(113,154,131,.08),transparent 30%),
+    var(--ag-bg);
+  text-rendering:optimizeLegibility;
+  -webkit-font-smoothing:antialiased;
+}
+.ag-header{
+  box-shadow:0 1px 0 rgba(37,61,43,.025);
+  transition:background .25s ease,box-shadow .25s ease;
+}
+.ag-mark{position:relative;overflow:hidden;isolation:isolate}
+.ag-mark:after{
+  content:"";position:absolute;inset:-70%;
+  background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.22) 50%,transparent 58%);
+  transform:translateX(-65%);animation:ag-mark-sheen 8s var(--ag-ease) infinite;
+  pointer-events:none;z-index:2;
+}
+@keyframes ag-mark-sheen{0%,72%,100%{transform:translateX(-65%)}86%{transform:translateX(65%)}}
+.ag-hero{isolation:isolate}
+.ag-hero h1{max-width:760px;text-wrap:balance}
+.ag-hero h1 em{font-style:italic;color:#718b52}
+.ag-hero-copy{max-width:610px;font-size:13.5px;line-height:1.9}
+.ag-hero-orbit{overflow:hidden}
+.ag-hero-orbit .ring-a{animation:ag-orbit-spin 28s linear infinite}
+.ag-hero-orbit .ring-b{animation:ag-orbit-spin 38s linear infinite reverse}
+.ag-hero-orbit .orbit-point{animation:ag-orbit-pulse 4.8s ease-in-out infinite}
+@keyframes ag-orbit-spin{to{transform:rotate(360deg)}}
+@keyframes ag-orbit-pulse{0%,100%{opacity:.55;transform:scale(.88)}50%{opacity:1;transform:scale(1.12)}}
+.ag-auth-panel{
+  box-shadow:var(--ag-shadow-soft);
+  transition:transform .35s var(--ag-ease),box-shadow .35s var(--ag-ease),border-color .35s;
+}
+.ag-auth-panel:hover{transform:translateY(-3px);box-shadow:var(--ag-shadow-lift);border-color:#cbd8c2}
+.ag-panel-heading h3,.ag-view-head h2,.ag-view-head h3,.ag-section-title{
+  text-wrap:balance;
+}
+.ag-workspace-layout{align-items:start}
+.ag-sidebar{
+  box-shadow:var(--ag-shadow-soft);
+  backdrop-filter:blur(12px);
+}
+.ag-nav-item{position:relative;isolation:isolate}
+.ag-nav-item:before{
+  content:"";position:absolute;inset:5px auto 5px 0;width:2px;border-radius:2px;
+  background:#819b5d;transform:scaleY(0);transform-origin:center;
+  transition:transform .22s var(--ag-ease);
+}
+.ag-nav-item.active:before{transform:scaleY(1)}
+.ag-nav-item.active{background:linear-gradient(100deg,#e4ecd9,#edf2e6)}
+.ag-nav-item>span{display:inline-grid;place-items:center;width:19px;height:19px;margin-right:5px;border-radius:6px;background:rgba(126,153,94,.09)}
+.ag-work-content{min-width:0}
+.ag-work-content>*{animation:ag-content-in .38s var(--ag-ease) both}
+.ag-work-content>*:nth-child(2){animation-delay:35ms}
+.ag-work-content>*:nth-child(3){animation-delay:65ms}
+.ag-work-content>*:nth-child(4){animation-delay:95ms}
+.ag-stat-card,.ag-section-card,.ag-api-card,.ag-price-card{
+  box-shadow:var(--ag-shadow-soft);
+  border-color:var(--ag-border);
+}
+.ag-stat-card{position:relative;overflow:hidden}
+.ag-stat-card:after{
+  content:"";position:absolute;inset:0 0 auto;height:2px;
+  background:linear-gradient(90deg,#819a60,rgba(216,233,106,.15));
+  opacity:0;transition:opacity .25s ease;
+}
+.ag-stat-card:hover:after{opacity:1}
+.ag-stat-value{font-variant-numeric:tabular-nums}
+.ag-section-card{transition:transform .28s var(--ag-ease),box-shadow .28s,border-color .28s}
+.ag-section-card:hover{border-color:#d0ddc8;box-shadow:0 13px 34px rgba(26,48,34,.075)}
+.ag-table-wrap{background:#fffefa;box-shadow:inset 0 1px 2px rgba(27,48,36,.025)}
+.ag-table th{letter-spacing:.1em}
+.ag-table td{font-variant-numeric:tabular-nums}
+.ag-button{font-weight:750;letter-spacing:.005em}
+.ag-button-primary{background:linear-gradient(135deg,#dceB82,#d2e45f)}
+.ag-button-primary:hover{background:linear-gradient(135deg,#e7f39b,#dceB82)}
+.ag-button:active,.ag-nav-item:active{transform:translateY(0) scale(.985)}
+.ag-demo-link{box-shadow:0 3px 10px rgba(40,65,40,.04)}
+.ag-demo-link:hover{box-shadow:0 8px 20px rgba(40,65,40,.08)}
+.ag-form input,.ag-form select,.ag-setup-grid input,.ag-field input,.ag-field select,.ag-field textarea,
+.ag-inline-form input,.ag-inline-form select,.ag-inline-form textarea,.ag-select{
+  min-height:42px;
+}
+.ag-trend-bar{transform-origin:bottom;animation:ag-bar-rise .7s var(--ag-ease) both}
+.ag-trend-bar:nth-child(2n){animation-delay:55ms}
+.ag-trend-bar:nth-child(3n){animation-delay:100ms}
+@keyframes ag-bar-rise{from{transform:scaleY(.08);opacity:.4}to{transform:scaleY(1);opacity:1}}
+.ag-toast{backdrop-filter:blur(16px)}
+.ag-pill,.ag-secure,.ag-access-chip{font-variant-numeric:tabular-nums}
+.ag-empty{background:linear-gradient(145deg,#fafbf6,#f3f6ed)}
+.ag-footer{line-height:1.7}
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{
+  outline:3px solid rgba(126,155,91,.72);
+  outline-offset:3px;
+}
+@media(min-width:1200px){
+  .ag-main{width:min(1240px,calc(100% - 72px))}
+  .ag-workspace-layout{grid-template-columns:220px minmax(0,1fr);gap:20px}
+  .ag-work-content{max-width:100%}
+}
+@media(max-width:760px){
+  .ag-sidebar{scrollbar-width:thin;scrollbar-color:#c6d3bc transparent}
+  .ag-nav-item{min-height:40px}
+  .ag-auth-panel:hover{transform:none}
+  .ag-stat-card:hover,.ag-api-card:hover,.ag-price-card:hover,.ag-section-card:hover{transform:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .ag-mark:after,.ag-hero-orbit .ring-a,.ag-hero-orbit .ring-b,.ag-hero-orbit .orbit-point,
+  .ag-trend-bar{animation:none!important}
+  .ag-auth-panel,.ag-stat-card,.ag-section-card,.ag-api-card,.ag-price-card,.ag-button,.ag-nav-item{
+    transition:none!important;transform:none!important;
+  }
+  .ag-work-content>*{animation:none!important}
+}
