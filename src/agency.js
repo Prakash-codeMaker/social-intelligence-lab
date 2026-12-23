@@ -1006,7 +1006,19 @@ const CSV_CORRECTION_FIELDS = {
   data_scope:["Data scope","Describe the customer-authorized export scope"],
   observed_at:["Observed at","Optional date-time, e.g. 2026-11-15T23:00:00Z"],
   sample_size:["Sample size","Optional non-negative whole number"],
-  source_reference:["Source reference","Optional export file, source URL or other record reference"]
+  source_reference:["Source reference","Optional export file, source URL or other record reference"],
+  geo_country_code:["Country code","Two-letter ISO-style country code from the source export"],
+  geo_country_name:["Country name","Country label supplied by the source"],
+  geo_admin1_name:["Region / state","Region or first-level administrative name supplied by the source"],
+  geo_admin1_code:["Region code","Optional source-supplied region code"],
+  geo_locality_name:["Locality","City or locality label supplied by the source"],
+  geo_latitude:["Centroid latitude","WGS84 source-supplied centroid only; range -90 to 90, max 3 decimals"],
+  geo_longitude:["Centroid longitude","WGS84 source-supplied centroid only; range -180 to 180, max 3 decimals"],
+  geo_precision:["Coordinate precision","Declare whether coordinates represent a country, region or locality centroid"],
+  geo_source_type:["Geography source type","Choose customer_export, platform_export or licensed_dataset"],
+  geo_source_reference:["Geography source reference","Required export reference, source URL or licensed dataset reference"],
+  geo_observed_at:["Geography observed at","Date or date-time from the source; not the upload time"],
+  geo_usage_permission:["Geography usage permission","Choose none, workspace_analysis or client_reporting explicitly"]
 };
 const CSV_ENTITY_TYPES=["brand","product","creator","topic","campaign","content_group","audience_segment","other"];
 function serializePreflightCsv(rows) {
@@ -1029,10 +1041,16 @@ function renderCsvCorrectionEditors(review) {
           control='<select data-csv-field="'+key+'"><option value="">Choose entity type</option>'+CSV_ENTITY_TYPES.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else if(key==="metric_key"){
           control='<select data-csv-field="'+key+'"><option value="">Choose metric definition</option>'+(value&&!state.metrics.some(metric=>metric.metric_key===value)?'<option value="'+esc(value)+'" selected>Current value: '+esc(value)+' (not recognized)</option>':'')+state.metrics.map(metric=>'<option value="'+esc(metric.metric_key)+'" '+(value===metric.metric_key?'selected':'')+'>'+esc(metric.display_name)+' / '+esc(metric.metric_key)+'</option>').join("")+'</select>';
+        }else if(["geo_precision","geo_source_type","geo_usage_permission"].includes(key)){
+          const options=key==="geo_precision"?["country_centroid","region_centroid","locality_centroid"]:key==="geo_source_type"?["customer_export","platform_export","licensed_dataset"]:["none","workspace_analysis","client_reporting"];
+          control='<select data-csv-field="'+key+'"><option value="">Choose '+esc(config[0].toLowerCase())+'</option>'+options.map(option=>'<option value="'+option+'" '+(value===option?'selected':'')+'>'+option+'</option>').join("")+'</select>';
         }else{
-          const type=key==="period_start"||key==="period_end"?"date":key==="metric_value"?"number":key==="sample_size"?"number":"text";
-          const step=key==="metric_value"?"any":key==="sample_size"?"1":"";
-          control='<input type="'+type+'" '+(step?'step="'+step+'"':'')+' '+(key==="sample_size"?'min="0"':'')+' data-csv-field="'+key+'" value="'+esc(value)+'" placeholder="'+esc(config[1])+'">';
+          const isCoordinate=key==="geo_latitude"||key==="geo_longitude";
+          const type=key==="period_start"||key==="period_end"?"date":key==="metric_value"||key==="sample_size"||isCoordinate?"number":"text";
+          const step=key==="metric_value"||isCoordinate?"any":key==="sample_size"?"1":"";
+          const minimum=key==="sample_size"?"0":key==="geo_latitude"?"-90":key==="geo_longitude"?"-180":"";
+          const maximum=key==="geo_latitude"?"90":key==="geo_longitude"?"180":"";
+          control='<input type="'+type+'" '+(step?'step="'+step+'"':'')+' '+(minimum?'min="'+minimum+'"':'')+' '+(maximum?'max="'+maximum+'"':'')+' data-csv-field="'+key+'" value="'+esc(value)+'" placeholder="'+esc(config[1])+'">';
         }
         return '<label class="ag-correction-field"><span>'+esc(config[0])+'</span>'+control+'<small>'+esc(config[1])+'</small></label>';
       }).join("");
@@ -1261,7 +1279,7 @@ async function importCSV(form,preflight) {
   toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows rejected.");
 }
 function downloadTemplate() {
-  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference";
+  const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference,geo_country_code,geo_country_name,geo_admin1_name,geo_admin1_code,geo_locality_name,geo_latitude,geo_longitude,geo_precision,geo_source_type,geo_source_reference,geo_observed_at,geo_usage_permission";
   downloadFile("social-intelligence-import-template.csv",header+"\n","text/csv;charset=utf-8");
 }
 function downloadDemoCSV() {
