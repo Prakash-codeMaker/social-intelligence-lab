@@ -21,7 +21,8 @@ const neon = createClient({
 });
 
 const state = {
-  user: null, organization: null, workspace: null, sessionToken: "", tab: "overview",
+  user: null, organization: null, workspace: null, organizations: [], workspaces: [],
+  currentMemberRole: "", sessionToken: "", tab: "overview",
   clients: [], datasets: [], metrics: [], imports: [], reports: [], sources: [],
   monitorEvents: [], monitorMembers: [], monitoringBridgeRequest: null,
   recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: ""
@@ -29,6 +30,7 @@ const state = {
 const $ = (id) => document.getElementById(id);
 let activeCsvPreflight = null;
 let csvPreflightSequence = 0;
+let workspaceLoadSequence = 0;
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
 function toast(message, isError=false) {
   const el=$("agencyToast"); el.textContent=message; el.classList.toggle("error",isError); el.classList.add("show");
@@ -49,6 +51,7 @@ function formatDate(value) {
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
 }
 function showSection(name) {
+  $("agencyHero").hidden = name!=="auth";
   $("authScreen").hidden = name!=="auth";
   $("setupScreen").hidden = name!=="setup";
   $("workspaceScreen").hidden = name!=="workspace";
@@ -91,28 +94,95 @@ async function refreshSession() {
 async function loadWorkspace() {
   showSection("workspace");
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading your organization…</div>';
-  const orgs=await query(neon.from("organizations").select("*").order("created_at",{ascending:false}).limit(25));
-  if(!orgs.length) { state.organization=null; state.workspace=null; renderSetup(); return; }
-  state.organization=orgs[0];
-  const workspaces=await query(neon.from("workspaces").select("*").eq("org_id",state.organization.org_id).order("created_at",{ascending:true}).limit(50));
-  if(!workspaces.length) { state.workspace=null; renderSetup(); return; }
-  state.workspace=workspaces[0];
-  $("workspaceHeading").textContent=state.organization.name;
-  $("workspaceCrumb").textContent=state.workspace.name;
-  $("userEmailChip").textContent=state.user.email||"Signed in";
-  const [clients,datasets,metrics,imports,reports,sources,records]=await Promise.all([
+  const organizations=await query(neon.from("organizations").select("org_id,name,created_at")
+    .order("created_at",{ascending:false}).limit(100));
+  state.organizations=organizations;
+  if(!organizations.length) {
+    state.organization=null; state.workspace=null; state.workspaces=[];
+    renderSetup(); return;
+  }
+  const preferredOrgId=state.organization?.org_id;
+  state.organization=organizations.find(item=>item.org_id===preferredOrgId)||organizations[0];
+  await loadOrganizationWorkspaces(state.workspace?.workspace_id||null);
+}
+async function loadOrganizationWorkspaces(preferredWorkspaceId=null) {
+  if(!state.organization?.org_id) { renderSetup(); return; }
+  const workspaces=await query(neon.from("workspaces").select("workspace_id,org_id,name,slug,timezone,created_at")
+    .eq("org_id",state.organization.org_id).order("created_at",{ascending:true}).limit(100));
+  state.workspaces=workspaces;
+  if(!workspaces.length) {
+    state.workspace=null; state.currentMemberRole=""; syncWorkspaceSelectors();
+    renderSetup(); return;
+  }
+  state.workspace=workspaces.find(item=>item.workspace_id===preferredWorkspaceId)||workspaces[0];
+  state.monitoringBridgeRequest=null;
+  await loadWorkspaceData();
+}
+async function loadWorkspaceData() {
+  if(!state.organization?.org_id||!state.workspace?.workspace_id) return;
+  const loadSequence=++workspaceLoadSequence;
+  $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading '+esc(state.workspace.name)+'…</div>';
+  const [clients,datasets,metrics,imports,reports,sources,records,members]=await Promise.all([
     query(neon.from("clients").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
     query(neon.from("datasets").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
     query(neon.from("metric_definitions").select("*").eq("active",true).order("display_name")),
     query(neon.from("dataset_imports").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(30)),
     query(neon.from("saved_reports").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
     query(neon.from("source_connections").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
-    query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500))
+    query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500)),
+    query(neon.from("workspace_members").select("user_subject,member_role").eq("org_id",state.organization.org_id)
+      .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200))
   ]);
+  if(loadSequence!==workspaceLoadSequence) return;
   state.clients=clients; state.datasets=datasets; state.metrics=metrics; state.imports=imports; state.reports=reports; state.sources=sources;
-  state.monitorEvents=[]; state.monitorMembers=[];
+  state.monitorEvents=[]; state.monitorMembers=members;
+  state.currentMemberRole=String(members.find(member=>String(member.user_subject)===String(state.user?.id||""))?.member_role||"");
   state.recordCount=records.length;
+  syncWorkspaceSelectors();
+  syncWorkspaceIdentity();
   renderWorkspace();
+}
+function syncWorkspaceSelectors() {
+  const orgSelect=$("organizationSwitcher");
+  if(orgSelect) {
+    orgSelect.innerHTML=state.organizations.map(item=>'<option value="'+esc(item.org_id)+'">'+esc(item.name)+'</option>').join("");
+    orgSelect.value=state.organization?.org_id||"";
+    orgSelect.hidden=state.organizations.length<2;
+  }
+  const workspaceSelect=$("workspaceSwitcher");
+  if(workspaceSelect) {
+    workspaceSelect.innerHTML=state.workspaces.map(item=>'<option value="'+esc(item.workspace_id)+'">'+esc(item.name)+'</option>').join("");
+    workspaceSelect.value=state.workspace?.workspace_id||"";
+    workspaceSelect.hidden=state.workspaces.length<2;
+  }
+}
+function syncWorkspaceIdentity() {
+  $("workspaceHeading").textContent=state.workspace?.name||"Agency workspace";
+  $("workspaceCrumb").textContent=state.workspace?.name||"Workspace";
+  $("organizationCrumb").textContent=state.organization?.name||"Organization";
+  $("userEmailChip").textContent=state.user?.email||"Signed in";
+  const roleLabels={owner:"Owner",workspace_admin:"Workspace admin",analyst:"Analyst",editor:"Editor",viewer:"Viewer"};
+  $("workspaceRoleChip").textContent=roleLabels[state.currentMemberRole]||"Workspace member";
+}
+async function switchOrganization(organizationId) {
+  const next=state.organizations.find(item=>item.org_id===organizationId);
+  if(!next||next.org_id===state.organization?.org_id) return;
+  state.organization=next; state.workspace=null; state.currentMemberRole="";
+  state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
+  workspaceLoadSequence++;
+  $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
+  await loadOrganizationWorkspaces(null);
+  if(state.workspace) toast("Opened "+next.name+".");
+}
+async function switchWorkspace(workspaceId) {
+  const next=state.workspaces.find(item=>item.workspace_id===workspaceId);
+  if(!next||next.workspace_id===state.workspace?.workspace_id) return;
+  state.workspace=next; state.currentMemberRole="";
+  state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
+  workspaceLoadSequence++;
+  $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
+  await loadWorkspaceData();
+  toast("Switched to "+next.name+".");
 }
 function renderSetup() {
   showSection("setup");
@@ -164,9 +234,8 @@ function empty(title,copy) {
 }
 function renderWorkspace() {
   showSection("workspace");
-  $("workspaceHeading").textContent=state.organization?.name||"Agency workspace";
-  $("workspaceCrumb").textContent=state.workspace?.name||"Workspace";
-  $("userEmailChip").textContent=state.user?.email||"Signed in";
+  syncWorkspaceSelectors();
+  syncWorkspaceIdentity();
   document.querySelectorAll(".ag-nav-item").forEach(btn=>btn.classList.toggle("active",btn.dataset.tab===state.tab));
   const views={overview:renderOverview,clients:renderClients,data:renderDataStudio,reports:renderReports,monitoring:renderMonitoring,api:renderApi};
   $("workspaceContent").innerHTML=(views[state.tab]||renderOverview)();
@@ -317,6 +386,8 @@ async function refreshMonitoringEvents() {
   ]);
   state.monitorEvents=[...alerts,...runs].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
   state.monitorMembers=members;
+  state.currentMemberRole=String(members.find(member=>String(member.user_subject)===String(state.user?.id||""))?.member_role||"");
+  syncWorkspaceIdentity();
   if(state.tab==="monitoring") $("workspaceContent").innerHTML=renderMonitoring();
 }
 async function getMonitoringBridgeHeaders(json=false) {
@@ -1896,6 +1967,12 @@ document.addEventListener("submit",async event=>{
     toast(error.message||"Something went wrong. Please try again.",true);
     const btn=form.querySelector('button[type="submit"]');if(btn)setBusy(btn,false);
   }
+});
+$("organizationSwitcher").addEventListener("change",event=>{
+  switchOrganization(event.target.value).catch(error=>toast(error.message||"Could not switch organization.",true));
+});
+$("workspaceSwitcher").addEventListener("change",event=>{
+  switchWorkspace(event.target.value).catch(error=>toast(error.message||"Could not switch workspace.",true));
 });
 $("resendOtp").addEventListener("click",async()=>{
   try{
