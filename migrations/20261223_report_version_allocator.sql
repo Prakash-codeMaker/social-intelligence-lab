@@ -136,7 +136,13 @@ WITH CHECK (
     AND target_id IS NOT NULL
     AND metadata->>'history_schema' = 'social-intelligence-lab/report-version/v2'
     AND NULLIF(metadata->>'research_dossier_id', '') IS NOT NULL
-    AND metadata->>'research_dossier_sha256' ~ '^[0-9a-f]{64}'
+    AND metadata->>'research_dossier_sha256' ~ '^[0-9a-f]{64}
+    AND metadata->>'version_lock_strategy' = 'database_advisory_xact_lock'
+  )
+);
+
+NOTIFY pgrst, 'reload schema';
+
     AND metadata->>'version_lock_strategy' = 'database_advisory_xact_lock'
   )
 );
