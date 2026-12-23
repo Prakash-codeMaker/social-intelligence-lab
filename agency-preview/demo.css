@@ -184,7 +184,7 @@ td b{color:#415540;font-size:8px}
 .demo-footer a{color:#5e7756;font-weight:800}
 .demo-toast{position:fixed;z-index:30;right:24px;bottom:22px;max-width:min(380px,calc(100vw - 32px));padding:12px 15px;border-radius:10px;background:#263f2e;color:#fff;font-size:10px;box-shadow:0 15px 40px #233d2a30;opacity:0;transform:translateY(7px);pointer-events:none;transition:.2s}
 .demo-toast.show{opacity:1;transform:translateY(0)}
-.view-panel[hidden],.tour-callout[hidden],.report-preview[hidden]{display:none}
+.view-panel[hidden],.tour-callout[hidden],.report-preview[hidden],.preflight-preview[hidden]{display:none}
 .view-panel.active{display:block;animation:rise-in .28s ease both}
 @keyframes rise-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3px}
