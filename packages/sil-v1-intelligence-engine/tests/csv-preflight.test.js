@@ -240,10 +240,10 @@ test("geography permission alone never grants record-level client reporting use"
 test("CSV preflight validates record rights, explicit permitted uses, expiry and license reference", async () => {
   const headers = [
     "platform","entity_name","metric_key","metric_value","metric_unit","period_start","period_end","data_scope",
-    "rights_status","permitted_uses","expires_at","license_reference"
+    "rights_status","permitted_uses","expires_at","license_reference","raw_content_retained"
   ];
   const values = ["instagram","Brand","post_views","12","count","2026-12-01","2026-12-07","customer_export",
-    "authorized","workspace_analysis;client_reporting","2027-12-31","license:one"];
+    "authorized","workspace_analysis;client_reporting","2027-12-31","license:one","false"];
   const toCsv = row => [headers.join(","),headers.map(header => row[header] ?? "").join(",")].join("\n");
   const valid = await prepareCsvImport(toCsv(Object.fromEntries(headers.map((h,i)=>[h,values[i]]))),dataset,{metrics,organization,workspace});
   assert.deepEqual(valid.prepared[0].permitted_uses, ["workspace_analysis","client_reporting"]);
