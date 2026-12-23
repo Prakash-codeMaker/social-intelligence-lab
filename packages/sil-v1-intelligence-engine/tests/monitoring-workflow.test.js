@@ -292,3 +292,14 @@ test("long-running report and monitoring actions remain bound to their initiatin
   assert.match(agency, /async function recordMonitoringAssignment\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?action:"monitoring\.alert\.assigned"/);
   assert.match(agency, /async function submitMonitoringBridgeRule\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?MONITORING_BRIDGE_URL/);
 });
+
+test("organization switching clears prior workspace choices before loading the new organization", async () => {
+  const agency = await read("src/agency.js");
+  const start = agency.indexOf("async function switchOrganization(");
+  const end = agency.indexOf("\nasync function switchWorkspace(", start);
+  const block = agency.slice(start, end);
+  assert.match(block, /state\.workspaces=\[\]/);
+  assert.match(block, /state\.workspace=null/);
+  assert.match(block, /workspaceSelectionSequence\+\+; workspaceLoadSequence\+\+/);
+  assert.match(block, /await loadOrganizationWorkspaces\(null\)/);
+});
