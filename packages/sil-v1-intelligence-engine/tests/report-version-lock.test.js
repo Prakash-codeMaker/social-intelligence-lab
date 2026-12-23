@@ -101,9 +101,13 @@ test("Agency Desk wraps report-history read-and-insert in a tenant-scoped lock",
   assert.match(migration, /research_dossier_id/);
   assert.match(migration, /research_dossier_sha256/);
   assert.match(migration, /previous_chain_sha256/);
+  assert.match(migration, /research_dossier_sha256', d\.research_dossier_sha256/);
   assert.match(migration, /history_schema', 'social-intelligence-lab\/report-version\/v2'/);
   assert.match(migration, /REVOKE ALL ON FUNCTION[\s\S]*FROM PUBLIC/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION[\s\S]*TO authenticated/);
+  assert.match(migration, /ALTER POLICY audit_report_version_insert_guard/);
+  assert.match(migration, /current_user = 'sil_staging_owner'/);
+  assert.match(migration, /version_lock_strategy' = 'database_advisory_xact_lock'/);
   assert.match(migration, /CASE[\s\S]*jsonb_array_length/);
   assert.match(packageCheck, /"report-version-lock\.js"/);
   assert.match(packageCheck, /\["report-version-lock\.js",\s*"src\/report-version-lock\.js"\]/);
