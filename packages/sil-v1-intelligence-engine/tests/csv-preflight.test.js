@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseCsvText, prepareCsvImport } from "../../../src/csv-preflight.js";
+
+const metrics = [{ metric_key: "post_views", unit_family: "count" }];
+const dataset = { dataset_id: "dataset-1", client_id: "client-1" };
+const organization = { org_id: "org-1" };
+const workspace = { workspace_id: "workspace-1" };
+
+test("CSV parser preserves escaped quotes, commas and multiline fields with physical source lines", () => {
+  const rows = parseCsvText(
+    'platform,entity_name,note\r\n' +
+    'instagram,"Brand, ""A""","first line\r\nsecond line"\r\n' +
+    '\r\n' +
+    'youtube,Plain,value'
+  );
+
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].entity_name, 'Brand, "A"');
+  assert.equal(rows[0].note, "first line\nsecond line");
+  assert.deepEqual(rows.lineNumbers, [2, 5]);
+  assert.deepEqual(rows.headers, ["platform", "entity_name", "note"]);
+});
+
+test("CSV parser rejects a quote embedded in an unquoted field", () => {
+  assert.throws(
+    () => parseCsvText('name,value\nBrand "A",12'),
+    /quote inside an unquoted field/i
+  );
+});
+
+test("CSV parser rejects characters after a closing quoted field", () => {
+  assert.throws(
+    () => parseCsvText('name,value\n"Brand"x,12'),
+    /characters after a closing quote/i
+  );
+});
+
+test("CSV parser rejects an unclosed quote and null bytes", () => {
+  assert.throws(() => parseCsvText('name,value\n"Brand,12'), /unclosed quote/i);
+  assert.throws(() => parseCsvText("name,value\nBrand,12\u0000"), /null byte/i);
+});
+
+test("CSV parser caps the number of columns", () => {
+  const headers = Array.from({ length: 65 }, (_, index) => "column_" + index).join(",");
+  const values = Array.from({ length: 65 }, () => "x").join(",");
+  assert.throws(() => parseCsvText(headers + "\n" + values), /no more than 64 columns/i);
+});
+
+test("CSV shape errors report physical lines even after multiline and blank records", () => {
+  const csv = 'name,note\n' +
+    '"first\ncontinued",ok\n' +
+    '\n' +
+    'too,many,values';
+  assert.throws(() => parseCsvText(csv), /CSV row 5 contains more values than the header/i);
+});
+
+test("import validation reports the physical start line of a multiline record", async () => {
+  const csv =
+    "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope\n" +
+    'instagram,Valid,post_views,12,count,2026-12-01,2026-12-07,owned\n' +
+    '"instagram","Broken\ncontinuation",post_views,oops,count,2026-12-01,2026-12-07,owned';
+
+  const result = await prepareCsvImport(csv, dataset, { metrics, organization, workspace });
+  assert.equal(result.prepared.length, 1);
+  assert.equal(result.rejectedRows[0].line, 3);
+  assert.match(result.errors[0], /^Row 3:/);
+});
