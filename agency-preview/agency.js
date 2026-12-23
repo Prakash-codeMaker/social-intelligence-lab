@@ -1824,17 +1824,18 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
     const latest=prior[0]?.metadata||{};
     const versionNumber=(Number(latest.version_number)||0)+1;
     const previousManifestSha256=latest.manifest_sha256||null;
+    const previousChainSha256=latest.chain_sha256||null;
     const receipt={report_id:report.report_id,version_number:versionNumber,passport_id:passport.passport_id,
       manifest_sha256:passport.verification.manifest_sha256,previous_manifest_sha256:previousManifestSha256,
-      review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
+      previous_chain_sha256:previousChainSha256,review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
       review_event_id:passport.analyst_review?.review_event_id||null,generated_at:passport.generated_at};
     const chainSha256=await sha256(JSON.stringify(receipt));
     const metadata={...receipt,chain_sha256:chainSha256,dataset_id:passport.dataset.dataset_id,
       record_count:rows.length,partial:truncated===true,
       review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
       review_event_id:passport.analyst_review?.review_event_id||null,
-      version_lock_strategy:globalThis.navigator?.locks?.request?"same_origin_web_lock":"module_instance_queue",
-      history_schema:"social-intelligence-lab/report-version/v1"};
+      version_lock_strategy:typeof globalThis.navigator?.locks?.request==="function"?"same_origin_web_lock":"module_instance_queue",
+      history_schema:"social-intelligence-lab/report-version/v2"};
     assertWorkspaceContext(context);
     const inserted=await query(neon.from("audit_events").insert({
       org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
@@ -1843,7 +1844,8 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
     assertWorkspaceContext(context);
     state.reportEvents.unshift(inserted);
     passport.report_version={report_id:report.report_id,version_number:versionNumber,
-      previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
+      previous_manifest_sha256:previousManifestSha256,previous_chain_sha256:previousChainSha256,
+      chain_sha256:chainSha256,history_persisted:true,
       history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log",
       version_lock_strategy:metadata.version_lock_strategy};
     passport.verification.history_chain_sha256=chainSha256;
@@ -1872,10 +1874,10 @@ async function viewReportHistory(reportId) {
   const rows=events.map((event,index)=>{
     const m=event.metadata||{};
     const when=event.occurred_at?new Date(event.occurred_at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}):"—";
-    const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),chain=String(m.chain_sha256||"");
-    return '<tr><td><b>v'+esc(m.version_number??(events.length-index))+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
+    const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),previousChain=String(m.previous_chain_sha256||""),chain=String(m.chain_sha256||"");
+    return '<tr><td><b>v'+esc(m.version_number??(events.length-index))+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(previousChain)+'">'+esc(previousChain?previousChain.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
   }).join("");
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous manifest digest</th><th>Previous receipt digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {
