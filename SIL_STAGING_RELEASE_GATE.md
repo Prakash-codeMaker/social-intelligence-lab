@@ -82,29 +82,29 @@ The platform schedule is daily at 10:00 Asia/Kolkata. It checks each saved rule 
 
 ## CI evidence
 
-Latest code-validated branch head: `8604800c44a950279c6f95147431abf2e7550e16` (2026-12-23).
+Latest code-tested commit: `3875536c6cb7eea5096c3c6e75a56e5623c00734` (2026-12-23).
 
-- Push workflow run [#51258210589](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258210589) passed.
-- Pull-request workflow run [#51258217397](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258217397) passed.
+- Push workflow run [#51258651352](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258651352) passed.
+- Pull-request workflow run [#51258655091](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51258655091) passed.
 - Standalone runner integration tests: **25 passed, 0 failed**.
-- Intelligence engine and workflow tests: **139 passed, 0 failed**.
+- Intelligence engine and workflow tests: **140 passed, 0 failed**.
 - Agency Desk JavaScript syntax checks and the synthetic demo passed.
-- The Agency Desk onboarding now uses five milestones. It does not reach 100% when a report brief is merely saved; it requires a current analyst approval linked to a generated Evidence Passport. Later reviews, imports and report/dataset edits invalidate that milestone until the current evidence is reviewed and regenerated.
-- Regression tests cover stale approvals, changed evidence, incomplete report generations and ensuring monitoring rules do not count as customer report briefs.
-- Source and protected-preview copies of `agency.js` and `client-workflow.js` are synchronized and checked by CI.
+- Source and protected-preview copies of `agency.js` and `client-workflow.js` are byte-for-byte synchronized.
+- The Agency Desk onboarding uses five milestones. It does not reach 100% merely when a brief is saved; it requires a complete generated Evidence Passport linked to the latest approval event, generated after that approval, with no subsequent report/dataset edit or import.
+- The scoped onboarding audit query reads only analyst-review and Passport-generation events for customer report IDs in the active organization/workspace.
 
-These checks validate code paths and synthetic fixtures. They do **not** constitute an authenticated customer journey, manual browser QA, a live Vercel schedule execution, or a deployed staging verification.
+These checks validate code paths and synthetic fixtures. They do **not** constitute manual browser QA, a live Vercel schedule execution, or a deployed customer pilot.
 
 ## Preview alignment and remaining gates
 
 The last Vercel deployment-history audit on 2026-12-23 found:
 - Agency Desk UI Preview `sil-agency-ui-preview`: READY at commit `e79fa16d6b0f9d1a13cfa29fece40e5c92c50fd6`.
 - Staging API Preview `social-intelligence-lab-staging-api`: READY at commit `0cfc4f65c58745fa49b42c17acbf2ae39cf86f6f`.
-- Current reviewed branch head: `8604800c44a950279c6f95147431abf2e7550e16`.
-- The UI and API previews are therefore not commit-aligned with each other or the current branch head.
+- Current code-tested branch head: `3875536c6cb7eea5096c3c6e75a56e5623c00734`.
+- The UI and API previews are therefore not aligned with the reviewed branch head or each other.
 - Dedicated runner project `sil-monitoring-staging-runner`: zero deployments, no latest deployment and no assigned domain.
 
-The Vercel free-deploys-per-day rejection window and unconfirmed runner Root Directory remain separate pre-deploy blockers. Do not claim the staging scheduler or end-to-end customer pilot is live until a reviewed branch Preview is deployed, the UI/API commits match, authenticated workflow tests pass, and the runner's separate gate is completed.
+The Vercel free-deploys-per-day rejection window and unconfirmed runner Root Directory remain separate pre-deploy blockers. Do not claim the staging scheduler or end-to-end customer pilot is live until the UI/API deploys are aligned, authenticated workflow tests pass, and the runner's separate gate is completed.
 
 ## References
 
