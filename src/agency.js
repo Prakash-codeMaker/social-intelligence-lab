@@ -1356,8 +1356,9 @@ function passportCoverage(rows) {
     raw_content_retained_records:count(r=>r.raw_content_retained===true)
   };
 }
-async function buildEvidencePassport(report,dataset,client,rows,truncated) {
+async function buildEvidencePassport(report,dataset,client,rows,truncated,deliveryEligibility=null) {
   const generatedAt=new Date().toISOString();
+  const mapAsOf=deliveryEligibility?.evaluated_at||generatedAt;
   const recordManifest=rows.map(r=>({
     record_id:r.record_id||null,record_fingerprint:r.record_fingerprint||null,
     import_id:r.import_id||null,source_connection_id:r.source_connection_id||null,
@@ -1374,8 +1375,8 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     dimensions:canonicalSnapshotValue(r.dimensions||{}),
     record_created_at:r.created_at||null
   })).sort((a,b)=>String(a.record_fingerprint||a.record_id||"").localeCompare(String(b.record_fingerprint||b.record_id||"")));
-  const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis"});
-  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting"});
+  const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis",asOf:mapAsOf});
+  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting",asOf:mapAsOf});
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
   const imports=await query(neon.from("dataset_imports")
     .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
@@ -1605,7 +1606,10 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   const generated=new Date().toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
   const reportType=(report.report_type||"custom_research").replace(/_/g," ");
   const evidencePassportSection=buildEvidencePassportSection(passport);
-  const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting"});
+  const clientGeographicCoverage=buildGeographicCoverage(rows,{
+    purpose:"client_reporting",
+    asOf:passport.delivery_eligibility?.evaluated_at||new Date()
+  });
   const geographyPlaceRows=clientGeographicCoverage.points.map(point=>'<li>'+h([point.locality_name,point.admin1_name,point.country_name||point.country_code].filter(Boolean).join(", "))+' · '+point.record_count.toLocaleString("en-IN")+' records · '+h(point.precision)+'</li>').join("");
   const geographyReportHtml=clientGeographicCoverage.map_available
     ? '<section class="section geography-report"><h2>Geographic coverage</h2><p>Only source-provided WGS84 centroids explicitly permitted for client reporting are included. SIL does not infer locations from entity names, addresses or account context. These source declarations have not been independently verified.</p><div class="geography-report-map">'+renderGeographySvg(clientGeographicCoverage,{interactive:false,report:true})+'</div><ul class="geography-report-places">'+geographyPlaceRows+'</ul><p class="note">'+clientGeographicCoverage.map_eligible_rows.toLocaleString("en-IN")+' eligible records · '+clientGeographicCoverage.unique_points+' unique centroid locations · '+clientGeographicCoverage.unique_countries+' countries · '+clientGeographicCoverage.permission_denied_rows.toLocaleString("en-IN")+' rows withheld by map permissions · '+clientGeographicCoverage.expired_rows_excluded.toLocaleString("en-IN")+' expired or invalid-expiry rows excluded. Centroids are not exact addresses or person-level positions.</p></section>'
