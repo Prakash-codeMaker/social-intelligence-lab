@@ -397,3 +397,28 @@ test("persisted Evidence Passports preserve the review event and snapshot digest
   assert.match(persist, /action:"report\.passport\.generated",target_type:"saved_report",target_id:report\.report_id/);
   assert.match(persist, /org_id:context\.orgId,workspace_id:context\.workspaceId,actor_subject:context\.userId/);
 });
+
+test("report and monitoring workflows use a tenant-scoped bounded row loader", async () => {
+  const agency = await read("src/agency.js");
+  const declaration = agency.indexOf("async function fetchReportRows(");
+  assert.ok(declaration >= 0, "fetchReportRows must be implemented in the Agency Desk module");
+  assert.ok(declaration < agency.indexOf("async function runMonitoringRule("),
+    "the shared row loader must be declared before its consumers");
+  const start = declaration;
+  const end = agency.indexOf("\nfunction slugify(", start);
+  const loader = agency.slice(start, end);
+  assert.match(loader, /state\.datasets\.find\([\s\S]*?item\.org_id[\s\S]*?item\.workspace_id/);
+  assert.match(loader, /\.eq\("org_id",context\.orgId\)[\s\S]*?\.eq\("workspace_id",context\.workspaceId\)[\s\S]*?\.eq\("dataset_id",dataset\.dataset_id\)/);
+  assert.match(loader, /\.order\("period_start",\{ascending:true\}\)[\s\S]*?\.order\("record_id",\{ascending:true\}\)/);
+  assert.match(loader, /\.limit\(limit\+1\)/);
+  assert.match(loader, /const truncated=fetched\.length>limit/);
+  assert.match(loader, /assertWorkspaceContext\(context\);[\s\S]*?const fetched=await query[\s\S]*?assertWorkspaceContext\(context\)/);
+
+  const usages = [...agency.matchAll(/fetchReportRows\(/g)].map(match =>
+    agency.slice(match.index, agency.indexOf(")", match.index) + 1)
+  );
+  assert.equal(usages.length, 5, "one declaration and four workflow call sites are expected");
+  for (const usage of usages.slice(1)) {
+    assert.match(usage, /,context\)/, "every workflow must pass its captured tenant context");
+  }
+});
