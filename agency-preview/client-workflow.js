@@ -1061,11 +1061,22 @@ function reportHistoryDigest(value) {
  * This validates chain-link consistency, not the receipt digest calculation
  * or the authenticity of the actor that created a receipt.
  */
-export function evaluateReportHistoryLinks(events, { maxEvents = 100 } = {}) {
-  if (!Array.isArray(events)) throw new TypeError("report history events must be an array");
-  if (!Number.isSafeInteger(maxEvents) || maxEvents < 1) {
-    throw new TypeError("maxEvents must be a positive safe integer");
+export function buildReportHistoryCursorFilter(cursor) {
+  if (cursor == null) return null;
+  const occurredAt = String(cursor.occurred_at ?? "");
+  const auditEventId = String(cursor.audit_event_id ?? "");
+  const timestampPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,6})?(?:Z|[+-]\\d{2}:\\d{2})$/i;
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!timestampPattern.test(occurredAt) || !uuidPattern.test(auditEventId)) {
+    throw new TypeError("report history cursor must contain a database timestamp and UUID event ID");
   }
+  return "occurred_at.lt." + occurredAt +
+    ",and(occurred_at.eq." + occurredAt + ",audit_event_id.lt." + auditEventId + ")";
+}
+
+export function evaluateReportHistoryLinks(events, { hasMore = false } = {}) {
+  if (!Array.isArray(events)) throw new TypeError("report history events must be an array");
+  if (typeof hasMore !== "boolean") throw new TypeError("hasMore must be a boolean");
   if (!events.length) {
     return {
       status: "empty",
@@ -1171,7 +1182,7 @@ export function evaluateReportHistoryLinks(events, { maxEvents = 100 } = {}) {
     reasons.add("older-history-not-loaded");
   }
 
-  if (rows.length >= maxEvents) reasons.add("history-window-may-be-truncated");
+  if (hasMore) reasons.add("older-history-not-loaded");
 
   const checkedVersions = rows.map(row => row.version);
   if (breaks.length) {
@@ -1189,7 +1200,7 @@ export function evaluateReportHistoryLinks(events, { maxEvents = 100 } = {}) {
       version_count: rows.length,
       checked_versions: checkedVersions,
       reason_codes: Array.from(reasons),
-      message: "Some predecessor receipts are missing, use the earlier schema, or fall outside the latest-history window. The available links are not a complete chain."
+      message: "Some predecessor receipts are missing, use the earlier schema, or have not been loaded yet. The available links are not a complete chain."
     };
   }
   return {
