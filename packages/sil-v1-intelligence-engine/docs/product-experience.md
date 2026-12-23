@@ -1,0 +1,118 @@
+# Product Experience and Interaction Model
+
+This document defines the product model for the Social Intelligence Lab Agency Desk. It is a practical design and engineering contract for screens, workflow language, trust labels and access boundaries.
+
+## Product promise
+
+**Turn authorized customer data into comparable evidence, reviewed intelligence and a client-ready decision brief.**
+
+The product is not a social feed scraper or a generic dashboard. It organizes customer-authorized observations, explains what can and cannot be compared, and makes review and provenance part of the deliverable.
+
+The main journey is:
+
+1. Organize the agency and the workspaces that separate teams or client portfolios.
+2. Add clients so that ownership is explicit.
+3. Create a dataset with a clear scope, source and reporting period.
+4. Preflight and review a normalized aggregate CSV before importing it.
+5. Write a report brief around a business question and a specific dataset.
+6. Review the exact evidence snapshot, request changes or approve it.
+7. Generate the client report with its Evidence Passport and version receipt.
+8. Optionally create monitoring rules and review alerts as a separate operational workflow.
+
+The interface should keep the next unfinished step visible and avoid asking users to understand the database or implementation vocabulary.
+
+## Product object model
+
+The classification hierarchy is:
+
+- **Organization** — the legal or operating agency/account boundary.
+- **Workspace** — a team or portfolio boundary inside an organization. Every workspace-owned record must remain scoped to both its organization and workspace.
+- **Client** — the brand or customer for whom work is performed. A dataset may be client-owned or explicitly workspace-level.
+- **Dataset** — a named collection with an owner, scope, source context, period, metric definitions and rights/quality metadata.
+- **Observation** — one normalized aggregate measurement. It is not raw post text and is not automatically a verified fact.
+- **Report brief** — a question, report type, dataset, entity scope and comparison intent.
+- **Evidence snapshot** — the exact normalized records and report configuration used for review and generation.
+- **Analyst review** — an append-only decision against one exact evidence snapshot. Changes to the brief or data make the previous approval stale.
+- **Report version** — the rendered client artefact plus its evidence manifest and append-only receipt.
+- **Monitoring rule / alert** — an operational watch and its review history. It is not itself a client report or proof of business impact.
+
+Do not merge these objects into a single generic “project” or “report” concept. Their different ownership and lifecycle rules are important.
+
+## Navigation model
+
+The authenticated Agency Desk should use a small number of stable destinations:
+
+| Destination | User question it answers | Primary action |
+|---|---|---|
+| Overview | What needs attention next? | Continue the next setup or review step |
+| Clients | Who is this work for? | Add or inspect a client |
+| Data Studio | What evidence do we have, and may we use it? | Create a dataset or review an import |
+| Reports | What decision are we answering? | Create a brief, review evidence or generate a report |
+| Monitoring | What changed, and who is responsible for reviewing it? | Save a rule, run a check or resolve an alert |
+| API & billing | How is the platform account configured? | Inspect usage and plan actions |
+
+Organization and workspace selection are context controls, not separate destinations. The active context and the user's membership role must remain visible while working.
+
+## Language and classification rules
+
+Use language that communicates the user's next decision:
+
+- Say **“Review evidence”** before **“approve snapshot”** in primary buttons. The detailed snapshot concept belongs in supporting copy.
+- Say **“Generate client report”** rather than requiring the user to understand the export or passport implementation.
+- Keep the name **Evidence Passport** in explanatory copy because it describes a useful trust artefact; do not make it sound like a separate mandatory step.
+- Say **“Schedule saved · automation pending”** when a cadence exists but the runner is not active. Never label a saved preference as an active schedule.
+- Distinguish **customer-owned**, **synthetic demonstration**, **platform-sourced**, and **independently verified** data. These labels are not interchangeable.
+- Use **“descriptive change”** for a measured difference. Do not imply causation, sentiment, intent, demand or revenue impact without appropriate evidence.
+- Where counts are capped, say **“at least N”** or **“latest N”** instead of presenting a capped result as a total.
+
+Every dataset and report should make these dimensions findable: owner, source, platform, metric, unit, entity, scope, time period, method, sample size, usage rights and quality limitations.
+
+## Interaction principles
+
+1. **One primary action per context.** A screen may provide secondary actions, but its main next step should be obvious.
+2. **Progressive disclosure.** Explain the decision first; expose technical detail such as snapshot hashes and audit IDs in expandable detail or version history.
+3. **No silent destructive or irreversible action.** Explain what changes, require a clear confirmation when data or approvals are affected, and preserve append-only review history.
+4. **Preflight before import.** Show accepted, duplicate, rejected and suspicious rows before any write. Require the user to confirm that they reviewed the preview and have the right to import the data.
+5. **Explain unavailable states.** Empty, loading, permission-denied, stale-review, partial-data and not-deployed states need distinct text and a useful next action.
+6. **Preserve context.** Every navigation and selector should make the active organization, workspace and client/dataset context clear.
+7. **Make interfaces resilient.** Switching context must invalidate older in-flight reads so delayed responses cannot render data from the previous workspace.
+8. **Accessible by default.** All controls need labels, keyboard focus, sufficient contrast and touch-friendly targets; motion must respect reduced-motion preferences.
+
+## Trust and security contract
+
+- Neon Auth supplies the signed-in identity. The database's row-level security policies are the authority for tenant access; hiding a control is never a substitute for backend authorization.
+- Read and write operations must be scoped by organization and workspace and remain protected by RLS. Client-side selectors only expose choices returned by the authenticated data API.
+- The UI may display a membership role and provide role-aware affordances, but backend policies must independently enforce each action.
+- Customer imports remain normalized aggregate data. Do not persist credentials, access tokens, raw captions, comments or raw post text through the CSV workflow.
+- A generated report must bind to the exact reviewed dataset/report snapshot. New imports or edits invalidate the old approval.
+- An Evidence Passport proves artefact consistency and recorded provenance metadata. It does not independently prove that upstream observations are authentic.
+- Monitoring must not imply live collection or automatic execution unless those capabilities are deployed, authorized and verified.
+- The staging bridge must remain synthetic-only, least-privilege and disabled until its isolated service is deployed and passes end-to-end tests. It must never accept a customer dataset identifier or copy customer observations.
+
+## Product quality gates
+
+A screen or workflow is not complete until:
+
+- The first-time user can identify the next step without reading implementation documentation.
+- The active organization and workspace are visible, and switching context does not mix results.
+- Every important state has a clear explanation and a recovery action.
+- The same labels and definitions are used in the authenticated app, demo, report and documentation.
+- Permission checks are enforced by the backend and covered by tests.
+- Keyboard navigation, narrow-screen layout and reduced motion are checked.
+- Import, review, generation and monitoring workflows have tests for success, rejection, stale state and retry behavior.
+- Operational claims match the deployed state; a passing unit test is not proof of a live integration.
+
+## Experience measures to track
+
+Track the quality of the workflow, not vanity engagement:
+
+- Time from account creation to first validated dataset.
+- Time from first dataset to first approved client report.
+- Percentage of imports completed without a rejected-row surprise.
+- Percentage of reports requiring re-review because the source snapshot changed.
+- Report generation failures and missing version receipts.
+- Workspace-switch errors and stale-response incidents.
+- Alert review and resolution time, with alert quality assessed separately from alert volume.
+- User-reported task completion and confusion at each step.
+
+These measures should guide product iterations and should not be represented as measured until instrumentation exists.
