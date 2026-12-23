@@ -1469,11 +1469,19 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
 function buildEvidencePassportSection(passport) {
   const h=reportHtmlEscape,v=passport.verification,c=passport.coverage;
   const json=JSON.stringify(passport).replace(/</g,"\\u003c").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029");
+  const delivery=passport.delivery_eligibility||{};
+  const deliveryReasons=Object.entries(delivery.reasons||{}).map(([reason,count])=>
+    "<li>"+h(reason.replace(/_/g," "))+": <b>"+h(count)+"</b></li>"
+  ).join("");
   const values=[
     ["Passport ID",passport.passport_id],
     ["Report version",passport.report_version?.version_number??"History not saved"],
     ["Dataset ID",passport.dataset.dataset_id],
     ["Included records",c.records],
+    ["Source records assessed",delivery.total_rows??passport.analyst_review?.snapshot_record_count??c.records],
+    ["Client-eligible records",delivery.eligible_rows??c.records],
+    ["Source records withheld",delivery.withheld_rows??0],
+    ["Eligibility evaluated at",delivery.evaluated_at||"—"],
     ["Source-reference coverage",c.source_reference.coverage_percent+"%"],
     ["Sample-size coverage",c.sample_size.coverage_percent+"%"],
     ["Source-connection coverage",c.source_connection.coverage_percent+"%"],
@@ -1489,6 +1497,9 @@ function buildEvidencePassportSection(passport) {
   ];
   const table=values.map(([k,val])=>"<tr><td>"+h(k)+"</td><td>"+h(val)+"</td></tr>").join("");
   const limits=passport.limitations.map(x=>"<li>"+h(x)+"</li>").join("");
+  const withheldHtml=Number(delivery.withheld_rows||0)>0
+    ? "<h3>Client-delivery exclusions</h3><p>Withheld observations are not included in this report or its record manifest. Only aggregate reason counts are disclosed here.</p><ul>"+deliveryReasons+"</ul>"
+    : "";
   const importRows=(passport.imports||[]).map(batch=>{
     const validation=batch.validation_report||{};
     const linked=(passport.records||[]).filter(record=>record.import_id===batch.import_id).length;
@@ -1504,7 +1515,7 @@ function buildEvidencePassportSection(passport) {
   const importHtml="<h3>Import and validation trail</h3><p>Each observation references its import batch. Original CSVs are not stored in this report; the file SHA-256 and retained validation summary identify the imported artifact and its checks.</p><div class=\"table-wrap\"><table><thead><tr><th>Import ID</th><th>File</th><th>Status</th><th>Linked records</th><th>Valid rows</th><th>Duplicates skipped</th><th>Rejected</th><th>Original CSV SHA-256</th></tr></thead><tbody>"+(importRows||"<tr><td colspan=\"8\">No import batches were found for this dataset.</td></tr>")+"</tbody></table></div>";
   const connectionHtml="<h3>Source connector and permission trail</h3><div class=\"table-wrap\"><table><thead><tr><th>Connection ID</th><th>Platform</th><th>Connector / mode</th><th>Connection / permission</th><th>Permitted uses</th><th>Permission reviewed</th><th>Retention days</th></tr></thead><tbody>"+(connectionRows||"<tr><td colspan=\"7\">No source-connection records are linked to the included observations.</td></tr>")+"</tbody></table></div>";
   const metricHtml="<h3>Metric definition trail</h3><div class=\"table-wrap\"><table><thead><tr><th>Metric</th><th>Description</th><th>Formula / denominator</th><th>Scope definition</th><th>Cross-platform flag</th></tr></thead><tbody>"+(metricRows||"<tr><td colspan=\"5\">No active metric definitions matched the included observations.</td></tr>")+"</tbody></table></div>";
-  return '<section class="section passport"><h2>Evidence Passport</h2><p>A machine-readable record of the dataset, import batches, normalized observations, metric definitions, transformations, coverage and verification boundaries associated with this report.</p><div class="passport-banner"><b>Integrity check available · Source authenticity not certified.</b><br>The SHA-256 digest covers the included normalized record manifest only. This passport is not digitally signed by Social Intelligence Lab.</div><div class="table-wrap"><table><tbody>'+table+'</tbody></table></div>'+importHtml+connectionHtml+metricHtml+'<h3>What was and was not verified</h3><ul><li>Included records and manifest digest were generated from the selected customer dataset.</li><li>Source platform authenticity: not independently verified.</li><li>Data rights and license claims: not independently verified.</li><li>Sample representativeness: not assessed.</li><li>Cross-platform equivalence: not established.</li></ul><h3>Interpretation limits</h3><ul>'+limits+'</ul><div class="passport-actions"><button id="downloadEvidencePassport" type="button">Download machine-readable Evidence Passport (.json)</button> <a href="/verify.html" target="_blank" rel="noopener noreferrer">Verify this passport ↗</a></div></section><script type="application/json" id="sil-evidence-passport">'+json+'</script><script>(function(){var b=document.getElementById("downloadEvidencePassport"),n=document.getElementById("sil-evidence-passport");if(!b||!n)return;b.addEventListener("click",function(){var blob=new Blob([JSON.stringify(JSON.parse(n.textContent),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="social-intelligence-evidence-passport.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);});})();</script>';
+  return '<section class="section passport"><h2>Evidence Passport</h2><p>A machine-readable record of the dataset, import batches, normalized observations, metric definitions, transformations, coverage and verification boundaries associated with this report.</p><div class="passport-banner"><b>Integrity check available · Source authenticity not certified.</b><br>The SHA-256 digest covers the included client-eligible normalized record manifest only. The analyst review digest still binds the complete source snapshot. This passport is not digitally signed by Social Intelligence Lab.</div><div class="table-wrap"><table><tbody>'+table+'</tbody></table></div>'+withheldHtml+importHtml+connectionHtml+metricHtml+'<h3>What was and was not verified</h3><ul><li>Included records and manifest digest were generated from the selected customer dataset.</li><li>Source platform authenticity: not independently verified.</li><li>Data rights and license claims: not independently verified.</li><li>Sample representativeness: not assessed.</li><li>Cross-platform equivalence: not established.</li></ul><h3>Interpretation limits</h3><ul>'+limits+'</ul><div class="passport-actions"><button id="downloadEvidencePassport" type="button">Download machine-readable Evidence Passport (.json)</button> <a href="/verify.html" target="_blank" rel="noopener noreferrer">Verify this passport ↗</a></div></section><script type="application/json" id="sil-evidence-passport">'+json+'</script><script>(function(){var b=document.getElementById("downloadEvidencePassport"),n=document.getElementById("sil-evidence-passport");if(!b||!n)return;b.addEventListener("click",function(){var blob=new Blob([JSON.stringify(JSON.parse(n.textContent),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="social-intelligence-evidence-passport.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);});})();</script>';
 }
 function reportNumber(n) {
   return Number(n).toLocaleString("en-IN",{maximumFractionDigits:4});
