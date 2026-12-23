@@ -50,6 +50,44 @@ function resultData(result) {
   return result?.data ?? [];
 }
 async function query(promise) { return resultData(await promise); }
+
+const REPORT_RECORD_LIMIT = 10000;
+
+/**
+ * Loads one complete, deterministic report snapshot from the active tenant.
+ * Fetches one extra row so the caller can distinguish exactly-at-limit from
+ * truncated data instead of silently approving a partial snapshot.
+ */
+async function fetchReportRows(datasetId, requestedLimit=REPORT_RECORD_LIMIT, context=captureWorkspaceContext()) {
+  if(!context?.orgId||!context?.workspaceId||!context?.userId) {
+    throw new Error("A signed-in workspace is required to read report observations.");
+  }
+  const requested=Number(requestedLimit);
+  if(!Number.isSafeInteger(requested)||requested<1) {
+    throw new TypeError("Report row limit must be a positive whole number.");
+  }
+  const limit=Math.min(requested,REPORT_RECORD_LIMIT);
+  const dataset=state.datasets.find(item=>
+    String(item.dataset_id)===String(datasetId)&&
+    String(item.org_id)===context.orgId&&
+    String(item.workspace_id)===context.workspaceId
+  );
+  if(!dataset) {
+    throw new Error("The requested dataset is not available in the active organization and workspace.");
+  }
+  assertWorkspaceContext(context);
+  const fetched=await query(neon.from("dataset_records")
+    .select("*")
+    .eq("org_id",context.orgId)
+    .eq("workspace_id",context.workspaceId)
+    .eq("dataset_id",dataset.dataset_id)
+    .order("period_start",{ascending:true})
+    .order("record_id",{ascending:true})
+    .limit(limit+1));
+  assertWorkspaceContext(context);
+  const truncated=fetched.length>limit;
+  return {rows:truncated?fetched.slice(0,limit):fetched,truncated};
+}
 function slugify(value) {
   return value.toLowerCase().trim().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48) || "workspace";
 }
@@ -755,7 +793,7 @@ async function runMonitoringRule(reportId) {
   const config=report.report_config.monitoring_rule;
   const dataset=state.datasets.find(item=>item.dataset_id===config.dataset_id);
   if(!dataset)throw new Error("The dataset connected to this rule is no longer available.");
-  const result=await fetchReportRows(dataset.dataset_id,10000);
+  const result=await fetchReportRows(dataset.dataset_id,10000,context);
   assertWorkspaceContext(context);
   if(result.truncated)throw new Error("This dataset exceeds the 10,000-row evaluation cap. Narrow the dataset before running this rule.");
   const evaluated=evaluateMonitoringRule({rule:config,rows:result.rows,now:new Date()});
@@ -1734,7 +1772,7 @@ async function generateReport(reportId) {
   const delivery=await runApprovedReportDelivery({
     context,report,dataset,client,metricDefinitions:state.metrics,
     assertWorkspaceContext,
-    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000),
+    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000,context),
     loadReviewEvents:(targetReportId,workspaceContext)=>query(neon.from("audit_events")
       .select("audit_event_id,action,metadata,occurred_at")
       .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
@@ -2172,7 +2210,7 @@ async function openClientWorkflow(reportId) {
   panel.hidden=false;
   panel.innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading evidence, comparisons and review history…</div>';
   const [records,events]=await Promise.all([
-    fetchReportRows(dataset.dataset_id,10000),
+    fetchReportRows(dataset.dataset_id,10000,context),
     query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at,actor_subject")
       .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
       .eq("target_type","saved_report").eq("target_id",reportId)
