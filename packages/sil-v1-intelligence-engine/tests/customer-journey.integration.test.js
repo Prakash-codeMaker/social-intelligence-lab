@@ -144,7 +144,10 @@ function makeDeliveryAdapters(fixture, hooks = {}) {
       row.data_scope === "synthetic_demo_only" ||
       String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")
     ).length }),
-    buildPassport: async () => structuredClone(passport),
+    buildPassport: async (_report, _dataset, _client, rows) => ({
+      ...structuredClone(passport),
+      records: rows.map(row => ({ record_id: row.record_id || null }))
+    }),
     persistPassport: async (reportRecord, generatedPassport, rows, truncated, context) => {
       assertWorkspaceContext(context);
       if (hooks.persistPassport) return hooks.persistPassport({
