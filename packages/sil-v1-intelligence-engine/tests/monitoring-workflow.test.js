@@ -242,7 +242,7 @@ test("Agency Desk presents the first report workflow before activity metrics and
   assert.match(overview, /Once these steps are complete, review the evidence in Reports/);
   assert.match(reports, /Review evidence/);
   assert.match(reports, /Generate client report/);
-  assert.match(reports, /approved.*exact dataset and brief/i);
+  assert.match(reports, /approve the current dataset snapshot/i);
 });
 
 test("workspace context changes never leave data from the previous workspace visible after a failed load", async () => {
