@@ -273,3 +273,22 @@ test("monitoring and exports describe deferred automation and row caps accuratel
   assert.match(agency, /Automatic background execution is not enabled yet/);
   assert.match(agency, /Export up to 500 latest rows/);
 });
+
+test("long-running report and monitoring actions remain bound to their initiating workspace", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /function captureWorkspaceContext\(\)/);
+  assert.match(agency, /function assertWorkspaceContext\(context\)/);
+  assert.match(agency, /This action was interrupted because the active workspace changed/);
+  assert.match(agency, /async function openClientWorkflow\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?renderClientWorkflow/);
+  assert.match(agency, /async function recordAnalystReview\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?action:"report\.analyst\.reviewed"/);
+  assert.match(agency, /async function generateReport\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?persistReportVersion\(report,passport,result\.rows,result\.truncated,context\)/);
+  assert.match(agency, /async function persistReportVersion\([\s\S]*?\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
+  assert.match(agency, /async function viewReportHistory\(reportId\)[\s\S]*?\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
+  assert.match(agency, /async function runMonitoringRule\(reportId\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?monitoring\.run\.completed/);
+  assert.match(agency, /async function recordMonitoringAssignment\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?action:"monitoring\.alert\.assigned"/);
+  assert.match(agency, /async function submitMonitoringBridgeRule\(form\)[\s\S]*?assertWorkspaceContext\(context\)[\s\S]*?MONITORING_BRIDGE_URL/);
+});
