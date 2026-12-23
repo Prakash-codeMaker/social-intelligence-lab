@@ -95,8 +95,14 @@ async function refreshSession() {
 async function loadWorkspace() {
   showSection("workspace");
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading your organization…</div>';
-  const organizations=await query(neon.from("organizations").select("org_id,name,created_at")
-    .order("created_at",{ascending:false}).limit(100));
+  let organizations;
+  try {
+    organizations=await query(neon.from("organizations").select("org_id,name,created_at")
+      .order("created_at",{ascending:false}).limit(100));
+  } catch(error) {
+    renderWorkspaceLoadError();
+    throw error;
+  }
   state.organizations=organizations;
   if(!organizations.length) {
     state.organization=null; state.workspace=null; state.workspaces=[];
@@ -110,8 +116,14 @@ async function loadOrganizationWorkspaces(preferredWorkspaceId=null) {
   if(!state.organization?.org_id) { renderSetup(); return; }
   const requestedOrgId=state.organization.org_id;
   const selectionSequence=++workspaceSelectionSequence;
-  const workspaces=await query(neon.from("workspaces").select("workspace_id,org_id,name,slug,timezone,created_at")
-    .eq("org_id",requestedOrgId).order("created_at",{ascending:true}).limit(100));
+  let workspaces;
+  try {
+    workspaces=await query(neon.from("workspaces").select("workspace_id,org_id,name,slug,timezone,created_at")
+      .eq("org_id",requestedOrgId).order("created_at",{ascending:true}).limit(100));
+  } catch(error) {
+    if(selectionSequence===workspaceSelectionSequence&&state.organization?.org_id===requestedOrgId) renderWorkspaceLoadError();
+    throw error;
+  }
   if(selectionSequence!==workspaceSelectionSequence||state.organization?.org_id!==requestedOrgId) return;
   state.workspaces=workspaces;
   if(!workspaces.length) {
@@ -140,12 +152,7 @@ async function loadWorkspaceData() {
         .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200))
     ]);
   } catch(error) {
-    if(loadSequence===workspaceLoadSequence) {
-      state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[];
-      state.monitorEvents=[]; state.monitorMembers=[]; state.currentMemberRole=""; state.recordCount=0;
-      syncWorkspaceSelectors(); syncWorkspaceIdentity();
-      $("workspaceContent").innerHTML='<div class="ag-section-card ag-workspace-load-error" role="alert"><span class="ag-kicker">WORKSPACE DATA UNAVAILABLE</span><h3>We could not load this workspace.</h3><p>Nothing from another workspace will be shown here. Check your connection or access, then try again.</p><button class="ag-button ag-button-primary" data-action="retry-workspace-load" type="button">Try again →</button></div>';
-    }
+    if(loadSequence===workspaceLoadSequence) renderWorkspaceLoadError();
     throw error;
   }
   if(loadSequence!==workspaceLoadSequence) return;
@@ -200,6 +207,12 @@ async function switchWorkspace(workspaceId) {
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadWorkspaceData();
   if(state.workspace?.workspace_id===next.workspace_id) toast("Switched to "+next.name+".");
+}
+function renderWorkspaceLoadError() {
+  state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[];
+  state.monitorEvents=[]; state.monitorMembers=[]; state.currentMemberRole=""; state.recordCount=0;
+  syncWorkspaceSelectors(); syncWorkspaceIdentity();
+  $("workspaceContent").innerHTML='<div class="ag-section-card ag-workspace-load-error" role="alert"><span class="ag-kicker">WORKSPACE DATA UNAVAILABLE</span><h3>We could not load this workspace.</h3><p>Nothing from another workspace will be shown here. Check your connection or access, then try again.</p><button class="ag-button ag-button-primary" data-action="retry-workspace-load" type="button">Try again →</button></div>';
 }
 function renderSetup() {
   showSection("setup");
@@ -1909,7 +1922,7 @@ function handleClick(event) {
   const action=event.target.closest("[data-action]");
   if(!action)return;
   const name=action.dataset.action;
-  if(name==="retry-workspace-load")loadWorkspaceData().catch(error=>toast(error.message||"Could not load this workspace.",true));
+  if(name==="retry-workspace-load")loadWorkspace().catch(error=>toast(error.message||"Could not load this workspace.",true));
   if(name==="go-clients")navTo("clients");
   if(name==="go-data")navTo("data");
   if(name==="go-reports")navTo("reports");
