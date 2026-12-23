@@ -95,7 +95,10 @@ function parseCSV(text) {
   }
 
   const dataLineNumbers = lineNumbers.slice(1);
-  const records = rows.filter(row => row.some(value => String(value).trim() !== "")).map((row, index) => {
+  const records = [];
+  const recordLineNumbers = [];
+  rows.forEach((row, index) => {
+    if (!row.some(value => String(value).trim() !== "")) return;
     const line = dataLineNumbers[index] ?? index + 2;
     if (row.length > headers.length) {
       throw new Error("CSV row " + line + " contains more values than the header.");
@@ -104,14 +107,11 @@ function parseCSV(text) {
     headers.forEach((header, column) => {
       item[header] = String(row[column] ?? "").trim();
     });
-    return item;
+    records.push(item);
+    recordLineNumbers.push(line);
   });
   Object.defineProperty(records, "headers", { value: headers, enumerable: false });
-  Object.defineProperty(records, "lineNumbers", {
-    value: rows.map((row, index) => lineNumbers.slice(1)[index] ?? index + 2)
-      .filter((line, index) => rows[index]?.some(value => String(value).trim() !== "")),
-    enumerable: false
-  });
+  Object.defineProperty(records, "lineNumbers", { value: recordLineNumbers, enumerable: false });
   return records;
 }
 function val(row,...keys) { for(const key of keys){if(row[key]!==undefined&&row[key]!=="")return row[key];} return ""; }
