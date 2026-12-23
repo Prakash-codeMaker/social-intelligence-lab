@@ -173,7 +173,7 @@ async function run() {
         throw new Error("Rule " + report.report_id + " uses a timezone outside the staging allowlist.");
       }
       const scheduleKey = monitoringScheduleKey(report.schedule_spec, now)
-        || (forceDueNow ? "forced:" + dateKeyForTimezone(schedule.timezone, now) : null);
+        || (forceDueNow ? schedule.cadence + ":" + dateKeyForTimezone(schedule.timezone, now) : null);
       if (!scheduleKey) {
         summary.rulesSkipped += 1;
         continue;
