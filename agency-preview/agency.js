@@ -336,6 +336,7 @@ async function createOrganizationAndWorkspace(form) {
   finally { setBusy(btn,false); }
 }
 function navTo(tab) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   activeCsvPreflight=null;csvPreflightSequence++;
   state.tab=tab;
   document.querySelectorAll(".ag-nav-item").forEach(btn=>{const active=btn.dataset.tab===tab;btn.classList.toggle("active",active);if(active)btn.setAttribute("aria-current","page");else btn.removeAttribute("aria-current");});
@@ -2327,6 +2328,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
 }
 
 async function openClientWorkflow(reportId) {
+  activeReportHistory=null;reportHistoryLoadSequence++;
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
   const panel=$("reportHistoryPanel");
