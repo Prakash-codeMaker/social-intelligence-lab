@@ -21,6 +21,7 @@ const mirrors = [
   ["agency.js", "src/agency.js"],
   ["client-workflow.js", "src/client-workflow.js"],
   ["world-land.js", "src/world-land.js"],
+  ["agency-premium.css", "src/agency-premium.css"],
   ["csv-preflight.js", "src/csv-preflight.js"],
   ["report-insights.js", "src/report-insights.js"],
   ["monitoring-engine.js", "src/monitoring-engine.js"],
