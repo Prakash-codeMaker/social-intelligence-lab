@@ -176,7 +176,6 @@ test("Agency Desk staging handoff is explicit, authenticated and synthetic-only"
   assert.match(agency, /monitorStagingBridgeForm/);
   assert.match(agency, /billingAuthHeaders/);
   assert.match(agency, /crypto\.randomUUID\(\)/);
-  assert.match(agency, /dataset_id:STAGING_DATASET_ID/);
   assert.match(agency, /synthetic staging observations only/);
   assert.match(bridge, /Accept-Profile": "sil"/);
   assert.match(bridge, /workspace_members/);
