@@ -647,6 +647,7 @@ test("record-use expiry parsing rejects impossible calendar dates and clock valu
   const asOf = "2026-01-01T00:00:00.000Z";
   for (const expires_at of [
     "2026-02-29",
+    "0100-02-29T00:00:00Z",
     "2026-02-31T00:00:00Z",
     "2026-12-23T24:00:00Z",
     "2026-12-23T12:60:00Z",
@@ -667,5 +668,13 @@ test("record-use expiry parsing rejects impossible calendar dates and clock valu
   assert.equal(
     assessRecordUseEligibility({ ...allowed, expires_at: "2026-12-23T12:00:00+05:30" }, { asOf }).eligible,
     true
+  );
+  assert.equal(
+    assessRecordUseEligibility(
+      { ...allowed, expires_at: "0400-02-29T00:00:00Z" },
+      { asOf: "0001-01-01T00:00:00.000Z" }
+    ).eligible,
+    true,
+    "year 0400 is a Gregorian leap year"
   );
 });
