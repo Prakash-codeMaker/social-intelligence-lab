@@ -1776,7 +1776,8 @@ function renderEvidenceNetwork(rows) {
       detail += " · Entity type: " + JSON.parse(item.id)[0];
     } else if (column.key === "metricGroups") {
       const parts = JSON.parse(item.id);
-      detail += " · Scope: " + parts[2] + " · Collection method: " + parts[3];
+      detail += " · Scope: " + parts[2] + " · Collection method: " + parts[3]
+        + " · Platform: " + parts[4] + " · Period: " + parts[5] + " to " + parts[6];
     } else {
       detail += " · Platform appearing in the selected evidence rows";
     }
