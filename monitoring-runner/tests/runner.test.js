@@ -468,3 +468,49 @@ test("an authorized colleague cannot read another user's staging request", async
   assert.equal(status.statusCode, 404);
   assert.equal(state.reports.length, 1);
 });
+
+
+test("dry-run reports planned alerts and runs without claiming writes or persisting audit events", async () => {
+  const state = { events: [], queries: [], poolCount: 0, endCount: 0 };
+  const summary = await runStagingMonitoring({
+    env: testEnvironment(),
+    argv: ["--dry-run"],
+    PoolClass: makeFakePoolClass(state),
+    now: new Date("2026-12-23T04:45:00.000Z"),
+    logger: { log() {} }
+  });
+
+  assert.equal(summary.dryRun, true);
+  assert.equal(summary.rulesDue, 1);
+  assert.equal(summary.alertsWritten, 0);
+  assert.equal(summary.alertsWouldWrite, 1);
+  assert.equal(summary.runsWritten, 0);
+  assert.equal(summary.runsWouldWrite, 1);
+  assert.equal(summary.alertsDeduplicated, 0);
+  assert.equal(state.events.length, 0);
+  assert.equal(state.endCount, 1);
+});
+
+test("overlapping scheduled invocations produce one alert, one completed run and one bootstrap event", async () => {
+  const state = { events: [], queries: [], poolCount: 0, endCount: 0 };
+  const PoolClass = makeFakePoolClass(state);
+  const options = {
+    env: testEnvironment(),
+    PoolClass,
+    now: new Date("2026-12-23T04:45:00.000Z"),
+    logger: { log() {} }
+  };
+
+  const [first, second] = await Promise.all([
+    runStagingMonitoring(options),
+    runStagingMonitoring(options)
+  ]);
+
+  assert.equal(state.events.filter(event => event.action === "monitoring.alert.detected").length, 1);
+  assert.equal(state.events.filter(event => event.action === "monitoring.run.completed").length, 1);
+  assert.equal(state.events.filter(event => event.action === "monitoring.runner.bootstrap.completed").length, 1);
+  assert.equal(first.alertsWritten + second.alertsWritten, 1);
+  assert.equal(first.runsWritten + second.runsWritten, 1);
+  assert.equal(state.poolCount, 2);
+  assert.equal(state.endCount, 2);
+});
