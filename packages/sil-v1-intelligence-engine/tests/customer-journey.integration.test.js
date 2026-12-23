@@ -339,7 +339,7 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   const importBlock = agency.slice(importStart, importEnd);
   assert.match(importBlock, /org_id:context\.orgId,workspace_id:context\.workspaceId/);
   assert.match(importBlock, /preflight\.context[\s\S]*?assertWorkspaceContext\(context\)/);
-  assert.match(importBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)\.eq\("dataset_id",dataset\.dataset_id\)/);
+  assert.match(importBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)\s*\.eq\("dataset_id",dataset\.dataset_id\)/);
   assert.match(importBlock, /neon\.from\("dataset_records"\)\.insert\(batch\)/);
   assert.match(importBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)\.eq\("import_id",importRow\.import_id\)/);
   assert.match(importBlock, /interrupted_by_workspace_change/);
