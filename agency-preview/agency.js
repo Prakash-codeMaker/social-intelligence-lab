@@ -370,8 +370,8 @@ async function submitMonitoringBridgeRule(form) {
       ...data,source_org_id:state.organization.org_id,source_workspace_id:state.workspace.workspace_id,
       runs:[],alerts:[]
     };
-    delete form.dataset.idempotencyKey;
     await fetchMonitoringBridgeRequest(data.request_id);
+    delete form.dataset.idempotencyKey;
     toast(data.idempotent_replay?"Existing staging request restored.":"Synthetic staging request queued.");
   } finally {
     setBusy(button,false);
