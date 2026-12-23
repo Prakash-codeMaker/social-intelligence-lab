@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-const root = new URL("../../../", import.meta.url);
-const read = path => readFile(new URL(path, root), "utf8");
-
 import {
   parseCompetitorNames,
   evaluateReportHistoryLinks,
@@ -22,6 +19,9 @@ import {
   buildAgencyOnboardingProgress,
   validateOutcomeRecord
 } from "../../../src/client-workflow.js";
+
+const root = new URL("../../../", import.meta.url);
+const read = path => readFile(new URL(path, root), "utf8");
 
 const base = {
   platform: "Instagram",
