@@ -146,6 +146,115 @@ export function reviewStatusForSnapshot(events = [], snapshotSha256 = "", { trun
   return { status: "approved", review };
 }
 
+function validTimestamp(value) {
+  const timestamp = Date.parse(value ?? "");
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+/**
+ * Returns whether a saved report has a current, approved, generated Evidence Passport.
+ * The generation event must reference the latest approval and no later data/report edit
+ * may have invalidated the reviewed snapshot.
+ */
+export function reportDeliveryStatus(report, events = [], imports = [], datasets = []) {
+  if (!report?.report_id) return "missing_report";
+
+  const related = events.filter(event => String(event?.target_id ?? "") === String(report.report_id));
+  const review = latestWorkflowReview(related);
+  if (!review) return "pending_review";
+  if (review.metadata.decision !== "approved") return "changes_requested";
+
+  const generated = related
+    .filter(event => event?.action === "report.passport.generated")
+    .sort((a, b) => String(b.occurred_at ?? "").localeCompare(String(a.occurred_at ?? "")))[0];
+  if (!generated) return "awaiting_generation";
+  if (String(generated.metadata?.review_event_id ?? "") !== String(review.audit_event_id ?? "")) {
+    return "review_changed";
+  }
+  if (generated.metadata?.partial === true || Number(generated.metadata?.record_count ?? 0) < 1) {
+    return "incomplete";
+  }
+
+  const generatedAt = validTimestamp(generated.occurred_at);
+  if (generatedAt === null) return "invalid_generation_record";
+
+  const datasetId = String(report.report_config?.dataset_id ?? "");
+  const dataset = datasets.find(item => String(item?.dataset_id ?? "") === datasetId);
+  if (!dataset) return "source_dataset_missing";
+
+  const changeTimestamps = [
+    report.updated_at,
+    dataset.updated_at,
+    ...imports
+      .filter(item => String(item?.dataset_id ?? "") === datasetId)
+      .map(item => item.created_at)
+  ].map(validTimestamp).filter(value => value !== null);
+
+  if (changeTimestamps.some(timestamp => timestamp > generatedAt)) {
+    return "evidence_changed";
+  }
+  return "generated_current";
+}
+
+/** Five-step onboarding only reaches 100% after a current reviewed report is generated. */
+export function buildAgencyOnboardingProgress({
+  clients = [], datasets = [], imports = [], reports = [], reportEvents = []
+} = {}) {
+  const clientReports = reports.filter(report =>
+    report?.report_config?.schema !== "sil/monitoring-rule/v1"
+  );
+  const hasCurrentGeneratedReport = clientReports.some(report =>
+    reportDeliveryStatus(report, reportEvents, imports, datasets) === "generated_current"
+  );
+
+  const steps = [
+    {
+      key: "client",
+      title: "Add your first client",
+      copy: "Create the client record that will own the reporting work.",
+      done: clients.length > 0,
+      action: "go-clients"
+    },
+    {
+      key: "dataset",
+      title: "Create a dataset",
+      copy: "Give the authorized aggregate export a clear scope and reporting period.",
+      done: datasets.length > 0,
+      action: "go-data"
+    },
+    {
+      key: "import",
+      title: "Import and validate a CSV",
+      copy: "Review accepted, duplicate and rejected rows before reporting.",
+      done: imports.some(item => item?.import_status === "completed"),
+      action: "go-data"
+    },
+    {
+      key: "brief",
+      title: "Save a report brief",
+      copy: "Choose a dataset and define the client question you want to answer.",
+      done: clientReports.length > 0,
+      action: "go-reports"
+    },
+    {
+      key: "delivery",
+      title: "Approve and generate the report",
+      copy: "Review the current evidence snapshot, record approval and generate its Evidence Passport.",
+      done: hasCurrentGeneratedReport,
+      action: "go-reports"
+    }
+  ];
+
+  const completedCount = steps.filter(step => step.done).length;
+  return {
+    steps,
+    completedCount,
+    total: steps.length,
+    percent: Math.round(completedCount / steps.length * 100),
+    hasCurrentGeneratedReport
+  };
+}
+
 export function validateOutcomeRecord(input = {}) {
   const outcome = String(input.outcome ?? "").trim();
   const metric = String(input.metric ?? "").trim();
