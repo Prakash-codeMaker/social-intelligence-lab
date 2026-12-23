@@ -1,28 +1,117 @@
 function parseCSV(text) {
-  const rows=[]; let row=[],field="",quoted=false;
-  for(let i=0;i<text.length;i++){
-    const c=text[i];
-    if(quoted){
-      if(c==='"'&&text[i+1]==='"'){field+='"';i++;}
-      else if(c==='"') quoted=false;
-      else field+=c;
-    } else if(c==='"') quoted=true;
-    else if(c===","){row.push(field);field="";}
-    else if(c==="\n"){row.push(field);rows.push(row);row=[];field="";}
-    else if(c!=="\r") field+=c;
+  if (typeof text !== "string") throw new TypeError("CSV content must be text.");
+  if (text.length > 5 * 1024 * 1024) throw new Error("CSV files are limited to 5 MB in this beta.");
+  if (text.includes("\0")) throw new Error("The CSV contains a null byte. Export it as plain UTF-8 CSV and try again.");
+
+  const rows = [];
+  const lineNumbers = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  let afterQuote = false;
+  let physicalLine = 1;
+  let rowStartLine = 1;
+
+  const finishField = () => {
+    row.push(field);
+    field = "";
+    afterQuote = false;
+  };
+  const finishRow = () => {
+    finishField();
+    rows.push(row);
+    lineNumbers.push(rowStartLine);
+    row = [];
+    physicalLine++;
+    rowStartLine = physicalLine;
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          quoted = false;
+          afterQuote = true;
+        }
+      } else if (c === "\r" || c === "\n") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        field += "\n";
+        physicalLine++;
+      } else {
+        field += c;
+      }
+      continue;
+    }
+
+    if (afterQuote) {
+      if (c === ",") {
+        finishField();
+      } else if (c === "\r" || c === "\n") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        finishRow();
+      } else if (c === " " || c === "\t") {
+        // Permit harmless horizontal whitespace between a closing quote and delimiter.
+      } else {
+        throw new Error("The CSV contains characters after a closing quote. Put the entire field inside double quotes.");
+      }
+      continue;
+    }
+
+    if (c === '"') {
+      if (field.length !== 0) {
+        throw new Error("The CSV contains a quote inside an unquoted field. Put the entire field inside double quotes.");
+      }
+      quoted = true;
+    } else if (c === ",") {
+      finishField();
+    } else if (c === "\r" || c === "\n") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      finishRow();
+    } else {
+      field += c;
+    }
   }
-  if(quoted) throw new Error("The CSV contains an unclosed quote.");
-  if(field.length||row.length){row.push(field);rows.push(row);}
-  const headers=(rows.shift()||[]).map(h=>h.replace(/^\uFEFF/,"").trim().toLowerCase());
-  if(!headers.length||headers.some(h=>!h)) throw new Error("CSV header row is missing or contains an empty column name.");
-  if(new Set(headers).size!==headers.length) throw new Error("CSV contains duplicate column names. Keep each header unique.");
-  const records=rows.filter(r=>r.some(v=>String(v).trim()!=="")).map((r,index)=>{
-    if(r.length>headers.length) throw new Error("CSV row "+(index+2)+" contains more values than the header.");
-    const item=Object.create(null);
-    headers.forEach((h,i)=>{item[h]=String(r[i]??"").trim();});
-    return item;
+
+  if (quoted) throw new Error("The CSV contains an unclosed quote.");
+  if (field.length || row.length || afterQuote) {
+    finishField();
+    rows.push(row);
+    lineNumbers.push(rowStartLine);
+  }
+
+  const headers = (rows.shift() || []).map((header, index) =>
+    (index === 0 ? header.replace(/^\uFEFF/, "") : header).trim().toLowerCase()
+  );
+  if (!headers.length || headers.some(header => !header)) {
+    throw new Error("CSV header row is missing or contains an empty column name.");
+  }
+  if (headers.length > 64) throw new Error("CSV files may contain no more than 64 columns.");
+  if (new Set(headers).size !== headers.length) {
+    throw new Error("CSV contains duplicate column names. Keep each header unique.");
+  }
+
+  const dataLineNumbers = lineNumbers.slice(1);
+  const records = [];
+  const recordLineNumbers = [];
+  rows.forEach((row, index) => {
+    if (!row.some(value => String(value).trim() !== "")) return;
+    const line = dataLineNumbers[index] ?? index + 2;
+    if (row.length > headers.length) {
+      throw new Error("CSV row " + line + " contains more values than the header.");
+    }
+    const item = Object.create(null);
+    headers.forEach((header, column) => {
+      item[header] = String(row[column] ?? "").trim();
+    });
+    records.push(item);
+    recordLineNumbers.push(line);
   });
-  Object.defineProperty(records,"headers",{value:headers,enumerable:false});
+  Object.defineProperty(records, "headers", { value: headers, enumerable: false });
+  Object.defineProperty(records, "lineNumbers", { value: recordLineNumbers, enumerable: false });
   return records;
 }
 function val(row,...keys) { for(const key of keys){if(row[key]!==undefined&&row[key]!=="")return row[key];} return ""; }
@@ -60,7 +149,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
   let longReportingPeriods=0,futureReportingPeriods=0,observationBeforePeriod=0,syntheticDemoRows=0;
   const today=new Date().toISOString().slice(0,10);
   for(let i=0;i<rawRows.length;i++){
-    const row=rawRows[i],line=i+2;
+    const row=rawRows[i],line=rawRows.lineNumbers?.[i]??i+2;
     const platform=val(row,"platform","platform_name").toLowerCase();
     const entityType=(val(row,"entity_type")||"other").toLowerCase();
     const entityName=val(row,"entity_name","brand","creator","topic");
