@@ -11,8 +11,8 @@ const stagingOrg="a1111111-1111-4111-8111-111111111111";
 const stagingWorkspace="b2222222-2222-4222-8222-222222222222";
 const stagingDataset="c3333333-3333-4333-8333-333333333333";
 
-const token=()=> {
- const payload={sub:subject,role:"authenticated",exp:4102444800};
+const token=(subjectValue=subject)=> {
+ const payload={sub:subjectValue,role:"authenticated",exp:4102444800};
  return "eyJhbGciOiJub25lIn0."+Buffer.from(JSON.stringify(payload)).toString("base64url")+".sig";
 };
 function response(){
@@ -61,20 +61,20 @@ function env(){return {
  SIL_MONITORING_BRIDGE_DB_NAME:"social_intelligence",
  SIL_SOURCE_DATA_API_URL:"https://data.example.test/social_intelligence/rest/v1"
 };}
-function fetchMember(role="workspace_admin"){
+function fetchMember(role="workspace_admin",subjectValue=subject,overrides={}){
  return async(url,init)=>{
   const u=new URL(url);
   assert.equal(u.pathname,"/social_intelligence/rest/v1/workspace_members");
   assert.equal(init.headers["Accept-Profile"],"sil");
   assert.equal(u.searchParams.get("org_id"),"eq."+org);
   assert.equal(u.searchParams.get("workspace_id"),"eq."+workspace);
-  assert.equal(u.searchParams.get("user_subject"),"eq."+subject);
-  assert.equal(init.headers.Authorization,"Bearer "+token());
-  return {ok:true,status:200,json:async()=>role?[{org_id:org,workspace_id:workspace,user_subject:subject,member_role:role}]:[]};
+  assert.equal(u.searchParams.get("user_subject"),"eq."+subjectValue);
+  assert.equal(init.headers.Authorization,"Bearer "+token(subjectValue));
+  return {ok:true,status:200,json:async()=>role?[{org_id:org,workspace_id:workspace,user_subject:subjectValue,member_role:role,...overrides}]:[]};
  };
 }
-function request(method="POST",body={},query={}){
- return {method,body,query,headers:{origin,authorization:"Bearer "+token(),"content-type":"application/json"}};
+function request(method="POST",body={},query={},subjectValue=subject){
+ return {method,body,query,headers:{origin,authorization:"Bearer "+token(subjectValue),"content-type":"application/json"}};
 }
 const body={org_id:org,workspace_id:workspace,idempotency_key:idempotency,rule_name:"Staging signal watch",threshold_percent:20,direction:"either",baseline_periods:3,minimum_sample_size:30,cadence:"daily",dataset_id:"caller-supplied-production-dataset"};
 
@@ -124,6 +124,42 @@ test("status lookup is workspace- and user-scoped",async()=>{
  assert.equal(status.statusCode,200);
  assert.equal(status.body.request_id,created.body.request_id);
  assert.equal(status.body.dataset,"synthetic staging observations only");
+});
+
+test("membership responses for a different organization or workspace are rejected before bridge database access",async()=>{
+ const state={rules:[],events:[],queries:[]};
+ const foreignOrgHandler=createMonitoringBridgeHandler({
+  env:env(),PoolClass:poolClass(state),
+  fetchImpl:fetchMember("analyst",subject,{org_id:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"})
+ });
+ const foreignOrg=response();await foreignOrgHandler(request("POST",body),foreignOrg);
+ assert.equal(foreignOrg.statusCode,403);
+
+ const foreignWorkspaceHandler=createMonitoringBridgeHandler({
+  env:env(),PoolClass:poolClass(state),
+  fetchImpl:fetchMember("analyst",subject,{workspace_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"})
+ });
+ const foreignWorkspace=response();await foreignWorkspaceHandler(request("POST",body),foreignWorkspace);
+ assert.equal(foreignWorkspace.statusCode,403);
+ assert.equal(state.queries.length,0);
+});
+
+test("a different authenticated workspace member cannot read another requester's staging status",async()=>{
+ const state={rules:[],events:[],queries:[]};
+ const creatorHandler=createMonitoringBridgeHandler({env:env(),PoolClass:poolClass(state),fetchImpl:fetchMember()});
+ const created=response();await creatorHandler(request("POST",body),created);
+ assert.equal(created.statusCode,202);
+
+ const otherSubject="55555555-5555-4555-8555-555555555555";
+ const otherHandler=createMonitoringBridgeHandler({
+  env:env(),PoolClass:poolClass(state),fetchImpl:fetchMember("analyst",otherSubject)
+ });
+ const hidden=response();
+ await otherHandler(request("GET",{},{
+  org_id:org,workspace_id:workspace,request_id:created.body.request_id
+ },otherSubject),hidden);
+ assert.equal(hidden.statusCode,404);
+ assert.deepEqual(hidden.body,{error:"Staging request not found."});
 });
 
 test("Neon Data API rejection of the JWT prevents any bridge database access",async()=>{
