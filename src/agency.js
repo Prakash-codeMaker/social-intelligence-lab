@@ -1627,13 +1627,11 @@ async function generateReport(reportId) {
     approval_scope:"exact_report_configuration_and_normalized_dataset_snapshot",
     approval_is_current:true
   };
-  let historySaved=false;
   try {
     await persistReportVersion(report,passport,result.rows,result.truncated,context);
-    historySaved=true;
   } catch(error) {
-    passport.report_version={report_id:report.report_id,version_number:null,history_persisted:false,history_storage:"unavailable"};
-    passport.verification.history_chain_sha256=null;
+    console.error("report_version_persistence_failed",error?.message||"unknown");
+    throw new Error("Report generation was stopped because its Evidence Passport could not be saved to the private workspace history. No report was downloaded. Check workspace access and try again.");
   }
   const workflowConfig=report.report_config||{};
   const competitorComparisons=buildCompetitorComparisons({
@@ -1645,8 +1643,7 @@ async function generateReport(reportId) {
   const html=buildReportHtml(report,dataset,client,result.rows,result.truncated,passport,competitorComparisons);
   assertWorkspaceContext(context);
   downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
-  if(historySaved)toast("Report generated. Passport and version "+passport.report_version.version_number+" recorded in private history.");
-  else toast("Report downloaded, but its private version-history entry could not be saved. Try again after checking your workspace connection.",true);
+  toast("Report generated. Passport and version "+passport.report_version.version_number+" recorded in private history.");
 }
 
 
