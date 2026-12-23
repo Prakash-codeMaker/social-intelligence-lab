@@ -1674,7 +1674,8 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
   const inserted=await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.passport.generated",target_type:"saved_report",target_id:report.report_id,metadata
-  }).select("audit_event_id").single());
+  }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
+  state.reportEvents.unshift(inserted);
   passport.report_version={report_id:report.report_id,version_number:versionNumber,
     previous_manifest_sha256:previousManifestSha256,chain_sha256:chainSha256,history_persisted:true,
     history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log"};
@@ -1904,7 +1905,7 @@ async function recordAnalystReview(form) {
     throw new Error("Synthetic demo observations cannot be approved for client delivery. Remove the fabricated rows, then rerun the evidence review.");
   }
   assertWorkspaceContext(context);
-  await query(neon.from("audit_events").insert({
+  const reviewEvent=await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.analyst.reviewed",target_type:"saved_report",target_id:reportId,
     metadata:{
@@ -1919,7 +1920,8 @@ async function recordAnalystReview(form) {
       matched_comparison_groups:comparisons.length,
       evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
     }
-  }).select("audit_event_id").single());
+  }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
+  state.reportEvents.unshift(reviewEvent);
   assertWorkspaceContext(context);
   await openClientWorkflow(reportId);
   toast(decision==="approved"?"Internal analyst approval recorded.":"Changes requested and recorded.");
