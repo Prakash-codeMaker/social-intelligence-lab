@@ -205,7 +205,7 @@ async function switchOrganization(organizationId) {
   if(!next||next.org_id===state.organization?.org_id) return;
   state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
-  state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
+  state.workspaces=[]; state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
   await loadOrganizationWorkspaces(null);
