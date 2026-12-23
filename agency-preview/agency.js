@@ -349,7 +349,7 @@ async function submitMonitoringBridgeRule(form) {
   const body={
     org_id:state.organization.org_id,
     workspace_id:state.workspace.workspace_id,
-    idempotency_key:crypto.randomUUID(),
+    idempotency_key:form.dataset.idempotencyKey||(form.dataset.idempotencyKey=crypto.randomUUID()),
     rule_name:String(fd.get("rule_name")||"Synthetic staging watch").trim(),
     threshold_percent:Number(fd.get("threshold_percent")),
     direction:String(fd.get("direction")||"either"),
@@ -370,6 +370,7 @@ async function submitMonitoringBridgeRule(form) {
       ...data,source_org_id:state.organization.org_id,source_workspace_id:state.workspace.workspace_id,
       runs:[],alerts:[]
     };
+    delete form.dataset.idempotencyKey;
     await fetchMonitoringBridgeRequest(data.request_id);
     toast(data.idempotent_replay?"Existing staging request restored.":"Synthetic staging request queued.");
   } finally {
