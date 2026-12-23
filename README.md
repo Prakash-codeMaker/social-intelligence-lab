@@ -25,7 +25,11 @@ The recovered production web app is a static HTML/ESM application with a small N
 
 For an initial local smoke test, serve the `src/` directory with a static server. The original application was deployed with Vercel-specific rewrites to a separately deployed research API host; those deployment aliases and project settings must be reviewed before using this repository as a Vercel production source.
 
-### Important
+#### Customer pilot
+
+The manual-first, invitation-only customer pilot is documented in [SIL_CUSTOMER_PILOT_RUNBOOK.md](./SIL_CUSTOMER_PILOT_RUNBOOK.md). It covers the authorized aggregate CSV workflow, evidence review, report generation, acceptance checks and capabilities that must remain disabled.
+
+## Important
 
 - Do not assume a preview overlay is already deployed to the production domain.
 - Do not enable social feed ingestion or billing merely by deploying this repository. Those functions have separate policy, environment and security gates.
