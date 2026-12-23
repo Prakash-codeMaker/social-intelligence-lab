@@ -96,7 +96,7 @@ test("import rejects overlong fields instead of silently truncating scope or pro
     const csv = [
       headers.join(","),
       headers.map(header => row[header]).join(",")
-    ].join("\\n");
+    ].join("\n");
     const result = await prepareCsvImport(csv, dataset, { metrics, organization, workspace });
     assert.equal(result.prepared.length, 0, field + " must not be silently shortened");
     assert.equal(result.rejectedRows[0].fields.includes(field), true);
