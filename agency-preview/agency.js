@@ -13,6 +13,8 @@ import {
 
 const AUTH_URL = "https://ep-billowing-wind-biexk7kx.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const DATA_API_URL = "https://ep-billowing-wind-biexk7kx.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
+const MONITORING_BRIDGE_URL = "https://sil-monitoring-staging-runner.vercel.app/api/monitoring-bridge";
+const MONITORING_BRIDGE_ENABLED = false;
 const neon = createClient({
   auth: { url: AUTH_URL },
   dataApi: { url: DATA_API_URL, options: { db: { schema: "sil" } } }
@@ -21,7 +23,7 @@ const neon = createClient({
 const state = {
   user: null, organization: null, workspace: null, sessionToken: "", tab: "overview",
   clients: [], datasets: [], metrics: [], imports: [], reports: [], sources: [],
-  monitorEvents: [], monitorMembers: [],
+  monitorEvents: [], monitorMembers: [], monitoringBridgeRequest: null,
   recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: ""
 };
 const $ = (id) => document.getElementById(id);
@@ -317,6 +319,63 @@ async function refreshMonitoringEvents() {
   state.monitorMembers=members;
   if(state.tab==="monitoring") $("workspaceContent").innerHTML=renderMonitoring();
 }
+async function getMonitoringBridgeHeaders(json=false) {
+  return billingAuthHeaders(json?{"Content-Type":"application/json"}:{});
+}
+async function fetchMonitoringBridgeRequest(requestId) {
+  if(!MONITORING_BRIDGE_ENABLED) throw new Error("The isolated staging bridge has not been deployed yet.");
+  if(!state.organization?.org_id||!state.workspace?.workspace_id) throw new Error("Select an authenticated workspace first.");
+  const headers=await getMonitoringBridgeHeaders(false);
+  const params=new URLSearchParams({
+    org_id:state.organization.org_id,
+    workspace_id:state.workspace.workspace_id,
+    request_id:requestId
+  });
+  const response=await fetch(MONITORING_BRIDGE_URL+"?"+params.toString(),{
+    method:"GET",headers,credentials:"omit",cache:"no-store"
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(data.error||"Could not read the staging request status.");
+  state.monitoringBridgeRequest={
+    ...data,source_org_id:state.organization.org_id,source_workspace_id:state.workspace.workspace_id
+  };
+  if(state.tab==="monitoring") $("workspaceContent").innerHTML=renderMonitoring();
+  return data;
+}
+async function submitMonitoringBridgeRule(form) {
+  if(!MONITORING_BRIDGE_ENABLED) throw new Error("The isolated staging bridge is not deployed yet. No request has been sent.");
+  if(!state.organization?.org_id||!state.workspace?.workspace_id) throw new Error("Select an authenticated workspace first.");
+  const fd=new FormData(form);
+  const body={
+    org_id:state.organization.org_id,
+    workspace_id:state.workspace.workspace_id,
+    idempotency_key:crypto.randomUUID(),
+    rule_name:String(fd.get("rule_name")||"Synthetic staging watch").trim(),
+    threshold_percent:Number(fd.get("threshold_percent")),
+    direction:String(fd.get("direction")||"either"),
+    baseline_periods:Number(fd.get("baseline_periods")||3),
+    minimum_sample_size:Number(fd.get("minimum_sample_size")||30),
+    cadence:String(fd.get("cadence")||"daily")
+  };
+  const button=form.querySelector('button[type="submit"]');
+  setBusy(button,true,"Sending synthetic rule…");
+  try {
+    const headers=await getMonitoringBridgeHeaders(true);
+    const response=await fetch(MONITORING_BRIDGE_URL,{
+      method:"POST",headers,body:JSON.stringify(body),credentials:"omit",cache:"no-store"
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error||"The synthetic staging request could not be submitted.");
+    state.monitoringBridgeRequest={
+      ...data,source_org_id:state.organization.org_id,source_workspace_id:state.workspace.workspace_id,
+      runs:[],alerts:[]
+    };
+    await fetchMonitoringBridgeRequest(data.request_id);
+    toast(data.idempotent_replay?"Existing staging request restored.":"Synthetic staging request queued.");
+  } finally {
+    setBusy(button,false);
+  }
+}
 function renderMonitoring() {
   const rules=getMonitoringRules();
   const alerts=latestMonitoringAlertEvents();
@@ -387,6 +446,15 @@ function renderMonitoring() {
       +'<div class="ag-section-card"><div class="ag-section-title"><h4>Ownership</h4><small>Workspace members only</small></div>'+assignmentForm+'</div>'
       +'<div class="ag-section-card"><div class="ag-section-title"><h4>Outcome feedback</h4><small>Append-only measurement history</small></div>'+outcomeForm+'</div></article>';
   };
+  const bridgeRequest=state.monitoringBridgeRequest
+    &&state.monitoringBridgeRequest.source_org_id===state.organization?.org_id
+    &&state.monitoringBridgeRequest.source_workspace_id===state.workspace?.workspace_id
+      ?state.monitoringBridgeRequest:null;
+  const bridgeRunCount=Array.isArray(bridgeRequest?.runs)?bridgeRequest.runs.length:0;
+  const bridgeAlertCount=Array.isArray(bridgeRequest?.alerts)?bridgeRequest.alerts.length:0;
+  const bridgeResult=bridgeRequest
+    ?'<div class="ag-monitor-review-note"><b>Staging request:</b> '+esc(bridgeRequest.rule_name||"Synthetic watch")+' · '+esc(bridgeRequest.status||"scheduled")+' · '+esc(bridgeRequest.schedule||"Schedule pending")+'<br><b>Runner history:</b> '+bridgeRunCount+' run(s), '+bridgeAlertCount+' alert(s)<br><small>Dataset: synthetic staging observations only · Request ID: '+esc(bridgeRequest.request_id||"")+'</small><p><button class="ag-button ag-button-quiet" data-action="refresh-monitoring-staging" data-id="'+esc(bridgeRequest.request_id||"")+'" type="button">Refresh staging status</button></p></div>'
+    :"";
   const recentRuns=state.monitorEvents.filter(event=>event.target_type==="monitoring_rule"&&event.action==="monitoring.run.completed").slice(0,8);
   const runRows=recentRuns.map(event=>{
     const m=event.metadata||{};
@@ -409,6 +477,18 @@ function renderMonitoring() {
       +'<label class="ag-field">Intended cadence<select name="cadence" class="ag-select"><option value="manual">Manual checks only</option><option value="daily">Daily · 09:00 workspace time</option><option value="weekly">Weekly · Monday 09:00 workspace time</option></select></label>'
       +'<div class="span-two ag-form-actions"><span class="ag-help">A rule compares the latest period with the median of the preceding periods, while keeping platform, unit, entity, scope, method and dimensions separate.</span><button class="ag-button ag-button-primary" type="submit">Save monitoring rule →</button></div>'
       +'</form>':empty("No dataset or metric available","Create a dataset and confirm the metric dictionary before configuring monitoring."))
+    +'</div>'
+    +'<div class="ag-section-card"><div class="ag-section-title"><h4>Isolated staging handoff</h4><small>Authenticated · synthetic only</small></div>'
+    +'<p class="ag-help">Send a controlled test rule from this signed-in workspace to the separate staging runner. The bridge verifies your workspace membership, but it never copies your datasets, customer observations, client names or production monitoring rules. The test uses only fabricated Instagram post-view periods and is limited to 10 requests per user per day.</p>'
+    +'<form id="monitorStagingBridgeForm" class="ag-inline-form">'
+    +'<label class="ag-field">Staging test name<input name="rule_name" maxlength="100" value="Synthetic trend watch" required></label>'
+    +'<label class="ag-field">Movement threshold (%)<input name="threshold_percent" type="number" min="0.1" max="500" step="0.1" value="20" required></label>'
+    +'<label class="ag-field">Direction<select name="direction" class="ag-select"><option value="either">Increase or decrease</option><option value="increase">Increase only</option><option value="decrease">Decrease only</option></select></label>'
+    +'<label class="ag-field">Baseline periods<input name="baseline_periods" type="number" min="2" max="6" step="1" value="3" required></label>'
+    +'<label class="ag-field">Minimum sample size<input name="minimum_sample_size" type="number" min="1" max="1000000" step="1" value="30" required></label>'
+    +'<label class="ag-field">Test cadence<select name="cadence" class="ag-select"><option value="daily">Daily · 09:00 India time</option><option value="weekly">Weekly · Monday 09:00 India time</option></select></label>'
+    +'<div class="span-two ag-form-actions"><span class="ag-help">'+(MONITORING_BRIDGE_ENABLED?"This submits a synthetic-only rule to the isolated staging runner.":"Bridge deployment pending. The submit control remains disabled until the isolated service is deployed.")+'</span><button class="ag-button ag-button-primary" type="submit" '+(MONITORING_BRIDGE_ENABLED?"":"disabled")+'>'+ (MONITORING_BRIDGE_ENABLED?"Send synthetic staging rule →":"Staging bridge not deployed")+'</button></div>'
+    +'</form>'+bridgeResult
     +'</div>'
     +'<div class="ag-section-card"><div class="ag-section-title"><h4>Saved watch rules</h4><small>'+rules.length+' rules</small></div>'
     +(rules.length?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Rule</th><th>Dataset</th><th>Movement</th><th>Cadence</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+ruleRows+'</tbody></table></div>':empty("No monitoring rules yet","Create a rule to start building a durable, workspace-scoped signal history."))
@@ -1738,6 +1818,7 @@ function handleClick(event) {
   if(name==="go-data")navTo("data");
   if(name==="go-reports")navTo("reports");
   if(name==="run-monitoring-rule")runMonitoringRule(action.dataset.id).catch(e=>toast(e.message||"Monitoring check failed.",true));
+  if(name==="refresh-monitoring-staging")fetchMonitoringBridgeRequest(action.dataset.id).then(()=>toast("Staging status refreshed.")).catch(e=>toast(e.message||"Could not refresh staging status.",true));
   if(name==="pause-monitoring-rule")setMonitoringRulePaused(action.dataset.id,true).catch(e=>toast(e.message||"Could not pause rule.",true));
   if(name==="resume-monitoring-rule")setMonitoringRulePaused(action.dataset.id,false).catch(e=>toast(e.message||"Could not resume rule.",true));
   if(name==="review-monitoring-alert")recordMonitoringAlertAction(action.dataset.id,"reviewed").catch(e=>toast(e.message||"Could not record review.",true));
@@ -1755,7 +1836,7 @@ function handleClick(event) {
 document.addEventListener("click",handleClick);
 document.addEventListener("submit",async event=>{
   const form=event.target;
-  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
+  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
   event.preventDefault();
   try {
     if(form.id==="authForm") {
@@ -1799,6 +1880,7 @@ document.addEventListener("submit",async event=>{
       setBusy(btn,false);
     } else if(form.id==="reportForm") await createReport(form);
     else if(form.id==="monitorRuleForm") await createMonitoringRule(form);
+    else if(form.id==="monitorStagingBridgeForm") await submitMonitoringBridgeRule(form);
     else if(form.id==="analystReviewForm") await recordAnalystReview(form);
     else if(form.id==="outcomeForm") await recordOutcome(form);
     else if(form.dataset.monitoringForm==="assignment") await recordMonitoringAssignment(form);
