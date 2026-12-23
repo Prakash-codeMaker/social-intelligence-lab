@@ -132,6 +132,42 @@ const IMPORT_RIGHTS_STATUSES = new Set([
 ]);
 const IMPORT_PERMITTED_USES = ["workspace_analysis", "client_reporting"];
 
+const DATASET_EXPORT_HEADERS = [
+  "platform","entity_type","entity_name","entity_key","topic_key","metric_key","metric_value","metric_unit",
+  "period_start","period_end","observed_at","sample_size","data_scope","rights_status","permitted_uses",
+  "license_reference","expires_at","raw_content_retained","source_reference",
+  "geo_country_code","geo_country_name","geo_admin1_name","geo_admin1_code","geo_locality_name",
+  "geo_latitude","geo_longitude","geo_precision","geo_source_type","geo_source_reference",
+  "geo_observed_at","geo_usage_permission"
+];
+
+export function buildDatasetExportCsv(rows = []) {
+  if (!Array.isArray(rows)) throw new TypeError("Dataset export rows must be an array");
+  const quote = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  const exported = rows.map(row => {
+    const geography = row?.dimensions?.geography || {};
+    const values = {
+      ...row,
+      permitted_uses: Array.isArray(row?.permitted_uses) ? row.permitted_uses.join(";") : "",
+      raw_content_retained: row?.raw_content_retained === false ? "false" : String(row?.raw_content_retained ?? ""),
+      geo_country_code: geography.country_code,
+      geo_country_name: geography.country_name,
+      geo_admin1_name: geography.admin1_name,
+      geo_admin1_code: geography.admin1_code,
+      geo_locality_name: geography.locality_name,
+      geo_latitude: geography.latitude,
+      geo_longitude: geography.longitude,
+      geo_precision: geography.precision,
+      geo_source_type: geography.source_type,
+      geo_source_reference: geography.source_reference,
+      geo_observed_at: geography.observed_at,
+      geo_usage_permission: geography.usage_permission
+    };
+    return DATASET_EXPORT_HEADERS.map(header => quote(values[header])).join(",");
+  });
+  return [DATASET_EXPORT_HEADERS.join(","), ...exported].join("\n") + "\n";
+}
+
 function parseImportedPermittedUses(value) {
   const raw = String(value ?? "").trim().toLowerCase();
   if (!raw) return { uses: ["workspace_analysis"], defaulted: true, problem: null };
@@ -153,6 +189,18 @@ function parseImportedPermittedUses(value) {
     defaulted: false,
     problem: null
   };
+}
+
+function parseImportedRawContentRetained(value) {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (!raw) return { retained: false, defaulted: true, problem: null };
+  if (["false", "0", "no"].includes(raw)) {
+    return { retained: false, defaulted: false, problem: null };
+  }
+  if (["true", "1", "yes"].includes(raw)) {
+    return { retained: true, defaulted: false, problem: "raw_content_retained must be false; raw-content records are not accepted by this aggregate import" };
+  }
+  return { retained: null, defaulted: false, problem: "raw_content_retained must be false or blank" };
 }
 
 function normalizeImportedExpiry(value) {
@@ -190,7 +238,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
   if(rawRows.length>2000) throw new Error("This beta supports up to 2,000 rows per import.");
   if(!dataset?.dataset_id||!organization?.org_id||!workspace?.workspace_id) throw new Error("Select a valid dataset and workspace.");
   const metricKeys=new Set(metrics.map(m=>m.metric_key));
-  const knownColumns=new Set(["platform","platform_name","entity_type","entity_name","brand","creator","topic","entity_key","topic_key","metric_key","metric_value","value","metric_unit","unit","period_start","date","period_end","observed_at","sample_size","data_scope","scope","source_reference","rights_status","permitted_uses","license_reference","expires_at","geo_country_code","geo_country_name","geo_admin1_name","geo_admin1_code","geo_locality_name","geo_latitude","geo_longitude","geo_precision","geo_source_type","geo_source_reference","geo_observed_at","geo_usage_permission"]);
+  const knownColumns=new Set(["platform","platform_name","entity_type","entity_name","brand","creator","topic","entity_key","topic_key","metric_key","metric_value","value","metric_unit","unit","period_start","date","period_end","observed_at","sample_size","data_scope","scope","source_reference","rights_status","permitted_uses","license_reference","expires_at","raw_content_retained","geo_country_code","geo_country_name","geo_admin1_name","geo_admin1_code","geo_locality_name","geo_latitude","geo_longitude","geo_precision","geo_source_type","geo_source_reference","geo_observed_at","geo_usage_permission"]);
   const unknownColumns=(rawRows.headers||[]).filter(header=>!knownColumns.has(header));
   const rawContentColumns=unknownColumns.filter(header=>/(caption|comment|post.?text|raw.?text|message|password|access.?token|email)/i.test(header));
   const entityTypes=new Set(["brand","product","creator","topic","campaign","content_group","audience_segment","other"]);
@@ -223,6 +271,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     const permittedUseResult=parseImportedPermittedUses(row.permitted_uses);
     const licenseReference=val(row,"license_reference");
     const expiryResult=normalizeImportedExpiry(row.expires_at);
+    const rawContentResult=parseImportedRawContentRetained(row.raw_content_retained);
     if(!platform){problems.push("platform is required");problemFields.push("platform");}
     if(!entityName){problems.push("entity_name is required");problemFields.push("entity_name");}
     if(!entityTypes.has(entityType)){problems.push("entity_type must be a supported value");problemFields.push("entity_type");}
@@ -240,6 +289,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     if(permittedUseResult.problem){problems.push(permittedUseResult.problem);problemFields.push("permitted_uses");}
     if(licenseReference.length>500){problems.push("license_reference must be 500 characters or fewer");problemFields.push("license_reference");}
     if(expiryResult.problem){problems.push(expiryResult.problem);problemFields.push("expires_at");}
+    if(rawContentResult.problem){problems.push(rawContentResult.problem);problemFields.push("raw_content_retained");}
     problems.push(...geographyResult.problems);
     problemFields.push(...geographyResult.fields);
     if(entityName.length>180){problems.push("entity_name must be 180 characters or fewer");problemFields.push("entity_name");}
@@ -278,12 +328,13 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
       coverage_note:"Customer-supplied aggregate metric; source coverage is not independently verified.",
       quality_score:null,rights_status:rightsStatus,permitted_uses:permittedUseResult.uses,
       license_reference:licenseReference||null,source_reference:sourceReference||null,
-      raw_content_retained:false,expires_at:expiryResult.value,
+      raw_content_retained:rawContentResult.retained,expires_at:expiryResult.value,
       dimensions:geographyResult.geography?{geography:geographyResult.geography}:{},
       quality_flags:{
         origin:"customer_upload",source_claims_unverified:true,
         rights_status_assertion:rawRightsStatus?"source_declared":"workspace_uploader_attested",
-        permitted_uses_assertion:permittedUseResult.defaulted?"workspace_import_default":"source_declared"
+        permitted_uses_assertion:permittedUseResult.defaulted?"workspace_import_default":"source_declared",
+        raw_content_retained_assertion:rawContentResult.defaulted?"workspace_import_default_false":"source_declared_false"
       }
     };
     normalized.record_fingerprint=await sha256(JSON.stringify(normalized));
