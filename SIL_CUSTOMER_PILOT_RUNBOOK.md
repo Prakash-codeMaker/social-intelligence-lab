@@ -225,6 +225,25 @@ After each session:
 
 A deletion request remains pending until an authorized operator follows the documented manual process in [the data lifecycle contract](./packages/sil-v1-intelligence-engine/docs/data-lifecycle.md). Before calling a request complete, the operator must inspect dataset records, import metadata, linked reports, Evidence Passport/version events, source references, local report downloads, backups and any external copies within SIL's control. Keep only the audit evidence that the agreed retention schedule and applicable requirements permit. Do not use an unverified UI status or a database cascade alone as proof of complete erasure.
 
+## Database lifecycle acceptance gates
+
+Before the first customer dataset is created in the isolated pilot:
+
+- [ ] Apply `20261225_database_lifecycle_enforcement_hardening.sql` to the isolated `sil-agency-desk-pilot` Neon branch only, through the authorized database path. Do not apply it to production.
+- [ ] Verify the expected lifecycle triggers, function ownership, role grants and row-level security policies on that exact branch.
+- [ ] Run the acceptance checks as the `authenticated` role with real test-user JWT claims—not only as the database owner.
+- [ ] Verify that a workspace admin can configure retention and an editor/viewer cannot change or remove the policy.
+- [ ] Verify that an import gets its creation time and expiry from PostgreSQL, and that each imported observation stores the exact returned expiry timestamp.
+- [ ] Verify that authenticated users cannot alter import expiry/linkage fields or create imports without a valid retention policy.
+- [ ] Create a deletion request as a workspace admin; verify that imports and record writes fail closed while it is pending.
+- [ ] Verify that non-admin users cannot request/cancel deletion, authenticated users cannot mark deletion completed/rejected, and authenticated direct DELETE requests are rejected.
+- [ ] Verify that an operator cannot delete a dataset without a pending request, must remove observations and import metadata before the dataset row, and can record completion only after the database confirms those rows are absent.
+- [ ] Verify a valid cancellation references the current pending request and returns the dataset to the normal workflow.
+- [ ] Confirm that the normal Agency Desk import-status updates still work with the narrow column-level grants.
+- [ ] Remove the disposable test branch and retain only synthetic test evidence; no customer data is to be used for destructive lifecycle tests.
+
+The second-stage migration has passed on a disposable Neon copy, but has not yet been applied to the long-lived pilot branch. The long-lived pilot still has first-generation lifecycle triggers and no customer rows. Do not open the pilot until these database acceptance checks, the isolated Preview deployment and the remaining live workflow checks all pass.
+
 ## Known blockers before a wider launch
 
 - Current UI and API Preview deployments need to be aligned to the reviewed feature-branch commit and manually smoke-tested together.
