@@ -1,3 +1,13 @@
+export function findMissingIds(requestedIds, resolvedIds) {
+  if (!Array.isArray(requestedIds) || !Array.isArray(resolvedIds)) {
+    throw new TypeError("requestedIds and resolvedIds must be arrays");
+  }
+  const normalize = value => String(value ?? "").trim();
+  const requested = Array.from(new Set(requestedIds.map(normalize).filter(Boolean))).sort();
+  const resolved = new Set(resolvedIds.map(normalize).filter(Boolean));
+  return requested.filter(id => !resolved.has(id));
+}
+
 export function chunkUniqueIds(values, chunkSize = 100) {
   if (!Array.isArray(values)) throw new TypeError("values must be an array");
   if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 100) {
