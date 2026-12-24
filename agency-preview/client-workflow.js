@@ -351,6 +351,8 @@ export async function runApprovedReportDelivery({
   const reviewEvents = await loadReviewEvents(report.report_id, context);
   checkpoint();
 
+  const expiredRowsExcluded = Number.isSafeInteger(result.expiredRowsExcluded) && result.expiredRowsExcluded > 0
+    ? result.expiredRowsExcluded : 0;
   const snapshotHash = await buildSnapshotHash(report, dataset, result.rows);
   checkpoint();
 
@@ -412,7 +414,7 @@ export async function runApprovedReportDelivery({
 
   const artifact = await renderArtifact({
     report, dataset, client, rows: result.rows,
-    truncated: result.truncated === true, passport
+    truncated: result.truncated === true, expiredRowsExcluded, passport
   });
   checkpoint();
 
@@ -424,6 +426,7 @@ export async function runApprovedReportDelivery({
     datasetId: dataset.dataset_id,
     recordCount: result.rows.length,
     truncated: result.truncated === true,
+    expiredRowsExcluded,
     snapshotHash,
     reviewEventId: reviewState.review.audit_event_id || null,
     passport
