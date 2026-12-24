@@ -124,16 +124,19 @@ See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) f
 
 ### 4. Report brief and evidence review
 
-- Save one report brief with a specific business question, primary entity and (where appropriate) named competitors.
+- Save one report brief with a specific business question, an explicit inclusive start/end reporting window, primary entity and (where appropriate) named competitors.
 - Open Client workflow and check observation count, source and rights coverage, monthly movement, comparable dimensions and evidence gaps.
-- Confirm comparison rows are restricted to the same platform, metric, unit, scope, collection method and period.
-- Confirm missing periods are not replaced with zero and no causal or market-share conclusion is invented.
+- Confirm comparison rows are restricted to the same platform, metric, unit, scope, collection method and exact period.
+- Confirm only observations whose complete measurement periods fall inside the report window are included; boundary-spanning observations are excluded rather than prorated.
+- Confirm the generated report and Evidence Passport show both the requested reporting window and the observed record span.
+- Confirm missing months are flagged per entity across the requested window, including leading and trailing gaps, and are never treated as zero activity.
+- Confirm no causal or market-share conclusion is invented.
 - Record an analyst decision with substantive notes. Approval requires acknowledgement of source context, usage rights, limitations and comparison eligibility.
 
 ### 5. Report generation and handoff
 
 - Generate a report only after approval of the current complete dataset snapshot.
-- Confirm the downloaded HTML report includes the Evidence Passport, snapshot digest, scope and limitations.
+- Confirm the downloaded HTML report includes the Evidence Passport, snapshot digest, requested reporting window, observed record span, scope and limitations.
 - Confirm a private `report.passport.generated` audit event records the linked review event, dataset snapshot hash, version number and history-chain digest.
 - Import additional data or edit the brief, then confirm that the previous approval is treated as stale and a new review is required.
 - Do not describe the report as externally verified, digitally signed, causal or independently authenticated unless a separate process establishes that.
