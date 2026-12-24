@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
+import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -381,7 +382,7 @@ function clientOptions(includeAll=false) {
   return (includeAll?'<option value="">No specific client</option>':"")+state.clients.map(c=>'<option value="'+esc(c.client_id)+'">'+esc(c.name)+'</option>').join("");
 }
 function renderDataStudio() {
-  const dsRows=state.datasets.map(d=>'<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export up to 500 latest rows</button></td></tr>').join("");
+  const dsRows=state.datasets.map(d=>'<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records · CSV + JSON</button></td></tr>').join("");
   const importRows=state.imports.map(i=>{
     const datasetName=state.datasets.find(d=>d.dataset_id===i.dataset_id)?.name||"Dataset";
     const duplicateCount=Number(i.validation_report?.duplicate_rows_skipped||0);
@@ -1420,12 +1421,77 @@ function downloadFile(name,content,type) {
   const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
 async function exportDataset(datasetId) {
-  const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
-  const rows=await query(neon.from("dataset_records").select("platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,rights_status,collection_method,source_reference").eq("dataset_id",datasetId).order("period_start",{ascending:false}).limit(500));
-  const headers=["platform","entity_type","entity_name","entity_key","topic_key","metric_key","metric_value","metric_unit","period_start","period_end","observed_at","sample_size","data_scope","rights_status","collection_method","source_reference"];
-  const csv=[headers.join(","),...rows.map(r=>headers.map(h=>'"'+String(r[h]??"").replace(/"/g,'""')+'"').join(","))].join("\n");
-  downloadFile(slugify(dataset?.name||"dataset")+"-latest-500.csv",csv,"text/csv;charset=utf-8");
-  toast("Exported "+rows.length+" records with metric and source metadata.");
+  const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
+  if(!dataset)throw new Error("Dataset not found in the active workspace.");
+    const context=captureWorkspaceContext();
+  assertWorkspaceContext(context);
+  const pageOptions={pageSize:500,maxRecords:50000};
+  const rows=await loadAllDatasetRows({
+    ...pageOptions,
+    fetchPage:async(offset,size)=>{
+      assertWorkspaceContext(context);
+      const page=await query(neon.from("dataset_records")
+        .select(DATASET_EXPORT_FIELDS.join(","))
+        .eq("org_id",context.orgId)
+        .eq("workspace_id",context.workspaceId)
+        .eq("dataset_id",datasetId)
+        .order("record_id",{ascending:true})
+        .range(offset,offset+size-1));
+      assertWorkspaceContext(context);
+      return page;
+    }
+  });
+  const importBatches=await loadAllDatasetRows({
+    pageSize:200,maxRecords:50000,
+    fetchPage:async(offset,size)=>{
+      assertWorkspaceContext(context);
+      const page=await query(neon.from("dataset_imports")
+        .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,retention_expires_at,created_at,completed_at")
+        .eq("org_id",context.orgId)
+        .eq("workspace_id",context.workspaceId)
+        .eq("dataset_id",datasetId)
+        .order("import_id",{ascending:true})
+        .range(offset,offset+size-1));
+      assertWorkspaceContext(context);
+      return page;
+    }
+  });
+  const sourceIds=Array.from(new Set(rows.map(row=>row.source_connection_id).filter(Boolean)));
+  const sourceConnections=sourceIds.length?await loadAllDatasetRows({
+    pageSize:200,maxRecords:50000,
+    fetchPage:async(offset,size)=>{
+      assertWorkspaceContext(context);
+      const page=await query(neon.from("source_connections")
+        .select("source_connection_id,platform,connector_key,source_mode,connection_status,permission_status,permitted_uses,permission_reviewed_at,retention_days,created_at")
+        .eq("org_id",context.orgId)
+        .eq("workspace_id",context.workspaceId)
+        .in("source_connection_id",sourceIds)
+        .order("source_connection_id",{ascending:true})
+        .range(offset,offset+size-1));
+      assertWorkspaceContext(context);
+      return page;
+    }
+  }):[];
+  const metricKeys=new Set(rows.map(row=>row.metric_key).filter(Boolean));
+  const metricDefinitions=state.metrics.filter(metric=>metricKeys.has(metric.metric_key));
+  const client=state.clients.find(item=>item.client_id===dataset.client_id)||null;
+  const portable=await buildDatasetExportPackage({
+    organization:state.organization,
+    workspace:state.workspace,
+    dataset,
+    client,
+    rows,
+    importBatches,
+    sourceConnections,
+    metricDefinitions,
+    exportedAt:new Date().toISOString()
+  });
+  assertWorkspaceContext(context);
+  const baseName=slugify(dataset.name||"dataset");
+  const csv=buildDatasetExportCsv(rows);
+  downloadFile(baseName+"-complete.csv",csv,"text/csv;charset=utf-8");
+  downloadFile(baseName+".sil-dataset.json",JSON.stringify(portable,null,2),"application/json;charset=utf-8");
+  toast("Complete export ready: "+rows.length.toLocaleString("en-IN")+" records, "+importBatches.length+" import batch(es), and a checksummed JSON archive. Verify it offline at /verify.html.");
 }
 
 async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
