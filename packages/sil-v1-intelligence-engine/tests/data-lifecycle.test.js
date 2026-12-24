@@ -178,13 +178,13 @@ test("pending deletion blocks import, report creation, review and generation in 
     return agency.slice(first, last);
   };
   assert.ok(section("async function importCSV(", "function downloadTemplate(")
-    .includes('assertDatasetNotPendingDeletion(dataset,"import new observations into it")'));
+    .includes('await assertDatasetNotPendingDeletion(dataset,"import new observations into it")'));
   assert.ok(section("async function createReport(", "function workflowNumber(")
-    .includes('assertDatasetNotPendingDeletion(ds,"create a report from it")'));
+    .includes('await assertDatasetNotPendingDeletion(ds,"create a report from it")'));
   assert.ok(section("async function openClientWorkflow(", "async function recordAnalystReview(")
-    .includes('assertDatasetNotPendingDeletion(dataset,"review this report")'));
+    .includes('await assertDatasetNotPendingDeletion(dataset,"review this report")'));
   assert.ok(section("async function generateReport(", "async function persistReportVersion(")
-    .includes('assertDatasetNotPendingDeletion(dataset,"generate a report from it")'));
+    .includes('await assertDatasetNotPendingDeletion(dataset,"generate a report from it")'));
 });
 
 test("protected dataset actions refresh current request state from the active tenant before proceeding", async () => {
