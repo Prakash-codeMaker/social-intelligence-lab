@@ -139,3 +139,24 @@ export function excludeExpiredObservations(rows, now = new Date().toISOString())
   }
   return { rows: active, expiredRowsExcluded: expiredCount };
 }
+
+export function buildDatasetDeletionCancellationMetadata({
+  dataset,
+  priorRequestEventId,
+  cancelledAt = new Date().toISOString()
+} = {}) {
+  if (!dataset?.dataset_id) throw new TypeError("A saved dataset is required.");
+  if (typeof priorRequestEventId !== "string" || !priorRequestEventId.trim()) {
+    throw new TypeError("The prior deletion request event ID is required.");
+  }
+  const timestamp = new Date(cancelledAt);
+  if (!Number.isFinite(timestamp.getTime())) throw new TypeError("A valid cancellation timestamp is required.");
+  return {
+    schema: DATASET_DELETION_REQUEST_SCHEMA,
+    prior_request_event_id: priorRequestEventId.trim(),
+    cancelled_at: timestamp.toISOString(),
+    status: "cancelled",
+    execution_mode: "manual_operator_required",
+    note: "This cancellation records intent only. It does not reverse any deletion already performed by an operator."
+  };
+}
