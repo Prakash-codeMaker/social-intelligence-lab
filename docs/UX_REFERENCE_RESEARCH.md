@@ -153,3 +153,24 @@ A high click count is not success if users do not understand the product, comple
 - Do not add customer logos, testimonials, usage counts, or conversion claims until verified and authorized.
 - Keep production, staging, and demo data boundaries separate.
 - Test mobile, keyboard, focus, color contrast, empty, loading, error, and populated states—not only the default desktop view.
+
+
+## Applied homepage refresh — December 24, 2026
+
+The public homepage now applies the evidence-first and product-led principles above:
+
+- Replaces the decorative stock-photo / 3D hero composition with an Agency Desk preview, so visitors can see the actual workflow before creating an account.
+- Uses the existing fictional Northstar demo figures and labels the entire preview as fictional sample data. It does not imply a live platform connection, real customer results or verified market outcomes.
+- Makes the no-sign-up interactive demo the primary action and private workspace creation the secondary action.
+- Shows source references, metric definitions, comparability review and snapshot-bound report readiness as the product's current evidence workflow.
+- Corrects malformed Open Graph and Twitter image URLs and removes the now-unneeded hero-image preload.
+
+The preview reuses the existing demo's declared values (03 clients, 04 datasets, 126 illustrative observations, 05 reports and the 1,250 → 1,410 post-view example). These remain illustrative, not proof of customer performance.
+
+### Measurement hypothesis
+
+The design hypothesis is that a concrete product preview and a low-friction demo entry will help qualified agency visitors understand SIL faster than an abstract visual hero. This is not a conversion claim. Validate it using privacy-safe counts for landing visits, demo starts/completions, workspace creation starts, first imports and completed evidence reviews. Do not collect CSV contents or customer report data in analytics.
+
+### Release boundary
+
+This change is isolated to the public homepage source and its new stylesheet on the staging branch. It does not change authentication, customer data, report generation, evidence approval, production routing or billing. Desktop/mobile visual QA remains a release gate; do not promote or describe this as deployed until the protected staging preview is built and inspected.
