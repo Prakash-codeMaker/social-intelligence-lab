@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import {
   parseEvidenceCsv,
   suggestEvidenceMapping,
   assessEvidenceCsv,
   formatEvidenceCheckMarkdown,
-  formatEvidenceDiagnosticsCsv
+  formatEvidenceDiagnosticsCsv,
+  createEvidenceReviewPack
 } from "../../../demo-preview/instant-evidence-check.mjs";
 
 const standardCsv = [
@@ -270,4 +272,40 @@ test("reclassifies earlier exact duplicates when a later value conflict invalida
   assert.equal(result.duplicateRows, 0);
   assert.equal(result.rejectedRows, 3);
   assert.equal(result.conflictingDuplicateRows, 3);
+});
+
+
+test("builds an integrity-checked analyst handoff with accepted aggregate rows and explicit delivery blockers", async () => {
+  const parsed = parseEvidenceCsv(standardCsv);
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  const pack = await createEvidenceReviewPack(
+    result,
+    { decisionQuestion: "Which weekly content format should we test next?" },
+    webcrypto
+  );
+  const { integrity, ...body } = pack;
+  const expectedDigest = Array.from(
+    new Uint8Array(await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(body)))),
+    byte => byte.toString(16).padStart(2, "0")
+  ).join("");
+
+  assert.equal(pack.schema_version, "sil.evidence-review-pack/1.0");
+  assert.equal(pack.workflow_status, "awaiting_analyst_review");
+  assert.equal(pack.decision.question, "Which weekly content format should we test next?");
+  assert.equal(pack.normalized_aggregate_observations.length, 2);
+  assert.equal(pack.assessment.accepted_unique_observations, 2);
+  assert.equal(pack.delivery_gate.analyst_review, "required");
+  assert.equal(pack.delivery_gate.client_delivery, "blocked_pending_analyst_review");
+  assert.equal(integrity.algorithm, "SHA-256");
+  assert.equal(integrity.digest, expectedDigest);
+  assert.match(JSON.stringify(pack), /export-001/);
+  assert.doesNotMatch(JSON.stringify(pack), /not-a-number/);
+  assert.doesNotMatch(JSON.stringify(pack), /PRIVATE_SOURCE_TOKEN/);
+});
+
+test("rejects analyst handoff generation when no completed assessment is supplied", async () => {
+  await assert.rejects(
+    createEvidenceReviewPack({ acceptedRows: 1 }, {}, webcrypto),
+    /Run the evidence check/
+  );
 });
