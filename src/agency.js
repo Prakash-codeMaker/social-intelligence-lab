@@ -1196,11 +1196,33 @@ function renderEvidencePackPreflight(preflight) {
   const issueHtml=errors.length
     ?'<div class="ag-preflight-alert hold"><b>'+errors.length+' record(s) need workspace-specific correction</b><span>'+errors.slice(0,8).map(esc).join("<br>")+'</span></div>'
     :'<div class="ag-preflight-alert"><b>Workspace preflight passed</b><span>Every accepted handoff observation passed the current workspace metric dictionary and required import checks.</span></div>';
-  const sourceDiagnostics=preflight.verified.recordDiagnostics.length;
+  const diagnostics=preflight.verified.recordDiagnostics;
+  const diagnosticStatuses=[
+    ["accepted_with_warnings","Accepted · follow-up",diagnostics.filter(item=>item.status==="accepted_with_warnings").length],
+    ["duplicate","Duplicate excluded",diagnostics.filter(item=>item.status==="duplicate").length],
+    ["conflicting_duplicate","Conflicting duplicate",diagnostics.filter(item=>item.status==="conflicting_duplicate").length],
+    ["rejected","Rejected",diagnostics.filter(item=>item.status==="rejected").length]
+  ];
+  const diagnosticCounts=diagnosticStatuses.filter(item=>item[2]>0).map(([status,label,count])=>
+    '<span class="ag-source-diagnostic-count '+status+'"><b>'+count+'</b> '+esc(label)+'</span>'
+  ).join("");
+  const diagnosticItems=diagnostics.slice(0,20).map(item=>
+    '<li class="ag-source-diagnostic '+item.status+'"><div class="ag-source-diagnostic-head"><b>Source row '+item.source_record_number+'</b><span>'+esc(diagnosticStatuses.find(row=>row[0]===item.status)?.[1]||item.status)+'</span></div>'+
+    '<ul>'+item.issues.map(issue=>'<li><b class="'+issue.severity+'">'+esc(issue.issue)+'</b><span>'+esc(issue.recommended_action)+'</span></li>').join("")+'</ul></li>'
+  ).join("");
+  const diagnosticPanel=diagnostics.length
+    ?'<details class="ag-source-diagnostics"><summary><b>Inspect source preflight diagnostics</b><span>'+diagnostics.length+' row(s) · value-free reasons</span></summary>'+
+      '<p>These are source-side preflight findings. They do not reveal source-cell values. Accepted rows with warnings remain eligible for workspace preflight; duplicate, conflicting and rejected rows are not imported.</p>'+
+      '<div class="ag-source-diagnostic-counts">'+diagnosticCounts+'</div>'+
+      '<ol class="ag-source-diagnostic-list">'+diagnosticItems+'</ol>'+
+      (diagnostics.length>20?'<small class="ag-source-diagnostic-more">Showing the first 20 of '+diagnostics.length+' diagnostics. The downloaded source correction checklist contains the full row-level list.</small>':'')+
+      '</details>'
+    :'<p class="ag-preflight-note">The source handoff contains no row-level follow-up diagnostics.</p>';
   return '<div class="ag-preflight-summary"><div class="ag-preflight-heading"><div><b>Checksum verified · schema recognized</b><small>'+esc(pack.schema_version)+' · SHA-256 '+esc(preflight.verified.digest.slice(0,16))+'…</small></div><span class="ag-pill">LOCAL CHECK</span></div>'+
     (preflight.verified.decisionQuestion?'<div class="ag-preflight-decision"><b>Decision question</b><p>'+esc(preflight.verified.decisionQuestion)+'</p></div>':'')+
     '<div class="ag-preflight-stats">'+tileHtml+'</div>'+
-    '<p class="ag-preflight-note">Source handoff contains '+sourceDiagnostics+' value-free record diagnostic(s). Only accepted aggregate observations are mapped into the selected dataset. The package is not an approval, and this import does not create a report.</p>'+
+    '<p class="ag-preflight-note">Only accepted aggregate observations are mapped into the selected dataset. Source diagnostics are shown separately and do not import rejected or duplicate cell values. The package is not an approval, and this import does not create a report.</p>'+
+    diagnosticPanel+
     (sample?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Period</th></tr></thead><tbody>'+sample+'</tbody></table></div>':'')+
     issueHtml+
     (usable?'<label class="ag-preflight-confirm"><input type="checkbox" id="evidencePackReviewConfirmed"><span><b>I reviewed the handoff, its target dataset and the workspace-specific preflight. I am authorized to import these aggregate observations.</b><small>Imported permissions remain limited to workspace analysis. An analyst must separately review evidence and approve any client report.</small></span></label>':'<div class="ag-preflight-alert hold"><b>No importable observations</b><span>Choose a compatible target dataset or resolve the source data before importing.</span></div>')+

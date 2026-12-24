@@ -93,6 +93,84 @@ test("verifies a valid SIL review pack checksum and maps only accepted observati
   assert.doesNotMatch(csv, /Exact duplicate excluded/);
 });
 
+
+test("validates and returns only bounded value-free source diagnostics for analyst review", async () => {
+  const verified = await verifyEvidenceReviewPack(await createPack({
+    record_diagnostics: [
+      {
+        source_record_number: 3,
+        status: "duplicate",
+        raw_value: "must not be surfaced",
+        issues: [{
+          code: "EXACT_DUPLICATE",
+          severity: "info",
+          issue: "Exact duplicate excluded",
+          recommended_action: "Remove the repeated row.",
+          source_value: "must not be surfaced"
+        }]
+      },
+      {
+        source_record_number: 4,
+        status: "accepted_with_warnings",
+        issues: [{
+          code: "SOURCE_REFERENCE_MISSING",
+          severity: "warning",
+          issue: "Source reference is missing",
+          recommended_action: "Add a traceable source reference."
+        }]
+      }
+    ]
+  }), webcrypto);
+
+  assert.deepEqual(verified.recordDiagnostics, [
+    {
+      source_record_number: 3,
+      status: "duplicate",
+      issues: [{
+        code: "EXACT_DUPLICATE",
+        severity: "info",
+        issue: "Exact duplicate excluded",
+        recommended_action: "Remove the repeated row."
+      }]
+    },
+    {
+      source_record_number: 4,
+      status: "accepted_with_warnings",
+      issues: [{
+        code: "SOURCE_REFERENCE_MISSING",
+        severity: "warning",
+        issue: "Source reference is missing",
+        recommended_action: "Add a traceable source reference."
+      }]
+    }
+  ]);
+  assert.doesNotMatch(JSON.stringify(verified.recordDiagnostics), /must not be surfaced/);
+});
+
+test("rejects malformed, repeated or excessive source diagnostics", async () => {
+  const invalidSets = [
+    [{ source_record_number: 3, status: "approved", issues: [{ code: "X", severity: "info", issue: "x", recommended_action: "y" }] }],
+    [{ source_record_number: 3, status: "duplicate", issues: [{ code: "X", severity: "critical", issue: "x", recommended_action: "y" }] }],
+    [
+      { source_record_number: 3, status: "duplicate", issues: [{ code: "X", severity: "info", issue: "x", recommended_action: "y" }] },
+      { source_record_number: 3, status: "rejected", issues: [{ code: "Y", severity: "error", issue: "z", recommended_action: "fix" }] }
+    ]
+  ];
+  for (const diagnostics of invalidSets) {
+    await assert.rejects(verifyEvidenceReviewPack(await createPack({ record_diagnostics: diagnostics }), webcrypto));
+  }
+  await assert.rejects(
+    verifyEvidenceReviewPack(await createPack({
+      record_diagnostics: Array.from({ length: 5001 }, (_, index) => ({
+        source_record_number: index + 2,
+        status: "duplicate",
+        issues: [{ code: "EXACT_DUPLICATE", severity: "info", issue: "Duplicate", recommended_action: "Remove it." }]
+      }))
+    }), webcrypto),
+    /up to 5,000/
+  );
+});
+
 test("rejects a modified handoff body when the digest no longer matches", async () => {
   const pack = JSON.parse(await createPack());
   pack.decision.question = "A changed decision";
