@@ -364,3 +364,209 @@ export function formatEvidenceCheckMarkdown(result, fileName = "Local CSV") {
   );
   return lines.join("\n");
 }
+
+
+function escapeEvidenceHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[character]));
+}
+
+function initializeInstantEvidenceCheck() {
+  const byId = id => document.getElementById(id);
+  const fileInput = byId("evidenceCsvFile");
+  const mappingPanel = byId("evidenceMappingPanel");
+  const resultsPanel = byId("evidenceResults");
+  const mappingGrid = byId("evidenceMappingGrid");
+  const status = byId("evidenceUploadStatus");
+  if (!fileInput || !mappingPanel || !resultsPanel || !mappingGrid || fileInput.dataset.initialized === "true") return;
+  fileInput.dataset.initialized = "true";
+
+  let parsedFile = null;
+  let selectedFileName = "";
+  let activeMapping = {};
+  let latestAssessment = null;
+
+  const setStatus = (message, state = "default") => {
+    status.textContent = message;
+    status.dataset.state = state;
+  };
+
+  const resetCheck = () => {
+    parsedFile = null;
+    selectedFileName = "";
+    activeMapping = {};
+    latestAssessment = null;
+    fileInput.value = "";
+    byId("evidenceFileMeta").textContent = "No file selected yet.";
+    mappingPanel.hidden = true;
+    resultsPanel.hidden = true;
+    mappingGrid.replaceChildren();
+    byId("evidenceMappingTag").textContent = "REVIEW MAPPINGS";
+    setStatus("Select a CSV to begin. Nothing is imported into a workspace.");
+  };
+
+  const renderMappingFields = () => {
+    mappingGrid.innerHTML = evidenceFields.map(definition => {
+      const options = ['<option value="">Not mapped</option>']
+        .concat(parsedFile.headers.map((header, index) =>
+          '<option value="' + index + '"' + (activeMapping[definition.key] === index ? " selected" : "") + ">" +
+          escapeEvidenceHtml(header) + "</option>"
+        )).join("");
+      return '<div class="evidence-map-field"><label for="evidence-map-' + definition.key + '">' +
+        escapeEvidenceHtml(definition.label) + (definition.required ? ' <span class="required-note">Required</span>' : " · Optional") +
+        '</label><select id="evidence-map-' + definition.key + '" data-evidence-field="' + definition.key + '">' +
+        options + "</select></div>";
+    }).join("");
+    mappingGrid.querySelectorAll("[data-evidence-field]").forEach(select => {
+      select.addEventListener("change", () => {
+        const field = select.dataset.evidenceField;
+        activeMapping[field] = select.value === "" ? null : Number(select.value);
+      });
+    });
+  };
+
+  const renderAssessment = result => {
+    latestAssessment = result;
+    const stats = [
+      ["ROWS READ", result.rowCount, "Non-empty CSV rows"],
+      ["ACCEPTED", result.acceptedRows, "Unique normalized observations"],
+      ["DUPLICATES", result.duplicateRows, "Excluded from counts"],
+      ["REJECTED", result.rejectedRows, "Need correction"]
+    ];
+    byId("evidenceResultStats").innerHTML = stats.map(item =>
+      '<div class="evidence-stat"><small>' + item[0] + '</small><b>' + item[1] + '</b><span>' + item[2] + "</span></div>"
+    ).join("");
+
+    byId("evidenceReadinessLabel").textContent = result.readinessLabel;
+    byId("evidenceStatusTag").textContent = result.acceptedRows > 0
+      ? "ANALYST REVIEW REQUIRED"
+      : "NO USABLE EVIDENCE";
+
+    const seriesList = byId("evidenceSeriesList");
+    if (!result.comparableSeries.length) {
+      seriesList.innerHTML = '<div class="evidence-empty">No series with two matching periods were found in the selected fields.</div>';
+    } else {
+      seriesList.innerHTML = result.comparableSeries.map(series =>
+        '<div class="evidence-series-item"><b>' + escapeEvidenceHtml(series.label) + "</b><small>" +
+        series.periods + " distinct periods · " + escapeEvidenceHtml(series.unit) +
+        " · scope: " + escapeEvidenceHtml(series.scope) +
+        " · method: " + escapeEvidenceHtml(series.method) + "</small></div>"
+      ).join("");
+    }
+
+    const issueList = byId("evidenceIssueList");
+    if (!result.issues.length) {
+      issueList.innerHTML = '<div class="evidence-empty">No structural issues were detected in the selected fields. Analyst review is still required.</div>';
+    } else {
+      issueList.innerHTML = result.issues.map(issue =>
+        '<div class="evidence-issue-item" data-level="' + escapeEvidenceHtml(issue.level) + '"><b>' +
+        escapeEvidenceHtml(issue.label) + "</b><small>" + escapeEvidenceHtml(issue.detail) + "</small></div>"
+      ).join("");
+    }
+    resultsPanel.hidden = false;
+    resultsPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
+  const loadFile = async file => {
+    resetCheck();
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv" && file.type !== "application/vnd.ms-excel") {
+      setStatus("Please choose a .csv file. Other spreadsheet formats are not accepted by this preview.", "error");
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setStatus("This file is larger than 5 MB. Export a smaller, focused dataset and try again.", "error");
+      return;
+    }
+    if (file.size === 0) {
+      setStatus("The selected file is empty. Choose a non-empty CSV export.", "error");
+      return;
+    }
+    try {
+      const text = await file.text();
+      parsedFile = parseEvidenceCsv(text);
+      selectedFileName = file.name;
+      activeMapping = suggestEvidenceMapping(parsedFile);
+      byId("evidenceFileMeta").textContent = file.name + " · " +
+        parsedFile.dataRowCount.toLocaleString("en-IN") + " non-empty rows · " +
+        (file.size / 1024).toFixed(1) + " KB";
+      renderMappingFields();
+      mappingPanel.hidden = false;
+      setStatus("CSV parsed locally. Confirm the suggested column mapping, then run the evidence check.", "success");
+      if (parsedFile.sensitiveHeaders.length) {
+        setStatus("CSV parsed locally. Some headers look like raw text or personal/credential fields; those columns will not be used. Remove them from the export before sharing it with anyone.", "error");
+      }
+    } catch (error) {
+      parsedFile = null;
+      selectedFileName = "";
+      byId("evidenceFileMeta").textContent = file.name + " · could not be parsed";
+      mappingPanel.hidden = true;
+      setStatus(error instanceof Error ? error.message : "The CSV could not be read.", "error");
+    }
+  };
+
+  fileInput.addEventListener("change", event => loadFile(event.target.files?.[0]));
+  byId("runEvidenceCheck").addEventListener("click", () => {
+    if (!parsedFile) {
+      setStatus("Choose a CSV file before running the evidence check.", "error");
+      return;
+    }
+    try {
+      const result = assessEvidenceCsv(parsedFile, activeMapping);
+      if (result.mappingErrors) {
+        setStatus("Map the required fields before continuing: " + result.mappingErrors.join(", ") + ".", "error");
+        return;
+      }
+      renderAssessment(result);
+      setStatus("Evidence check complete. The normalized preview remains in this browser only.", "success");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "The evidence check could not be completed.", "error");
+    }
+  });
+  byId("clearEvidenceCheck").addEventListener("click", resetCheck);
+  byId("exportEvidenceSummary").addEventListener("click", () => {
+    if (!latestAssessment) return;
+    const markdown = formatEvidenceCheckMarkdown(latestAssessment, selectedFileName);
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "SIL-instant-evidence-check.md";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatus("Summary exported. It contains assessment counts and limitations, not the original CSV rows.", "success");
+  });
+
+  const dropTarget = fileInput.closest(".evidence-file-picker");
+  if (dropTarget) {
+    ["dragenter", "dragover"].forEach(eventName => dropTarget.addEventListener(eventName, event => {
+      event.preventDefault();
+      dropTarget.classList.add("is-dragging");
+    }));
+    ["dragleave", "drop"].forEach(eventName => dropTarget.addEventListener(eventName, event => {
+      event.preventDefault();
+      dropTarget.classList.remove("is-dragging");
+    }));
+    dropTarget.addEventListener("drop", event => {
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      fileInput.files = transfer.files;
+      loadFile(file);
+    });
+  }
+
+  resetCheck();
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeInstantEvidenceCheck, { once: true });
+  } else {
+    initializeInstantEvidenceCheck();
+  }
+}
