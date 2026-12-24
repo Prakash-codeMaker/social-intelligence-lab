@@ -762,3 +762,63 @@ body.agency-body{
 @media(prefers-reduced-motion:reduce){
   .ag-geography-map-controls button,.ag-geography-place,.ag-geography-marker circle{transition:none!important;transform:none!important}
 }
+
+
+/* Guided first-import workflow and explicit Passport verification handoff. */
+.ag-data-import-guide,.ag-passport-verifier-card{
+  margin:0 0 14px;padding:19px 20px;border:1px solid #dce4d8;border-radius:16px;
+  background:linear-gradient(145deg,#fffefa 0%,#f7f9f3 100%);
+}
+.ag-data-import-guide-head,.ag-passport-verifier-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+}
+.ag-data-import-guide-head h4,.ag-passport-verifier-heading h4{
+  margin:5px 0 3px;color:#2a4030;font:400 19px/1.15 Georgia,"Times New Roman",serif;letter-spacing:-.025em;
+}
+.ag-data-import-guide-head small,.ag-passport-verifier-heading small{
+  display:block;color:#7f8b7e;font-size:10px;line-height:1.5;
+}
+.ag-data-import-guide-head .ag-button,.ag-passport-verifier-card .ag-button{
+  flex:none;min-height:38px;padding:9px 13px;font-size:10px;
+}
+.ag-data-import-steps{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
+  margin:17px 0 0;padding:0;list-style:none;counter-reset:import-step;
+}
+.ag-data-import-steps li{
+  display:flex;align-items:flex-start;gap:10px;min-width:0;padding:13px;
+  border:1px solid #e4eae0;border-radius:11px;background:#fff;
+}
+.ag-data-import-step-index{
+  display:grid;place-items:center;width:25px;height:25px;flex:none;
+  border:1px solid #d4dfca;border-radius:8px;background:#eef3e8;color:#58764a;
+  font-size:8px;font-weight:900;letter-spacing:.05em;
+}
+.ag-data-import-steps b,.ag-data-import-steps small{display:block}
+.ag-data-import-steps b{color:#405744;font-size:10px;line-height:1.4}
+.ag-data-import-steps small{margin-top:5px;color:#788478;font-size:9px;line-height:1.55}
+.ag-data-import-guide-note{
+  margin:12px 0 0;padding:10px 12px;border:1px solid #e3e9df;border-radius:9px;
+  background:#f0f4eb;color:#748172;font-size:9px;line-height:1.6;
+}
+.ag-data-import-guide-note b{color:#4c624b}
+.ag-passport-verifier-card{margin-top:14px}
+.ag-passport-verifier-heading{align-items:flex-start}
+.ag-passport-verifier-card>p{max-width:900px;margin:13px 0;color:#6f7d70;font-size:10px;line-height:1.7}
+.ag-passport-verifier-limit{
+  margin:12px 0;padding:11px 13px;border:1px solid #eadfc7;border-radius:9px;
+  background:#faf6ec;color:#817354;font-size:9px;line-height:1.65;
+}
+.ag-passport-verifier-limit b{color:#76613b}
+.ag-passport-verifier-card .ag-button{display:inline-flex;align-items:center;gap:9px;margin-top:2px;text-decoration:none}
+@media(max-width:760px){
+  .ag-data-import-guide,.ag-passport-verifier-card{padding:15px}
+  .ag-data-import-guide-head{align-items:flex-start;flex-direction:column}
+  .ag-data-import-guide-head .ag-button{width:100%;justify-content:center}
+  .ag-data-import-steps{grid-template-columns:1fr;gap:8px;margin-top:13px}
+}
+@media(max-width:440px){
+  .ag-passport-verifier-heading{gap:8px}
+  .ag-passport-verifier-heading h4,.ag-data-import-guide-head h4{font-size:17px}
+  .ag-passport-verifier-heading .ag-pill{font-size:7px}
+}
