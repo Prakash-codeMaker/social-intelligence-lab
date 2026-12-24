@@ -17,7 +17,7 @@ export const evidenceFields = Object.freeze([
   { key: "collection_method", label: "Collection method", required: false, aliases: ["collection_method", "method", "measurement_method"] }
 ]);
 
-const SENSITIVE_HEADER = /(^|_)(caption|comment_text|post_text|message_text|raw_content|password|passwd|access_token|api_key|secret|email|email_address|phone|username|user_id|person_name)(_|$)/i;
+const SENSITIVE_HEADERS = new Set(["caption", "captions", "comment", "comment_text", "post_text", "message_text", "raw_content", "password", "passwd", "access_token", "api_key", "secret", "email", "email_address", "phone", "phone_number", "username", "user_id", "person_name"]);
 
 function normalizeHeader(value) {
   return String(value ?? "")
@@ -28,6 +28,10 @@ function normalizeHeader(value) {
     .replace(/[^a-z0-9_]/g, "")
     .replace(/_+/g, "_")
     .replace(/^_|_$/g, "");
+}
+
+function isSensitiveHeader(header) {
+  return SENSITIVE_HEADERS.has(normalizeHeader(header));
 }
 
 function isBlankRow(row) {
@@ -131,7 +135,7 @@ export function parseEvidenceCsv(input, options = {}) {
     normalizedHeaders,
     records,
     dataRowCount: records.length,
-    sensitiveHeaders: headers.filter(header => SENSITIVE_HEADER.test(header))
+    sensitiveHeaders: headers.filter(isSensitiveHeader)
   };
 }
 
@@ -214,8 +218,10 @@ export function assessEvidenceCsv(parsed, mapping) {
     }
 
     const platform = mappedValue(record, parsed.headers, mapping, "platform") || "unspecified";
-    const dataScope = mappedValue(record, parsed.headers, mapping, "data_scope") || "unspecified";
-    const collectionMethod = mappedValue(record, parsed.headers, mapping, "collection_method") || "unspecified";
+    const rawScope = mappedValue(record, parsed.headers, mapping, "data_scope");
+    const rawMethod = mappedValue(record, parsed.headers, mapping, "collection_method");
+    const dataScope = hasMeaningfulMetadata(rawScope) ? rawScope : "unspecified";
+    const collectionMethod = hasMeaningfulMetadata(rawMethod) ? rawMethod : "unspecified";
     const rawSourceReference = mappedValue(record, parsed.headers, mapping, "source_reference");
     const rawPermittedUses = mappedValue(record, parsed.headers, mapping, "permitted_uses");
     const sourceReference = hasMeaningfulMetadata(rawSourceReference) ? rawSourceReference : "";
@@ -394,6 +400,7 @@ function initializeInstantEvidenceCheck() {
   let selectedFileName = "";
   let activeMapping = {};
   let latestAssessment = null;
+  let loadSequence = 0;
 
   const setStatus = (message, state = "default") => {
     status.textContent = message;
@@ -401,6 +408,7 @@ function initializeInstantEvidenceCheck() {
   };
 
   const resetCheck = () => {
+    loadSequence += 1;
     parsedFile = null;
     selectedFileName = "";
     activeMapping = {};
@@ -479,7 +487,8 @@ function initializeInstantEvidenceCheck() {
   const loadFile = async file => {
     resetCheck();
     if (!file) return;
-    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv" && file.type !== "application/vnd.ms-excel") {
+    const sequence = loadSequence;
+    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") {
       setStatus("Please choose a .csv file. Other spreadsheet formats are not accepted by this preview.", "error");
       return;
     }
@@ -493,6 +502,7 @@ function initializeInstantEvidenceCheck() {
     }
     try {
       const text = await file.text();
+      if (sequence !== loadSequence) return;
       parsedFile = parseEvidenceCsv(text);
       selectedFileName = file.name;
       activeMapping = suggestEvidenceMapping(parsedFile);
@@ -506,6 +516,7 @@ function initializeInstantEvidenceCheck() {
         setStatus("CSV parsed locally. Some headers look like raw text or personal/credential fields; those columns will not be used. Remove them from the export before sharing it with anyone.", "error");
       }
     } catch (error) {
+      if (sequence !== loadSequence) return;
       parsedFile = null;
       selectedFileName = "";
       byId("evidenceFileMeta").textContent = file.name + " · could not be parsed";
