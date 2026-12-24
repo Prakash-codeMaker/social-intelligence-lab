@@ -262,7 +262,7 @@ test("reclassifies earlier exact duplicates when a later value conflict invalida
     "Meridian,views,10,views,2026-11-02,total,export",
     "Meridian,views,10,views,2026-11-02,total,export",
     "Meridian,views,12,views,2026-11-02,total,export"
-  ].join("\\n"));
+  ].join("\n"));
   const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
   const statuses = new Map(result.rowDiagnostics.map(entry => [entry.recordNumber, entry.status]));
 
