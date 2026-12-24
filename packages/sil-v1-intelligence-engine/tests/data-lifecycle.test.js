@@ -266,3 +266,11 @@ test("database lifecycle hardening makes expiry and deletion controls authoritat
   assert.match(migration, /BEFORE DELETE ON sil\.dataset_imports/);
   assert.match(migration, /BEFORE DELETE ON sil\.datasets/);
 });
+
+test("lifecycle migration grants only the columns needed by the Agency Desk", async () => {
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_database_lifecycle_enforcement_hardening.sql");
+  assert.ok(migration.includes("GRANT UPDATE (methodology) ON sil.datasets TO authenticated;"));
+  assert.ok(migration.includes("GRANT UPDATE (import_status, imported_rows, rejected_rows, completed_at, validation_report)"));
+  assert.ok(!migration.includes("GRANT UPDATE ON sil.datasets TO authenticated;"));
+  assert.ok(!migration.includes("GRANT UPDATE ON sil.dataset_imports TO authenticated;"));
+});
