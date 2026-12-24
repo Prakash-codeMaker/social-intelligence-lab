@@ -17,7 +17,7 @@ export const evidenceFields = Object.freeze([
   { key: "collection_method", label: "Collection method", required: false, aliases: ["collection_method", "method", "measurement_method"] }
 ]);
 
-const SENSITIVE_HEADER = /(caption|comment.?text|post.?text|message.?text|raw.?content|password|passwd|access.?token|api.?key|secret|email|phone|username|user.?id|person.?name)/i;
+const SENSITIVE_HEADER = /(^|_)(caption|comment_text|post_text|message_text|raw_content|password|passwd|access_token|api_key|secret|email|email_address|phone|username|user_id|person_name)(_|$)/i;
 
 function normalizeHeader(value) {
   return String(value ?? "")
@@ -32,6 +32,11 @@ function normalizeHeader(value) {
 
 function isBlankRow(row) {
   return row.every(value => String(value ?? "").trim() === "");
+}
+
+function hasMeaningfulMetadata(value) {
+  const text = String(value ?? "").trim();
+  return Boolean(text) && !/^(unknown|n\/?a|na|none|not available|not provided|unavailable|not permitted|no)$/i.test(text);
 }
 
 export function parseEvidenceCsv(input, options = {}) {
@@ -211,13 +216,15 @@ export function assessEvidenceCsv(parsed, mapping) {
     const platform = mappedValue(record, parsed.headers, mapping, "platform") || "unspecified";
     const dataScope = mappedValue(record, parsed.headers, mapping, "data_scope") || "unspecified";
     const collectionMethod = mappedValue(record, parsed.headers, mapping, "collection_method") || "unspecified";
-    const sourceReference = mappedValue(record, parsed.headers, mapping, "source_reference");
-    const permittedUses = mappedValue(record, parsed.headers, mapping, "permitted_uses");
+    const rawSourceReference = mappedValue(record, parsed.headers, mapping, "source_reference");
+    const rawPermittedUses = mappedValue(record, parsed.headers, mapping, "permitted_uses");
+    const sourceReference = hasMeaningfulMetadata(rawSourceReference) ? rawSourceReference : "";
+    const permittedUses = hasMeaningfulMetadata(rawPermittedUses) ? rawPermittedUses : "";
     const rawSampleSize = mappedValue(record, parsed.headers, mapping, "sample_size");
     let sampleSize = null;
     if (rawSampleSize) {
       const parsedSampleSize = parseNumeric(rawSampleSize);
-      if (parsedSampleSize !== null && parsedSampleSize > 0) sampleSize = parsedSampleSize;
+      if (parsedSampleSize !== null && Number.isInteger(parsedSampleSize) && parsedSampleSize > 0) sampleSize = parsedSampleSize;
       else invalidSampleSizeRows += 1;
     }
 
@@ -292,7 +299,8 @@ export function assessEvidenceCsv(parsed, mapping) {
   if (accepted.length && permittedUseRows < accepted.length) issues.push({ level: "warning", label: "Usage rights need review", detail: (accepted.length - permittedUseRows) + " accepted rows have no permitted-use note. This check does not establish legal permission." });
   if (accepted.length && scopeRows < accepted.length) issues.push({ level: "warning", label: "Data scope unspecified", detail: (accepted.length - scopeRows) + " accepted rows do not identify whether the values represent totals, samples or another scope." });
   if (accepted.length && methodRows < accepted.length) issues.push({ level: "warning", label: "Collection method unspecified", detail: (accepted.length - methodRows) + " accepted rows do not describe how the observations were collected or measured." });
-  if (accepted.length && sampleSizeRows < accepted.length) issues.push({ level: "info", label: "Sample size incomplete", detail: (accepted.length - sampleSizeRows) + " accepted rows do not provide a positive sample-size value." });
+  if (accepted.length && sampleSizeRows < accepted.length) issues.push({ level: "info", label: "Sample size incomplete", detail: (accepted.length - sampleSizeRows) + " accepted rows do not provide a positive integer sample-size value." });
+  if (invalidSampleSizeRows) issues.push({ level: "warning", label: "Invalid sample-size values", detail: invalidSampleSizeRows + " rows contain a sample size that is not a positive integer. The rows remain accepted, but sample size is unavailable for those observations." });
   if (unitConflictCount) issues.push({ level: "warning", label: "Unit conflicts detected", detail: unitConflictCount + " platform/metric groups use more than one unit. Keep them separate until the definitions are reconciled." });
   if (parsed.sensitiveHeaders?.length) issues.push({ level: "info", label: "Non-analysis columns ignored", detail: parsed.sensitiveHeaders.length + " headers look like raw text or personal/credential fields. They are excluded from the assessment and summary." });
   if (!accepted.length) issues.push({ level: "warning", label: "No usable observations", detail: "No rows passed the required-field and date checks. Correct the mapping or export and run the check again." });
