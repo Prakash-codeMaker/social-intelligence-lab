@@ -3,7 +3,7 @@ import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
-import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, calculateRetentionExpiry, applyRetentionExpiry, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata } from "./data-lifecycle.js";
+import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, calculateRetentionExpiry, applyRetentionExpiry, excludeExpiredObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata } from "./data-lifecycle.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -412,7 +412,10 @@ function renderDataStudio() {
     const datasetName=state.datasets.find(d=>d.dataset_id===i.dataset_id)?.name||"Dataset";
     const duplicateCount=Number(i.validation_report?.duplicate_rows_skipped||0);
     const statusClass=i.import_status==="completed"?"":"warn";
-    return '<tr><td><b>'+esc(i.file_name)+'</b><small>'+esc(datasetName)+' · '+formatDate(i.created_at)+'</small></td><td><span class="ag-pill '+statusClass+'">'+esc(i.import_status)+'</span></td><td>'+Number(i.imported_rows||0)+'</td><td>'+duplicateCount+'</td><td>'+Number(i.rejected_rows||0)+'</td></tr>';
+    const expiry=i.retention_expires_at?new Date(i.retention_expires_at):null;
+    const expiryPassed=expiry&&Number.isFinite(expiry.getTime())&&expiry.getTime()<=Date.now();
+    const expiryLabel=!expiry?"Not recorded":formatDate(i.retention_expires_at)+(expiryPassed?" · review due; not auto-deleted":"");
+    return '<tr><td><b>'+esc(i.file_name)+'</b><small>'+esc(datasetName)+' · '+formatDate(i.created_at)+'</small></td><td><span class="ag-pill '+statusClass+'">'+esc(i.import_status)+'</span></td><td>'+Number(i.imported_rows||0)+'</td><td>'+duplicateCount+'</td><td>'+Number(i.rejected_rows||0)+'</td><td>'+esc(expiryLabel)+'</td></tr>';
   }).join("");
   const handoffImportCard='<div class="ag-section-card ag-evidence-pack-import"><div class="ag-section-title"><div><h4>Import SIL analyst handoff</h4><small>Verified JSON · workspace-scoped import</small></div><span class="ag-pill">SHA-256 CHECK</span></div>'+
     (state.datasets.length
@@ -444,7 +447,7 @@ ${handoffImportCard}    <div class="ag-section-card"><div class="ag-section-titl
       ${dsRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Dataset</th><th>Client</th><th>Created</th><th>Retention</th><th>Actions</th></tr></thead><tbody>'+dsRows+'</tbody></table></div>':empty("No datasets yet","Create a customer-owned dataset before importing metrics.")}
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Import history</h4><small>${state.imports.length} recent jobs</small></div>
-      ${importRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>File / dataset</th><th>Status</th><th>Imported</th><th>Duplicates skipped</th><th>Rejected</th></tr></thead><tbody>'+importRows+'</tbody></table></div>':empty("No imports yet","Every upload will appear here with its accepted, duplicate and rejected row counts.")}
+      ${importRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>File / dataset</th><th>Status</th><th>Imported</th><th>Duplicates skipped</th><th>Rejected</th><th>Retention expiry</th></tr></thead><tbody>'+importRows+'</tbody></table></div>':empty("No imports yet","Every upload will appear here with its accepted, duplicate and rejected row counts.")}
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Metric dictionary</h4><small>Platform-specific definitions preserved</small></div>
       <div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Metric</th><th>Unit</th><th>Denominator</th><th>Cross-platform comparison</th></tr></thead><tbody>${state.metrics.map(m=>'<tr><td><b>'+esc(m.display_name)+'</b><small>'+esc(m.metric_key)+'</small></td><td>'+esc(m.unit_family)+'</td><td>'+esc(m.denominator||"—")+'</td><td><span class="ag-pill warn">Not assumed</span></td></tr>').join("")}</tbody></table></div>
@@ -1594,6 +1597,8 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
   const period=periodStart||periodEnd?validateReportPeriod(periodStart,periodEnd):null;
   const rows=[];
   const pageSize=500;
+  const reportReadAt=new Date().toISOString();
+  let expiredRowsExcluded=0;
   for(let offset=0;offset<cap;offset+=pageSize){
     let request=neon.from("dataset_records").select(fields)
       .eq("dataset_id",datasetId);
@@ -1606,10 +1611,12 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
       .order("period_start",{ascending:false})
       .order("observed_at",{ascending:false})
       .range(offset,Math.min(offset+pageSize,cap)-1));
-    rows.push(...page);
-    if(page.length<pageSize) return {rows,truncated:false};
+    const activePage=excludeExpiredObservations(page,reportReadAt);
+    rows.push(...activePage.rows);
+    expiredRowsExcluded+=activePage.expiredRowsExcluded;
+    if(page.length<pageSize) return {rows,truncated:false,expiredRowsExcluded,reportReadAt};
   }
-  return {rows,truncated:true};
+  return {rows,truncated:true,expiredRowsExcluded,reportReadAt};
 }
 
 function uniqueValues(values) {
@@ -1795,7 +1802,7 @@ function reportNumber(n) {
 function reportHtmlEscape(value) {
   return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
-function buildReportHtml(report,dataset,client,rows,truncated,passport,competitorComparisons=[]) {
+function buildReportHtml(report,dataset,client,rows,truncated,passport,competitorComparisons=[],expiredRowsExcluded=0) {
   const groups=new Map(),months=new Map(),platforms=new Set(),entities=new Set(),scopes=new Set(),methods=new Set(),rights=new Map();
   let sampleRows=0,sourceRows=0,syntheticDemoRows=0;
   let minDate="",maxDate="";
@@ -1834,6 +1841,9 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     expectedPeriodStart:report.report_config?.report_period_start||"",
     expectedPeriodEnd:report.report_config?.report_period_end||""
   });
+  const expiryReviewHtml=expiredRowsExcluded>0
+    ? '<div class="review-warning review"><b>Expired observations excluded</b><span>'+Number(expiredRowsExcluded).toLocaleString("en-IN")+' observation(s) were excluded because their recorded retention deadline had passed. They remain stored and require separate operator review; no automatic purge has run.</span></div>'
+    : "";
   const coverageHtml=insights.fields.map(item=>{
     const width=item.percent===null?0:item.percent;
     const label=item.percent===null?"No rows":item.percent+"%";
@@ -1862,7 +1872,7 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     const sparkline='<div class="movement-sparkline" role="img" aria-label="Monthly means for '+h(item.entityName)+' on '+h(item.platform)+' from '+h(item.firstMonth)+' to '+h(item.latestMonth)+'">'+bars+'</div>';
     return '<tr><td><b>'+h(metricNames.get(item.metricKey)||item.metricKey)+'</b><small>'+h(item.entityName)+' / '+h(item.platform)+' / '+h(item.scope)+'</small></td><td>'+h(item.firstMonth)+' to '+h(item.latestMonth)+'</td><td>'+sparkline+'</td><td>'+reportNumber(item.startMean)+' '+h(item.unit)+' to '+reportNumber(item.latestMean)+' '+h(item.unit)+'</td><td><b>'+h(delta)+'</b><small>'+h(change)+' relative change</small></td><td>'+item.startCount+' to '+item.latestCount+'</td></tr>';
   }).join("");
-  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div><div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
+  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div>'+expiryReviewHtml+'<div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
   const aggregateHtml=groupRows.map((g,index)=>'<tr><td>'+h(g.platform)+'</td><td>'+h(metricNames.get(g.metric)||g.metric)+'</td><td>'+h(g.scope)+'</td><td>'+h(g.method)+'</td><td>'+g.count.toLocaleString("en-IN")+'</td><td>'+reportNumber(g.sum/g.count)+' '+h(g.unit)+'</td><td>'+reportNumber(g.min)+'–'+reportNumber(g.max)+' '+h(g.unit)+'</td><td>'+g.entities.size.toLocaleString("en-IN")+'</td><td><button class="trace-action" type="button" data-trace-group="'+index+'">Trace '+g.count+' rows ↓</button></td></tr>').join("");
   const monthlyHtml=monthRows.map(m=>'<tr><td>'+h(m.month)+'</td><td>'+h(m.entityName||m.entityKey||"Unknown entity")+'</td><td>'+h(m.platform)+'</td><td>'+h(metricNames.get(m.metric)||m.metric)+'</td><td>'+h(m.unit)+'</td><td>'+h(m.scope)+'</td><td>'+h(m.method)+'</td><td>'+m.count+'</td><td>'+reportNumber(m.sum/m.count)+'</td></tr>').join("");
   const detailRows=rows.map(r=>{
@@ -1947,7 +1957,7 @@ async function generateReport(reportId) {
     buildPassport:buildEvidencePassport,
     persistPassport:(reportRecord,passport,rows,truncated,workspaceContext)=>
       persistReportVersion(reportRecord,passport,rows,truncated,workspaceContext),
-    renderArtifact:({report:reportRecord,dataset:datasetRecord,client:clientRecord,rows,truncated,passport})=>{
+    renderArtifact:({report:reportRecord,dataset:datasetRecord,client:clientRecord,rows,truncated,expiredRowsExcluded,passport})=>{
       const workflowConfig=reportRecord.report_config||{};
       const competitorComparisons=buildCompetitorComparisons({
         rows,
@@ -1955,7 +1965,7 @@ async function generateReport(reportId) {
         competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
       });
       assertWorkspaceContext(context);
-      return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons);
+      return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons,expiredRowsExcluded);
     },
     deliverArtifact:(html)=>{
       assertWorkspaceContext(context);
@@ -2071,6 +2081,9 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   };
   const workflowStatus=reviewState.status;
   const workflowLabel=reviewLabels[workflowStatus]||"review required";
+  const expiryNotice=Number(records.expiredRowsExcluded||0)>0
+    ? '<div class="ag-preflight-alert review"><b>Expired observations excluded from this review</b><span>'+Number(records.expiredRowsExcluded).toLocaleString("en-IN")+' expired observation(s) were not used in the current evidence snapshot. The rows remain stored; a separate operator process is required to delete them.</span></div>'
+    : "";
   const reviewGuidance=workflowStatus==="approved"
     ?"This approval matches the current report brief and complete dataset snapshot."
     :workflowStatus==="stale_review"
@@ -2127,6 +2140,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   panel.hidden=false;
   panel.innerHTML=`
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
+    ${expiryNotice}
     <div class="ag-section-card ag-action-section"><div class="ag-section-title"><h4>Next actions</h4><span class="ag-pill">'+insights.actions.length+' evidence-led items</span></div>
       ${actionHtml?'<div class="ag-action-list">'+actionHtml+'</div>':empty("No immediate actions triggered","No metadata blockers or non-zero monthly movements were detected in the checks shown. Continue to validate source authenticity and usage rights independently.")}
     </div>
