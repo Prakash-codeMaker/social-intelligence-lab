@@ -69,12 +69,12 @@ Every dataset and report should make these dimensions findable: owner, source, p
 
 ## Temporal coverage checks
 
-Monthly reporting analysis must detect missing months between the earliest and latest supplied observation for each exact series of entity, platform, metric, unit, data scope and collection method.
+Monthly reporting analysis must detect missing months across the report's explicit requested window for each exact series of entity, platform, metric, unit, data scope and collection method. The report brief's start and end dates define the expected month range.
 
 - Report an internal gap as a review item and an analyst acknowledgement, not as zero activity or an automatic estimate.
 - Do not interpolate, carry forward, backfill or silently remove missing months from the interpretation.
 - Ask the analyst to check whether the period was outside scope, the export is missing, or no observation was supplied.
-- Do not infer missing periods before the first supplied month or after the last supplied month unless the report brief explicitly defines an expected reporting window.
+- When the report brief defines an expected reporting window, include leading and trailing missing months inside that window. Never infer gaps beyond its boundaries.
 - Keep gap detection isolated to exact series dimensions. Data from another platform, metric, unit, scope or collection method must not fill the gap.
 
 ## Interaction principles
