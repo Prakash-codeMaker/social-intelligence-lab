@@ -482,3 +482,10 @@ GRANT EXECUTE ON FUNCTION sil.enforce_dataset_import_lifecycle() TO authenticate
 GRANT EXECUTE ON FUNCTION sil.enforce_dataset_record_lifecycle() TO authenticated;
 GRANT EXECUTE ON FUNCTION sil.enforce_dataset_deletion_audit_event() TO authenticated;
 GRANT EXECUTE ON FUNCTION sil.enforce_dataset_delete_operator() TO authenticated;
+
+-- Restore only the column-level updates used by the browser workflow.
+-- Existing RLS UPDATE policies still scope rows to editable workspaces.
+-- The retention trigger further restricts retention_policy changes to workspace admins.
+GRANT UPDATE (methodology) ON sil.datasets TO authenticated;
+GRANT UPDATE (import_status, imported_rows, rejected_rows, completed_at, validation_report)
+  ON sil.dataset_imports TO authenticated;
