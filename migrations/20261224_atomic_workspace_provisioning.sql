@@ -49,13 +49,12 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  -- Serialize identical setup submissions. This also makes a retry after a
-  -- lost network response return the workspace created by the first request.
+  -- First serialize organization resolution, including simultaneous tabs
+  -- choosing different first-workspace names for the same new organization.
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
-      v_actor || ':' ||
-      COALESCE(p_org_id::text, 'new:' || pg_catalog.lower(v_org_name)) || ':' ||
-      pg_catalog.lower(v_workspace_name),
+      v_actor || ':organization:' ||
+      COALESCE(p_org_id::text, 'new:' || pg_catalog.lower(v_org_name)),
       0
     )
   );
@@ -122,6 +121,14 @@ BEGIN
         USING ERRCODE = '42501';
     END IF;
   END IF;
+
+  -- Serialize the workspace name after the organization has been resolved.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      v_actor || ':workspace:' || v_org_id::text || ':' || pg_catalog.lower(v_workspace_name),
+      0
+    )
+  );
 
   -- Reuse a workspace from an earlier committed attempt; otherwise create it.
   SELECT w.workspace_id
