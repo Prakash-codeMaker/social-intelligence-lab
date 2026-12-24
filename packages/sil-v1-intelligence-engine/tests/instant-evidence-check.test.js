@@ -4,7 +4,8 @@ import {
   parseEvidenceCsv,
   suggestEvidenceMapping,
   assessEvidenceCsv,
-  formatEvidenceCheckMarkdown
+  formatEvidenceCheckMarkdown,
+  formatEvidenceDiagnosticsCsv
 } from "../../../demo-preview/instant-evidence-check.mjs";
 
 const standardCsv = [
