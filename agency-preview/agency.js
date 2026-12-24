@@ -162,7 +162,7 @@ async function loadWorkspaceData() {
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading '+esc(state.workspace.name)+'…</div>';
   let clients,datasets,metrics,imports,reports,sources,records,members,reportEvents;
   try {
-    [clients,datasets,metrics,imports,reports,sources,records,members,reportEvents]=await Promise.all([
+    [clients,datasets,metrics,imports,reports,sources,records,members]=await Promise.all([
       query(neon.from("clients").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
       query(neon.from("datasets").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
       query(neon.from("metric_definitions").select("*").eq("active",true).order("display_name")),
@@ -171,16 +171,17 @@ async function loadWorkspaceData() {
       query(neon.from("source_connections").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
       query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500)),
       query(neon.from("workspace_members").select("user_subject,member_role").eq("org_id",state.organization.org_id)
-        .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200)),
-      reports.some(report => report.report_config?.schema !== "sil/monitoring-rule/v1")
-        ? query(neon.from("audit_events").select("audit_event_id,action,target_id,metadata,occurred_at")
-            .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
-            .eq("target_type","saved_report")
-            .in("target_id",reports.filter(report=>report.report_config?.schema !== "sil/monitoring-rule/v1").map(report=>report.report_id))
-            .in("action",["report.analyst.reviewed","report.passport.generated"])
-            .order("occurred_at",{ascending:false}).limit(250))
-        : Promise.resolve([])
+        .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200))
     ]);
+    if(loadSequence!==workspaceLoadSequence)return;
+    reportEvents=reports.some(report => report.report_config?.schema !== "sil/monitoring-rule/v1")
+      ? await query(neon.from("audit_events").select("audit_event_id,action,target_id,metadata,occurred_at")
+          .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+          .eq("target_type","saved_report")
+          .in("target_id",reports.filter(report=>report.report_config?.schema !== "sil/monitoring-rule/v1").map(report=>report.report_id))
+          .in("action",["report.analyst.reviewed","report.passport.generated"])
+          .order("occurred_at",{ascending:false}).limit(250))
+      : [];
   } catch(error) {
     if(loadSequence===workspaceLoadSequence) renderWorkspaceLoadError();
     throw error;
