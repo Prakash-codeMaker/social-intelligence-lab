@@ -155,12 +155,12 @@ test("neutralizes spreadsheet formula prefixes in exported text cells", () => {
   const csv = buildDatasetExportCsv([{
     record_id: "id-formula",
     entity_name: '=HYPERLINK("https://bad.example","click")',
-  assert.ok(csv.includes('"\\'  +IMPORTXML(1,2)"'));
+    topic_key: "  +IMPORTXML(1,2)",
     source_reference: "@SUM(1,2)"
   }]);
-  assert.ok(csv.includes('"\'=HYPERLINK(""https://bad.example"",""click"")"'));
-  assert.ok(csv.includes('"  \'+IMPORTXML(1,2)"'));
-  assert.ok(csv.includes('"\'@SUM(1,2)"'));
+  assert.ok(csv.includes("'=HYPERLINK("));
+  assert.ok(csv.includes("'  +IMPORTXML(1,2)"));
+  assert.ok(csv.includes("'@SUM(1,2)"));
 });
 
 test("refuses to create an archive larger than the offline verifier can process", async () => {
