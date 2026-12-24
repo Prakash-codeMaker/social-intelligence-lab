@@ -550,6 +550,24 @@ function initializeInstantEvidenceCheck() {
     }
   };
 
+  byId("downloadEvidenceTemplate").addEventListener("click", () => {
+    const headers = [
+      "entity_name", "metric_name", "metric_value", "metric_unit", "period_start",
+      "period_end", "platform", "sample_size", "source_reference",
+      "permitted_uses", "data_scope", "collection_method"
+    ];
+    const blob = new Blob([headers.join(",") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "SIL-evidence-check-template.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatus("CSV header template downloaded. Add only authorized aggregate observations and evidence metadata.", "success");
+  });
+
   fileInput.addEventListener("change", event => loadFile(event.target.files?.[0]));
   byId("runEvidenceCheck").addEventListener("click", () => {
     if (!parsedFile) {
