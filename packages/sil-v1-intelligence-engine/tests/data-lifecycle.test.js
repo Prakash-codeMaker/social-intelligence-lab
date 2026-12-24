@@ -9,6 +9,7 @@ import {
   DATASET_RETENTION_SCHEMA,
   applyRetentionExpiry,
   buildDatasetDeletionRequestMetadata,
+  buildDatasetDeletionCancellationMetadata,
   buildDatasetRetentionPolicy,
   calculateRetentionExpiry,
   datasetRetentionDays,
@@ -91,6 +92,20 @@ test("deletion requests are descriptive append-only intent, not a destructive co
   assert.equal(metadata.customer_data_copied_into_request, false);
   assert.match(metadata.note, /does not delete/);
   assert.throws(() => buildDatasetDeletionRequestMetadata({ dataset: {} }), /saved dataset/);
+});
+
+test("records deletion request cancellation without claiming that data was restored", () => {
+  const metadata = buildDatasetDeletionCancellationMetadata({
+    dataset: { dataset_id: "dataset-a" },
+    priorRequestEventId: "request-event-a",
+    cancelledAt: "2026-12-25T12:00:00.000Z"
+  });
+  assert.equal(metadata.status, "cancelled");
+  assert.equal(metadata.prior_request_event_id, "request-event-a");
+  assert.match(metadata.note, /does not reverse any deletion/);
+  assert.throws(() => buildDatasetDeletionCancellationMetadata({
+    dataset: { dataset_id: "dataset-a" }
+  }), /prior deletion request event ID/);
 });
 
 test("reports the latest dataset deletion-request state without rewriting history", () => {
