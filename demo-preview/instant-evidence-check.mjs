@@ -534,7 +534,7 @@ export async function createEvidenceReviewPack(result, options = {}, cryptoProvi
     throw new Error("This browser does not support the local integrity check. Use a current browser and try again.");
   }
 
-  const question = String(options.decisionQuestion ?? "").replace(/[\\r\\n]+/g, " ").trim().slice(0, 500);
+  const question = String(options.decisionQuestion ?? "").replaceAll(String.fromCharCode(13), " ").replaceAll(String.fromCharCode(10), " ").trim().slice(0, 500);
   const body = {
     schema_version: "sil.evidence-review-pack/1.0",
     generated_at: options.generatedAt ?? new Date().toISOString(),
