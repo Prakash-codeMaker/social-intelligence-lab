@@ -21,7 +21,7 @@ const dataset = {
 const report = {
   report_id: "report-a",
   report_name: "December performance",
-  report_config: { dataset_id: dataset.dataset_id },
+  report_config: { dataset_id: dataset.dataset_id, report_period_start: "2026-12-01", report_period_end: "2026-12-31" },
   updated_at: "2026-12-20T09:00:00.000Z"
 };
 const metrics = [{ metric_key: "post_views", unit_family: "count" }];
@@ -147,10 +147,13 @@ function makeDeliveryAdapters(fixture, hooks = {}) {
       );
     },
     buildSnapshotHash: snapshotHash,
-    buildInsights: ({ rows }) => ({ syntheticDemoRows: rows.filter(row =>
-      row.data_scope === "synthetic_demo_only" ||
-      String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")
-    ).length }),
+    buildInsights: ({ rows, expectedPeriodStart, expectedPeriodEnd }) => {
+      if (hooks.buildInsights) return hooks.buildInsights({ rows, expectedPeriodStart, expectedPeriodEnd });
+      return { syntheticDemoRows: rows.filter(row =>
+        row.data_scope === "synthetic_demo_only" ||
+        String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")
+      ).length };
+    },
     buildPassport: async () => structuredClone(passport),
     persistPassport: async (reportRecord, generatedPassport, rows, truncated, context) => {
       assertWorkspaceContext(context);
@@ -354,4 +357,22 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   const persistenceBlock = agency.slice(persistenceStart, persistenceEnd);
   assert.match(persistenceBlock, /\.eq\("org_id",context\.orgId\)\.eq\("workspace_id",context\.workspaceId\)/);
   assert.match(persistenceBlock, /assertWorkspaceContext\(context\);\s*state\.reportEvents\.unshift\(inserted\)/);
+});
+
+
+test("approved report delivery evaluates evidence against the saved reporting window", async () => {
+  const fixture = await importedJourneyFixture();
+  let receivedPeriod = null;
+  const { adapters, downloads } = makeDeliveryAdapters(fixture, {
+    buildInsights: ({ expectedPeriodStart, expectedPeriodEnd }) => {
+      receivedPeriod = { start: expectedPeriodStart, end: expectedPeriodEnd };
+      return { syntheticDemoRows: 0 };
+    }
+  });
+
+  const result = await runApprovedReportDelivery(adapters);
+
+  assert.deepEqual(receivedPeriod, { start: "2026-12-01", end: "2026-12-31" });
+  assert.equal(result.recordCount, 1);
+  assert.equal(downloads.length, 1);
 });
