@@ -6,7 +6,7 @@ export const DEFAULT_RETENTION_DAYS = 365;
 
 export function validateRetentionDays(value) {
   const normalized = typeof value === "number" ? value : String(value ?? "").trim();
-  if ((typeof normalized === "string" && !/^\\d+$/.test(normalized)) ||
+  if ((typeof normalized === "string" && !/^[0-9]+$/.test(normalized)) ||
       !Number.isSafeInteger(Number(normalized))) {
     throw new TypeError("Retention must be a whole number of days.");
   }
