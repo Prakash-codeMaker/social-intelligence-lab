@@ -1637,8 +1637,11 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     if(r.period_start<g.periodStart)g.periodStart=r.period_start;
     if(r.period_end>g.periodEnd)g.periodEnd=r.period_end;
     const month=String(r.period_start||"").slice(0,7);
-    const mk=[r.platform,r.metric_key,r.metric_unit,r.data_scope,r.collection_method,month].join("¦");
-    if(!months.has(mk))months.set(mk,{platform:r.platform,metric:r.metric_key,unit:r.metric_unit,scope:r.data_scope,month,count:0,sum:0});
+    const entityType=r.entity_type||"other";
+    const entityKey=r.entity_key||r.entity_name||"unknown";
+    const entityName=r.entity_name||r.entity_key||"Unknown entity";
+    const mk=[r.platform,r.metric_key,r.metric_unit,r.data_scope,r.collection_method,entityType,entityKey,month].join("¦");
+    if(!months.has(mk))months.set(mk,{platform:r.platform,metric:r.metric_key,unit:r.metric_unit,scope:r.data_scope,method:r.collection_method,entityType,entityKey,entityName,month,count:0,sum:0});
     const m=months.get(mk);m.count++;m.sum+=v;
   }
   const metricNames=new Map(state.metrics.map(m=>[m.metric_key,m.display_name]));
