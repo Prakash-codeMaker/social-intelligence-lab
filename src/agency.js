@@ -1189,7 +1189,7 @@ function renderEvidencePackPreflight(preflight) {
     ["DUPLICATES",review.duplicateRowsInFile],
     ["REJECTED",errors.length]
   ];
-  const tileHtml=tiles.map(([label,value])=>'<div class="ag-preflight-stat"><span>'+esc(label)+'</span><b>'+Number(value||0)+'</b></div>').join("");
+  const tileHtml=tiles.map(([label,value])=>'<div class="ag-preflight-stat"><small>'+esc(label)+'</small><b>'+Number(value||0)+'</b></div>').join("");
   const sample=(stats.previewRows||[]).slice(0,5).map(row=>
     '<tr><td>'+esc(row.platform)+'</td><td>'+esc(row.entity)+'</td><td>'+esc(row.metric)+'</td><td>'+esc(row.value)+' '+esc(row.unit)+'</td><td>'+esc(row.period)+'</td></tr>'
   ).join("");
