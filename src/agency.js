@@ -2250,6 +2250,7 @@ async function openClientWorkflow(reportId) {
   if(!report)throw new Error("Saved report not found.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  assertDatasetNotPendingDeletion(dataset,"review this report");
   const client=state.clients.find(item=>item.client_id===dataset.client_id)||null;
   panel.hidden=false;
   panel.innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading evidence, comparisons and review history…</div>';
