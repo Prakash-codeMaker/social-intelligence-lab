@@ -127,3 +127,10 @@ The no-sign-up public demo may export a sil.evidence-review-pack/1.0 JSON packag
 - Keep source authenticity, legal permission and representativeness as unverified or not assessed. The checksum is an integrity check for the package bytes, not upstream provenance verification.
 - The package is generated and downloaded locally. The public demo must not upload it, persist it, create a workspace record, record an analyst decision, or label it an Evidence Passport.
 - The package may be transferred by the customer to an authorized analyst through a separately agreed secure channel. The authenticated Agency Desk continues to require its own tenant-scoped import preflight, review event, exact snapshot digest and approval gate; a public-demo package is not a shortcut around those controls.
+
+
+## Authenticated handoff import
+
+The Agency Desk may accept a local `sil.evidence-review-pack/1.0` file from the public preflight. The user selects the destination dataset inside the active workspace. The client verifies the file's SHA-256 body digest, then reruns the current workspace metric dictionary and import preflight before enabling an explicit confirmation.
+
+The imported observations are new customer-upload records. The source collection method and permitted-use note remain declared customer context and are not independently verified. The imported permission stays limited to workspace analysis. Do not infer client-sharing rights from the public pack. Store the handoff's schema version, digest, original decision question and aggregate counts as import validation metadata, never the source JSON contents. No report or analyst approval is created by importing a pack.
