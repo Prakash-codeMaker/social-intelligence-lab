@@ -125,3 +125,26 @@ test("identifies sensitive column names without including their values in result
   const markdown = formatEvidenceCheckMarkdown(result);
   assert.doesNotMatch(markdown, /customer caption|secret-value/);
 });
+
+
+test("treats placeholder rights and scope values as missing metadata", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,source_reference,permitted_uses,scope,method",
+    "Meridian,views,10,views,2026-11-02,unknown,not permitted,unknown,not provided",
+    "Meridian,views,12,views,2026-11-09,export-2,internal_analysis,account_total,platform_export"
+  ].join("\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  assert.equal(result.sourceReferenceRows, 1);
+  assert.equal(result.permittedUseRows, 1);
+  assert.equal(result.scopeRows, 1);
+  assert.equal(result.methodRows, 1);
+  assert.match(result.readinessLabel, /Evidence follow-up/);
+});
+
+test("does not classify ordinary email marketing metrics as sensitive columns", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,email_clicks",
+    "Meridian,email_clicks,14,clicks,2026-11-02,14"
+  ].join("\n"));
+  assert.deepEqual(parsed.sensitiveHeaders, []);
+});
