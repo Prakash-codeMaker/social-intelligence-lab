@@ -14,7 +14,9 @@ The manual operator process must identify the exact organization/workspace/datas
 
 ## Pending request behaviour
 
-While a deletion request is pending, the dataset remains visible and can still be exported so the customer can retain a copy before any operator action. New imports and report creation/review/generation are blocked. A workspace administrator can cancel the request before operator completion; the cancellation is a new audit event, not an edit to the original request. A cancellation does not reverse an operator deletion that may already have occurred.
+While a deletion request is pending, the dataset remains visible and can still be exported so the customer can retain a copy before any operator action. Before imports, report creation, analyst review, report generation and request/cancellation actions, the Agency Desk re-reads the current dataset deletion events scoped to the active organization/workspace. If the read fails, the protected action fails closed. A workspace administrator can cancel the request before operator completion; the cancellation is a new audit event, not an edit to the original request. A cancellation does not reverse an operator deletion that may already have occurred.
+
+These are application-level checks, not a database constraint or atomic lock. A direct Data API call or a concurrent operation that races after the status check may bypass the UI guard. Database-side enforcement is not yet verified or enabled; do not treat this as a complete deletion freeze or a substitute for backend authorization.
 
 ## Existing records and audit history
 
