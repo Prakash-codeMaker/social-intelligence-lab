@@ -149,6 +149,9 @@ See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) f
 - Confirm an expired observation is excluded from a new report snapshot and the analyst review screen displays the number excluded. The row remains stored pending the separate deletion process.
 - Confirm the Evidence Passport records the dataset retention policy and expired-observation exclusion count.
 - Submit a dataset deletion request as a workspace administrator. Confirm the audit event is metadata-only and the dataset and its rows remain present. A request is not proof of deletion.
+- Confirm pending deletion blocks new imports, report briefs, report review and report generation, while allowing the agency to export a copy of the dataset.
+- Cancel the pending request as a workspace administrator and confirm a distinct cancellation event is recorded. Cancellation must not claim to restore data already deleted by an operator.
+- Switch organization/workspace after a request and confirm its status is not visible in the new tenant context.
 - Do not use customer data to test destructive deletion. One-click deletion and backup/log erasure are not enabled.
 
 ### 4. Report brief and evidence review
