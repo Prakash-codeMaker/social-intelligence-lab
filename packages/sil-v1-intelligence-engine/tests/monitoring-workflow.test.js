@@ -277,7 +277,8 @@ test("monitoring and exports describe deferred automation and row caps accuratel
   const agency = await read("src/agency.js");
   assert.match(agency, /Schedule saved · automation pending/);
   assert.match(agency, /Automatic background execution is not enabled yet/);
-  assert.match(agency, /Export up to 500 latest rows/);
+  assert.match(agency, /Export all records · CSV \\+ JSON/);
+  assert.match(agency, /Export every normalized observation|complete export/i);
 });
 
 test("long-running report and monitoring actions remain bound to their initiating workspace", async () => {
