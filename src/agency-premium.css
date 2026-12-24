@@ -549,3 +549,88 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
  .ag-stat-value{font-size:25px}
  .ag-pill{font-size:8px}
 }
+
+/* SIL 2026 product-quality layer — legibility, rhythm, and dependable interaction. */
+:root{
+  --ag-radius-sm:10px;
+  --ag-radius-md:14px;
+  --ag-radius-lg:20px;
+  --ag-focus:#4f7047;
+  --ag-text-strong:#1c3325;
+  --ag-text-body:#526457;
+  --ag-text-muted:#6d7c70;
+}
+body.agency-body{font-size:14px;line-height:1.6;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+.ag-header{box-shadow:0 1px 0 #203b2b08}
+.ag-main{width:min(1200px,calc(100% - 48px))}
+.ag-workspace-layout{grid-template-columns:220px minmax(0,1fr);gap:18px}
+.ag-sidebar{border-radius:16px}
+.ag-nav-item{display:flex;align-items:center;min-height:44px;padding:10px 12px;font-size:12px;font-weight:650;line-height:1.35}
+.ag-side-label{font-size:10px;letter-spacing:.13em}
+.ag-workspace-bar h2{font-size:36px;line-height:1.08}
+.ag-view-head{gap:18px}
+.ag-view-head h2,.ag-view-head h3{font-size:29px;line-height:1.12}
+.ag-view-head p{max-width:760px;font-size:13px;line-height:1.65}
+.ag-work-content{font-size:13px;line-height:1.6}
+.ag-section-card{border-radius:16px}
+.ag-section-title{font-size:22px;line-height:1.2}
+.ag-section-title h4{font-size:16px;line-height:1.35}
+.ag-section-title small,.ag-section-title p{font-size:11px;line-height:1.5}
+.ag-stat-label{font-size:10px;letter-spacing:.09em}
+.ag-stat-value{font-size:29px}
+.ag-stat-note{font-size:11px;line-height:1.5}
+.ag-table-wrap{border-radius:12px;scrollbar-gutter:stable}
+.ag-table th{font-size:10px;letter-spacing:.08em;padding:13px 14px}
+.ag-table td{font-size:12px;line-height:1.5;padding:13px 14px}
+.ag-table td small{font-size:10px;line-height:1.45}
+.ag-help,.ag-muted{font-size:12px;line-height:1.65}
+.ag-form label,.ag-setup-grid label,.ag-field label,.ag-field>label{font-size:12px;line-height:1.4}
+.ag-form input,.ag-form select,.ag-setup-grid input,.ag-field input,.ag-field select,.ag-field textarea,.ag-inline-form input,.ag-inline-form select,.ag-inline-form textarea,.ag-select{min-height:46px;font-size:14px;line-height:1.4}
+.ag-button{min-height:44px;padding:11px 17px;font-size:12px;font-weight:700}
+.ag-button-quiet{min-height:40px}
+.ag-pill{font-size:10px;letter-spacing:.035em;padding:6px 9px}
+.ag-activity-main strong{font-size:13px}
+.ag-activity-main small{font-size:11px;line-height:1.5}
+.ag-onboard-step{min-height:66px;padding:13px}
+.ag-onboard-step b{font-size:12px}
+.ag-onboard-step small{font-size:11px;line-height:1.5}
+.ag-drop{padding:20px}
+.ag-empty{font-size:13px;line-height:1.65}
+.ag-toast{font-size:12px;line-height:1.5}
+.ag-button:focus-visible,.ag-header-demo:focus-visible,.ag-demo-link:focus-visible,.ag-nav-item:focus-visible,.ag-back-link:focus-visible,
+.ag-field input:focus-visible,.ag-field select:focus-visible,.ag-field textarea:focus-visible,.ag-form input:focus-visible,.ag-form select:focus-visible{
+  outline:3px solid var(--ag-focus);outline-offset:3px;box-shadow:0 0 0 5px #4f70471c
+}
+.ag-button:active,.ag-nav-item:active{transform:translateY(0)}
+.ag-button:disabled,.ag-button[aria-disabled="true"]{opacity:.56;cursor:not-allowed;transform:none;box-shadow:none}
+.ag-table-wrap:focus-within{outline:2px solid #72915f;outline-offset:3px}
+::selection{background:#dbe8b7;color:#203629}
+@media(max-width:1000px){
+ .ag-workspace-layout{grid-template-columns:190px minmax(0,1fr);gap:14px}
+ .ag-main{width:min(100% - 36px,1200px)}
+}
+@media(max-width:760px){
+ .ag-main{width:calc(100% - 32px)}
+ .ag-workspace-layout{grid-template-columns:minmax(0,1fr)}
+ .ag-sidebar{position:sticky;top:66px;z-index:15;min-height:0;padding:7px;background:rgba(238,241,232,.96);backdrop-filter:blur(14px);box-shadow:0 8px 22px #203b2b10}
+ .ag-sidebar-nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
+ .ag-nav-item{flex:0 0 auto;min-height:42px;white-space:nowrap}
+ .ag-workspace-bar h2{font-size:31px}
+ .ag-view-head h2,.ag-view-head h3{font-size:26px}
+ .ag-table{min-width:620px}
+ .ag-form input,.ag-form select,.ag-setup-grid input,.ag-field input,.ag-field select,.ag-field textarea,.ag-inline-form input,.ag-inline-form select,.ag-inline-form textarea,.ag-select{font-size:16px}
+}
+@media(max-width:440px){
+ .ag-main{width:calc(100% - 26px)}
+ .ag-workspace-bar h2{font-size:28px}
+ .ag-view-head h2,.ag-view-head h3{font-size:24px}
+ .ag-stat-value{font-size:25px}
+ .ag-stat-label{font-size:9px}
+ .ag-onboard-step{grid-template-columns:27px minmax(0,1fr);align-items:start}
+ .ag-onboard-step .ag-button{grid-column:2;justify-self:start}
+ .ag-nav-item{font-size:11px;padding:9px 10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .ag-work-content>*{animation:none!important}
+ .ag-stat-card,.ag-section-card,.ag-api-card,.ag-price-card,.ag-button,.ag-nav-item{transition:none!important}
+}
