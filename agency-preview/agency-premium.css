@@ -503,3 +503,49 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
  .ag-header-demo,.ag-stat-card{transition:none}
  .ag-header-demo:hover,.ag-stat-card:hover{transform:none}
 }
+
+
+/* Workspace readability pass: improve scanability without increasing dashboard clutter. */
+.ag-work-content{font-size:12px;line-height:1.55}
+.ag-view-head h2,.ag-view-head h3{font-size:28px}
+.ag-view-head p{font-size:12px;line-height:1.65;max-width:720px}
+.ag-nav-item{font-size:12px;min-height:40px}
+.ag-side-label{font-size:9px}
+.ag-sidebar-foot b{font-size:10px}
+.ag-sidebar-foot small{font-size:9px}
+.ag-stat-card{padding:17px}
+.ag-stat-label{font-size:9px;letter-spacing:.1em}
+.ag-stat-value{font-size:28px}
+.ag-stat-note{font-size:10px;line-height:1.5}
+.ag-section-card{padding:19px}
+.ag-section-title h4{font-size:15px;letter-spacing:-.015em}
+.ag-section-title small{font-size:10px}
+.ag-help,.ag-muted{font-size:11px;line-height:1.65}
+.ag-table{font-size:11px}
+.ag-table th{font-size:9px;padding:13px 12px}
+.ag-table td{font-size:11px;padding:13px 12px;line-height:1.5}
+.ag-table td small{font-size:9px}
+.ag-form label,.ag-setup-grid label,.ag-field label,.ag-field>label{font-size:11px}
+.ag-form input,.ag-form select,.ag-setup-grid input,.ag-field input,.ag-field select,.ag-field textarea,.ag-inline-form input,.ag-inline-form select,.ag-inline-form textarea,.ag-select{min-height:44px;font-size:13px}
+.ag-drop{padding:18px}
+.ag-empty{font-size:12px;line-height:1.7}
+.ag-empty strong{font-size:14px}
+.ag-pill{font-size:9px;padding:6px 9px}
+.ag-activity-main strong{font-size:12px}
+.ag-activity-main small{font-size:10px;line-height:1.5}
+.ag-activity-row{padding:14px 0}
+.ag-onboard-step b{font-size:11px}
+.ag-onboard-step small{font-size:10px;line-height:1.5}
+.ag-onboard-index{width:26px;height:26px}
+.ag-button{min-height:42px}
+.ag-table-wrap:focus-within{outline:2px solid #9aae7e;outline-offset:2px}
+@media(max-width:760px){
+ .ag-view-head h2,.ag-view-head h3{font-size:25px}
+ .ag-section-card{padding:15px}
+ .ag-stat-card{padding:14px}
+ .ag-table{min-width:620px}
+}
+@media(max-width:440px){
+ .ag-stat-value{font-size:25px}
+ .ag-pill{font-size:8px}
+}
