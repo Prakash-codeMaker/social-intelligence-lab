@@ -53,7 +53,7 @@ test("calculates UTC expiry across month, year and leap-day boundaries", () => {
     "2027-01-24T12:00:00.000Z"
   );
   assert.equal(
-    calculateRetentionExpiry("2028-02-28T12:00:00.000Z", 1),
+    calculateRetentionExpiry("2028-01-30T12:00:00.000Z", 30),
     "2028-02-29T12:00:00.000Z"
   );
   assert.throws(() => calculateRetentionExpiry("not-a-date", 90), /valid import timestamp/);
