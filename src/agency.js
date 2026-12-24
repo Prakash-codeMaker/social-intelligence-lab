@@ -449,6 +449,18 @@ function renderDataStudio() {
   return `
     <div class="ag-view-head"><div><h3>Data studio</h3><p>Create structured datasets and import customer-owned aggregate metrics.</p></div><span class="ag-pill">SCHEMA VALIDATED</span></div>
     <div class="ag-import-note"><span>✳</span><div><b>Upload aggregate data only.</b> The import accepts a normalized CSV template. Unknown columns are discarded; raw post text, captions, comments, passwords and access tokens are never saved. Imported rows are marked customer-owned and are not treated as independently verified. <button class="ag-text-button" type="button" data-action="download-demo-csv">Download synthetic demo CSV ↓</button> <span class="ag-help">18 fabricated rows for workflow testing only; not real performance data.</span></div></div>
+    <section class="ag-data-import-guide" id="dataStudioImportGuide" aria-labelledby="dataStudioImportGuideTitle">
+      <div class="ag-data-import-guide-head">
+        <div><span class="ag-kicker">FIRST IMPORT</span><h4 id="dataStudioImportGuideTitle">Start with these three steps</h4><small>Prepare your source before importing it into a workspace dataset.</small></div>
+        <button class="ag-button ag-button-secondary" type="button" data-action="download-template">Download full CSV template <span>↓</span></button>
+      </div>
+      <ol class="ag-data-import-steps">
+        <li><span class="ag-data-import-step-index">01</span><div><b>Set the scope</b><small>Create a dataset and attach it to a client when the observations belong to that engagement. Keep unrelated sources or reporting scopes separate.</small></div></li>
+        <li><span class="ag-data-import-step-index">02</span><div><b>Prepare aggregate observations</b><small>Use one row per entity, metric and period. Keep the platform, metric key, numeric value, unit, dates and data scope explicit. Add source references and sample sizes where available.</small></div></li>
+        <li><span class="ag-data-import-step-index">03</span><div><b>Review before confirming</b><small>Choose the CSV to run a browser-local preflight. Inspect rejected rows, duplicates, rights, permitted uses, expiry and optional geography before you confirm the import.</small></div></li>
+      </ol>
+      <p class="ag-data-import-guide-note"><b>Sharing boundary:</b> blank permitted-use values default to workspace analysis only; client reporting must be explicit. Geographic permission does not grant record-level sharing rights. Only import data you are authorized to provide, and never include raw post text, captions, comments, credentials or access tokens.</p>
+    </section>
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Create a dataset</h4><small>Customer-owned</small></div>
         <form id="datasetForm">
@@ -492,6 +504,15 @@ function renderReports() {
       <p class="ag-help">A report can be delivered only after an analyst approves the exact dataset and brief. New imports or edits reset that approval, so the current version must be reviewed again.</p>
       ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Report</th><th>Status</th><th>Created</th><th>Dataset</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':empty("No saved reports","Create a report brief to store the scope and dataset for future analysis.")}
     </div>
+    <section class="ag-passport-verifier-card" id="passportVerifierHandoff" aria-labelledby="passportVerifierTitle">
+      <div class="ag-passport-verifier-heading">
+        <div><span class="ag-kicker">AFTER REPORT GENERATION</span><h4 id="passportVerifierTitle">Verify the Evidence Passport</h4><small>Check the downloaded JSON locally before you hand it to someone else.</small></div>
+        <span class="ag-pill">ON-DEVICE</span>
+      </div>
+      <p>Open the Passport JSON included with a generated report in the local verifier. It recomputes the ordered-record manifest SHA-256, reconstructs and checks the original Evidence Passport dossier digest, validates the report-version receipt digest when its required fields are present, and checks the record count. The selected file stays on this device; the verifier does not upload it.</p>
+      <div class="ag-passport-verifier-limit"><b>What this does not prove:</b> source-platform authenticity, the original CSV, legal data rights, the issuer or author identity, or a digital signature. A matching digest is an internal-consistency check, not a tamper-proof certificate.</div>
+      <a class="ag-button ag-button-secondary" href="/verify.html">Open local Passport verifier <span aria-hidden="true">↗</span></a>
+    </section>
     <div class="ag-section-card" id="reportHistoryPanel" hidden aria-live="polite"></div>`;
 }
 

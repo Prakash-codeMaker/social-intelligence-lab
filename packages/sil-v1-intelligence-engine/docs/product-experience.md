@@ -116,3 +116,18 @@ Track the quality of the workflow, not vanity engagement:
 - User-reported task completion and confusion at each step.
 
 These measures should guide product iterations and should not be represented as measured until instrumentation exists.
+
+
+## First-run import and Passport verification handoffs
+
+The first visit to Data Studio should make the import sequence obvious before the user has created a dataset:
+
+1. Set the dataset/client scope.
+2. Prepare one aggregate observation per entity, metric and period.
+3. Review the browser-local preflight and confirm only after checking validation results and record-use metadata.
+
+The blank CSV template must be available before the dataset-dependent upload form. The preflight remains the authoritative import gate; the guide is explanatory and must not imply that source rights, provenance or representativeness have been independently verified. Blank permitted-use values remain workspace-analysis only, and client reporting requires an explicit record-level permission.
+
+After report generation, the Reports view should link to the local Evidence Passport verifier. Describe its checks narrowly: ordered records-array SHA-256, record count and the self-contained version-receipt digest when present. It does not authenticate the platform source, original CSV, usage rights, issuer or author, and it is not a digital signature. The selected JSON must remain local to the browser.
+
+These are navigation and comprehension improvements only. They must not alter import rules, tenant scoping, snapshot hashing, approval requirements, report delivery or the local-only nature of verification.
