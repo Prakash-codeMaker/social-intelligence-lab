@@ -34,11 +34,11 @@ See [the product experience and interaction model](./docs/product-experience.md)
 
 ## Client workflow
 
-See [the end-to-end client workflow](./docs/client-workflow.md) for brief definition, evidence coverage, comparison constraints, analyst review, outcome tracking and persistence boundaries. The Agency Desk uses the existing tenant-scoped `saved_reports` and append-only `audit_events` records; no new database role or production collection path is introduced.
+See [the end-to-end client workflow](./docs/client-workflow.md) for brief definition, evidence coverage, comparison constraints, analyst review, outcome tracking and persistence boundaries. The Agency Desk inserts tenant-scoped `saved_reports` and `audit_events` records; no new database role or production collection path is introduced. The UI records corrections as new events, but database-level audit immutability has not been independently verified.
 
 ## Data retention and deletion governance
 
-New datasets require an explicit retention period. Future imports stamp that deadline on each observation and import batch; expired observations are excluded from new report evidence. Workspace administrators can append a metadata-only deletion request for manual operator review. Automatic purging, one-click deletion and backup/log erasure are not enabled. See [the data lifecycle contract](./docs/data-lifecycle.md).
+New datasets require an explicit retention period. Future imports stamp that deadline on each observation and import batch; expired observations are excluded from new report evidence. Workspace administrators can create and cancel metadata-only deletion requests for manual operator review; pending requests block new imports and report workflows while preserving export. Automatic purging, one-click deletion and backup/log erasure are not enabled. See [the data lifecycle contract](./docs/data-lifecycle.md).
 
 ## Independent dataset portability
 
