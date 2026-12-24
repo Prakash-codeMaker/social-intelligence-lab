@@ -90,6 +90,10 @@ The first discovery conversation is no-data. Do not ask an agency to email a cli
 
 The operator must use the current CSV template in the running application; the companion scorecard CSV is a measurement log, not an import file. Never substitute it for the in-product dataset template.
 
+## Isolated pilot environment status
+
+See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) for the verified pilot database branch, Auth/Data API restrictions, source branch and latest Preview deployment blocker. The previously deployed Agency Desk Preview is still production-linked and must not be used for customer data. The isolated pilot is **not customer-ready** until a Preview built from `pilot/sil-agency-desk-isolated` is verified and the live workflow acceptance checks pass.
+
 ## Customer journey and acceptance checks
 
 ### 1. Access and workspace
