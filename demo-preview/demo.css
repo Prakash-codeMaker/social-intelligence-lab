@@ -420,3 +420,14 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 .evidence-row-diagnostics-more{grid-column:1/-1;margin:0;color:#8b9588;font-size:8px}
 .evidence-result-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:760px){.evidence-row-diagnostics-list{grid-template-columns:1fr}.evidence-result-actions{width:100%}.evidence-result-actions button{width:100%}}
+
+
+/* Decision context and portable analyst handoff */
+.evidence-question-card{display:grid;gap:6px;margin:0 0 13px;padding:12px 14px;border:1px solid #e7ebe2;border-radius:10px;background:#fff}
+.evidence-question-card label{color:#465d42;font-size:9px;font-weight:800}
+.evidence-question-card label span{margin-left:5px;color:#9a8052;font-size:8px;font-weight:600}
+.evidence-question-card textarea{width:100%;min-height:54px;resize:vertical;padding:9px 10px;border:1px solid #dfe5da;border-radius:7px;background:#fbfcf8;color:#455642;font:inherit;font-size:9px;line-height:1.5}
+.evidence-question-card textarea:focus{outline:2px solid #78966b;outline-offset:2px}
+.evidence-question-card small{color:#899487;font-size:8px;line-height:1.45}
+.evidence-result-actions .primary-button{min-height:34px}
+@media(max-width:760px){.evidence-result-actions .primary-button{width:100%}}
