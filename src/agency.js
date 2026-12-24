@@ -395,7 +395,7 @@ function renderDataStudio() {
       : empty("Create a dataset first","Create a workspace dataset before importing an analyst handoff."))+
     '<p class="ag-help">The handoff does not prove source authenticity or legal rights. Its permitted-use note is kept as unverified context; imported rows retain the workspace analysis permission. Analyst review and report approval remain separate required steps.</p></div>';
   return `
-    <div class="ag-view-head"><div><h3>Data studio</h3><p>Create structured datasets and import customer-owned aggregate metrics.</p></div><span class="ag-pill">SCHEMA VALIDATED</span></div>
+    <div class="ag-view-head"><div><h3>Data studio</h3><p>Create structured datasets and import customer-owned aggregate metrics. Export all records as CSV plus a checksummed JSON archive (up to 50,000 records per dataset); verify the archive offline without uploading it.</p></div><span class="ag-pill">SCHEMA VALIDATED</span></div>
     <div class="ag-import-note"><span>✳</span><div><b>Upload aggregate data only.</b> The import accepts a normalized CSV template. Unknown columns are discarded; raw post text, captions, comments, passwords and access tokens are never saved. Imported rows are marked customer-owned and are not treated as independently verified. <button class="ag-text-button" type="button" data-action="download-demo-csv">Download synthetic demo CSV ↓</button> <span class="ag-help">18 fabricated rows for workflow testing only; not real performance data.</span></div></div>
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Create a dataset</h4><small>Customer-owned</small></div>
