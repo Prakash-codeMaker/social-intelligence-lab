@@ -68,6 +68,20 @@ As of 2026-12-23:
 Consequently, the manual-first workflow is implemented and automated-tested, but **no real customer pilot has been run**. Do not invite customers to rely on the authenticated Preview until the UI/API deployments are aligned to the same reviewed commit and an operator completes the acceptance checks below in a protected session.
 
 
+## Pilot execution package
+
+Use these companion artefacts as one controlled kit:
+
+- [Customer brief](./SIL_PILOT_CUSTOMER_BRIEF.md) — what the agency is agreeing to test, scope, deliverables and data boundaries.
+- [Session playbook](./SIL_PILOT_SESSION_PLAYBOOK.md) — no-data discovery, readiness gates, paired workflow, independent verification and debrief.
+- [Measurement protocol](./SIL_PILOT_MEASUREMENT_PROTOCOL.md) — measurement definitions, independent calculation checks and decision rules.
+- [Scorecard template](./SIL_PILOT_SCORECARD_TEMPLATE.csv) — one row per task/workflow; keep completed customer records private.
+- [Decision record template](./SIL_PILOT_DECISION_RECORD_TEMPLATE.md) — hard-gate evidence, deviations, value review and final stop/continue/expand decision.
+
+The first discovery conversation is no-data. Do not ask an agency to email a client export. Agree the exact reporting question, participants, permitted aggregate fields, transfer method, retention instruction and primary success threshold in writing before any upload.
+
+The operator must use the current CSV template in the running application; the companion scorecard CSV is a measurement log, not an import file. Never substitute it for the in-product dataset template.
+
 ## Customer journey and acceptance checks
 
 ### 1. Access and workspace
@@ -137,6 +151,8 @@ A pilot is ready to graduate to a wider controlled cohort only when all of the f
 - The downloadable report and private version history are retrievable and internally consistent.
 - The customer can explain the measurement scope and limitations and identifies a concrete decision benefit.
 - No unsupported connector, schedule, notification, API or billing capability is implied in customer-facing copy.
+- The baseline and SIL-assisted task use the same frozen input version and scope; the primary success threshold was agreed before SIL results were reviewed.
+- The customer decision-maker confirms a concrete next step toward continued use or a paid continuation; hypothetical interest alone is not purchase evidence.
 
 Automated tests are necessary but do not replace these live acceptance checks.
 
