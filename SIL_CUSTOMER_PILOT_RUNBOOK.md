@@ -26,6 +26,7 @@ The pilot succeeds when a customer can complete this workflow with limited assis
 - Metric- and platform-specific comparisons only where evidence dimensions match.
 - Internal analyst review, approval, changes requested, Evidence Passport generation and private version history.
 - Manual report export and customer feedback.
+- Customer-controlled export of all normalized records as CSV plus a checksummed JSON archive, with local offline integrity verification.
 
 ## Explicitly out of scope
 
@@ -41,25 +42,40 @@ The public demo at `https://sil-public-demo-preview.onrender.com` is fictional, 
 
 ## Environment and release gates
 
-- Source branch: `feature/sil-v1-intelligence-engine`.
-- Draft PR: [PR #1](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/1).
-- Protected Agency Desk UI Preview project: `sil-agency-ui-preview`.
-- Staging API Preview project: `social-intelligence-lab-staging-api`.
-- Dedicated monitoring runner: `sil-monitoring-staging-runner`.
+- Current pilot source branch: `pilot/sil-agency-desk-isolated`.
+- Current pull request: [PR #11 — Isolated Agency Desk pilot preview](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/11).
+- Target Agency Desk UI Preview project: `sil-agency-ui-preview`.
+- Dedicated pilot Neon branch: `sil-agency-desk-pilot` in the isolated staging project.
+- Dedicated monitoring runner: `sil-monitoring-staging-runner` (a separate gate; not required for the manual-first pilot).
 
-Before inviting a pilot customer, verify that the UI and API Preview deployments both identify the same reviewed branch commit. The previously observed UI Preview and API Preview were on different commits; do not assume that a READY deployment is the latest source.
+The source branch and its static preview copy must remain byte-for-byte aligned for the Agency Desk application, portability helper and offline verifier. A passing CI build is necessary, but it does not establish that a deployment is live or that the authentication/data workflow has passed.
 
-The dedicated monitoring runner is a separate release gate. Its Root Directory must be confirmed as `monitoring-runner`, all branch-scoped Preview variables must be verified without exposing values, and the Vercel deployment quota must be clear before any deployment attempt. Do not switch projects or billing to bypass a quota restriction.
+Before inviting a pilot customer, deploy the reviewed PR branch through the authorized Vercel project after the daily deployment quota is confirmed clear. Verify the deployed Auth and Data API hosts against the isolated pilot Neon branch. Do not use the existing production-linked UI Preview for customer data.
+
+The monitoring runner is a separate release gate. Its Root Directory must be confirmed as `monitoring-runner`, all branch-scoped Preview variables must be verified without exposing values, and the Vercel deployment quota must be clear before any deployment attempt. Do not switch projects, teams or billing to bypass a quota restriction.
 
 Do not deploy this feature branch to the customer-facing production project. Do not modify production rewrites, live ingestion, production database roles or payment settings as part of the pilot.
 
-## Latest readiness update — 2026-12-24
+## Historical readiness update — 2026-12-24
 
 The pilot documentation package was added on the feature branch in commit [7f2582c](https://github.com/Prakash-codeMaker/social-intelligence-lab/commit/7f2582cea002c30e813603fc39af8b225517a678). This update changes documentation and templates only; it does not change application code, database configuration or deployment settings.
 
 The latest commit's Vercel status contexts report `build-rate-limit` failures for the Agency Desk UI Preview, staging API Preview and monitoring runner. No refreshed READY deployments were verified for this commit. Treat the customer environment gate as **not passed** until UI and API previews are successfully rebuilt from the same reviewed commit, protected access is checked, and the live acceptance checks below pass. Do not work around a quota restriction by switching projects or billing.
 
 The documentation package being available does not mean a customer pilot has run. The latest verified customer-pilot status remains: **no real customer pilot has been completed**.
+
+## Current code and release status — 2026-12-24
+
+- Current PR: [#11 — Isolated Agency Desk pilot preview](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/11), still open and unmerged.
+- Latest tested branch head: `d725f45c7d5b33bb0099b11ee3ccd120769cee27`.
+- GitHub Actions run [#51644429383](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51644429383) passed: **209/209 engine and workflow tests**, **27/27 standalone runner integration tests**, application/API JavaScript syntax checks and synthetic demo.
+- The source Agency Desk, static preview Agency Desk, dataset portability helper and offline verifier are byte-for-byte aligned.
+- Data Studio now exports all normalized observations as CSV plus a checksummed JSON archive (maximum 50,000 records and 100 MB). The archive includes safe dataset/workspace, import-batch, source-connection and metric-definition metadata. The offline verifier checks the archive locally.
+- CSV text values that could be interpreted as spreadsheet formulas are prefixed with an apostrophe; the JSON archive preserves the original normalized values.
+- No deployment from the isolated pilot branch has been verified. The existing UI Preview remains tied to the older production-linked Neon branch and must not be used for customer uploads.
+- The Vercel daily API deployment quota was exceeded on 2026-12-24. Do not attempt another deployment until the authorized project confirms the quota has cleared.
+- No live signup, tenant-isolation, import/export, report or customer workflow has been completed in the isolated deployed environment. **The pilot remains not customer-ready.**
+
 
 ## Current readiness snapshot
 
@@ -112,7 +128,7 @@ See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) f
 - Use the built-in CSV template and only authorized, aggregate, non-sensitive measurements.
 - Do not upload raw post text, captions, comments, private messages, passwords, access tokens or unnecessary personal data.
 
-### 3. Import and evidence preflight
+### 3. Import, evidence preflight and portability
 
 - Select the target dataset and CSV.
 - Review the local preflight before confirming the import.
@@ -121,6 +137,11 @@ See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) f
 - Confirm invalid rows are visible and the import history records the result.
 - Verify the source file itself is not retained by the import workflow and raw content fields are not populated.
 - Confirm the workspace Data Studio shows the expected record count and metric definitions.
+- Export the dataset as the complete CSV and checksummed JSON archive. Reconcile the exported record count against the dataset count and verify the JSON locally at `/verify.html`.
+- Confirm the JSON archive keeps the exact normalized values, linked import hashes and source metadata, and excludes credentials and access tokens.
+- Confirm formula-like text values are neutralized in the spreadsheet CSV, while the JSON archive preserves the original normalized values.
+- Confirm an export at the 50,000-record or 100 MB boundary fails closed rather than silently producing a partial archive. Do not use customer data for cap-boundary tests.
+- Confirm the export action is restricted to the active organization, workspace and selected dataset; verify that switching workspace during export stops the action.
 
 ### 4. Report brief and evidence review
 
