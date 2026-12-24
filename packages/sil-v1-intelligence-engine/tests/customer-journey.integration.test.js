@@ -324,6 +324,9 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(agency, /request=request\.gte\("period_start",period\.start\)\.lte\("period_end",period\.end\)/);
   assert.match(agency, /requested_start:report\.report_config\?\.report_period_start/);
   assert.match(agency, /requested_end:report\.report_config\?\.report_period_end/);
+  assert.match(agency, /Requested report window/);
+  assert.match(agency, /Observed record span/);
+
 
   assert.match(agency, /validateAnalystReadinessAcknowledgements/);
   assert.match(agency, /readiness_acknowledgements/);
