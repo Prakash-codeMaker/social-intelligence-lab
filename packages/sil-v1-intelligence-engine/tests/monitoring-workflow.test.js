@@ -278,7 +278,7 @@ test("monitoring and exports describe deferred automation and row caps accuratel
   assert.match(agency, /Schedule saved · automation pending/);
   assert.match(agency, /Automatic background execution is not enabled yet/);
   assert.match(agency, /Export all records · CSV \\+ JSON/);
-  assert.match(agency, /Export every normalized observation|complete export/i);
+  assert.match(agency, /Export all records as CSV plus a checksummed JSON archive/i);
 });
 
 test("long-running report and monitoring actions remain bound to their initiating workspace", async () => {
