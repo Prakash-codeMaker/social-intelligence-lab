@@ -252,3 +252,22 @@ test("exports row numbers and recommended fixes without original CSV values", ()
   assert.match(csv, /Use a numeric value/);
   assert.doesNotMatch(csv, /PrivateBrand|987654|PRIVATE_SOURCE_TOKEN/);
 });
+
+
+test("reclassifies earlier exact duplicates when a later value conflict invalidates the observation group", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,scope,method",
+    "Meridian,views,10,views,2026-11-02,total,export",
+    "Meridian,views,10,views,2026-11-02,total,export",
+    "Meridian,views,12,views,2026-11-02,total,export"
+  ].join("\\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  const statuses = new Map(result.rowDiagnostics.map(entry => [entry.recordNumber, entry.status]));
+
+  assert.equal(statuses.get(2), "conflicting_duplicate");
+  assert.equal(statuses.get(3), "conflicting_duplicate");
+  assert.equal(statuses.get(4), "conflicting_duplicate");
+  assert.equal(result.duplicateRows, 0);
+  assert.equal(result.rejectedRows, 3);
+  assert.equal(result.conflictingDuplicateRows, 3);
+});
