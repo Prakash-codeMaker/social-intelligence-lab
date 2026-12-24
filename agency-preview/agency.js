@@ -3,7 +3,7 @@ import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
-import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, calculateRetentionExpiry, applyRetentionExpiry, excludeExpiredObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata } from "./data-lifecycle.js";
+import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, calculateRetentionExpiry, applyRetentionExpiry, excludeExpiredObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata, buildDatasetDeletionCancellationMetadata } from "./data-lifecycle.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -402,7 +402,8 @@ function renderDataStudio() {
       deletion.status==="cancelled"?"Previous request cancelled":"No deletion request";
     const canRequest=state.currentMemberRole==="workspace_admin"&&
       !["pending_operator_review","completed"].includes(deletion.status);
-    return '<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+' · '+esc(deletionLabel)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td>'+ (retentionDays?retentionDays+' days · future imports': '<span class="ag-pill warn">Not configured</span>')+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records</button> '+(canRequest?'<button class="ag-button ag-button-quiet" data-action="request-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Request deletion</button>':deletion.status==="pending_operator_review"?'<button class="ag-button ag-button-quiet" type="button" disabled>Awaiting operator</button>':state.currentMemberRole==="workspace_admin"&&deletion.status==="completed"?'<span class="ag-pill">Completed</span>':'<span class="ag-help">Admin request only</span>')+'</td></tr>';
+    const canCancel=state.currentMemberRole==="workspace_admin"&&deletion.status==="pending_operator_review";
+    return '<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+' · '+esc(deletionLabel)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td>'+ (retentionDays?retentionDays+' days · future imports': '<span class="ag-pill warn">Not configured</span>')+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records</button> '+(canRequest?'<button class="ag-button ag-button-quiet" data-action="request-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Request deletion</button>':deletion.status==="pending_operator_review"?(canCancel?'<button class="ag-button ag-button-quiet" data-action="cancel-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Cancel request</button>':'<button class="ag-button ag-button-quiet" type="button" disabled>Awaiting operator</button>'):state.currentMemberRole==="workspace_admin"&&deletion.status==="completed"?'<span class="ag-pill">Completed</span>':'<span class="ag-help">Admin request only</span>')+'</td></tr>';
   }).join("");
   const retentionPolicyForms=state.datasets.map(d=>{
     const currentDays=datasetRetentionDays(d)||365;
@@ -1335,6 +1336,7 @@ async function importCSV(form,preflight) {
   const originalFileText=await file.text();
   const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
   if(!dataset) throw new Error("Select a valid dataset.");
+  assertDatasetNotPendingDeletion(dataset,"import new observations into it");
   const retentionDays=datasetRetentionDays(dataset);
   if(!retentionDays) throw new Error("Set a valid dataset retention period before importing. Existing datasets without a policy must be configured by a workspace administrator.");
   const importStartedAt=new Date().toISOString();
@@ -1488,6 +1490,14 @@ async function saveDatasetRetentionPolicy(form) {
   toast("Retention policy saved for future imports. Existing observations were not changed.");
 }
 
+function assertDatasetNotPendingDeletion(dataset,operation="work with this dataset") {
+  if(!dataset?.dataset_id) throw new Error("A saved dataset is required.");
+  const status=latestDatasetDeletionRequest(state.lifecycleEvents,dataset.dataset_id).status;
+  if(status==="pending_operator_review") {
+    throw new Error("This dataset has a pending deletion request. Cancel the request or wait for operator review before you "+operation+".");
+  }
+}
+
 async function requestDatasetDeletion(datasetId) {
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId) throw new Error("A signed-in workspace is required.");
@@ -1514,6 +1524,33 @@ async function requestDatasetDeletion(datasetId) {
   state.lifecycleEvents.unshift(event);
   if(state.tab==="data") $("workspaceContent").innerHTML=renderDataStudio();
   toast("Deletion request recorded. The dataset remains stored until an authorized operator completes and verifies the manual process.");
+}
+
+async function cancelDatasetDeletionRequest(datasetId) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId) throw new Error("A signed-in workspace is required.");
+  if(state.currentMemberRole!=="workspace_admin") {
+    throw new Error("Only a verified workspace administrator can cancel a dataset deletion request.");
+  }
+  const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
+  if(!dataset) throw new Error("Dataset not found in the active workspace.");
+  const latest=latestDatasetDeletionRequest(state.lifecycleEvents,datasetId);
+  if(latest.status!=="pending_operator_review"||!latest.event?.audit_event_id) {
+    throw new Error("There is no pending deletion request to cancel.");
+  }
+  if(!window.confirm("Cancel the pending deletion request for '"+dataset.name+"'? This records a cancellation only; it cannot restore data already deleted by an operator.")) return;
+  const metadata=buildDatasetDeletionCancellationMetadata({
+    dataset,priorRequestEventId:latest.event.audit_event_id,cancelledAt:new Date().toISOString()
+  });
+  assertWorkspaceContext(context);
+  const event=await query(neon.from("audit_events").insert({
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
+    action:"data.deletion.cancelled",target_type:"dataset",target_id:datasetId,metadata
+  }).select("audit_event_id,action,target_type,target_id,metadata,occurred_at,actor_subject").single());
+  assertWorkspaceContext(context);
+  state.lifecycleEvents.unshift(event);
+  if(state.tab==="data") $("workspaceContent").innerHTML=renderDataStudio();
+  toast("Deletion request cancellation recorded. No data restore or purge action was performed.");
 }
 
 async function exportDataset(datasetId) {
@@ -1948,6 +1985,7 @@ async function generateReport(reportId) {
   const datasetId=report.report_config?.dataset_id;
   const dataset=state.datasets.find(d=>d.dataset_id===datasetId);
   if(!dataset) throw new Error("The source dataset for this report is no longer available.");
+  assertDatasetNotPendingDeletion(dataset,"generate a report from it");
   const client=state.clients.find(c=>c.client_id===dataset.client_id)||null;
   toast("Preparing report and recording its version…");
 
@@ -2049,6 +2087,7 @@ async function viewReportHistory(reportId) {
 async function createReport(form) {
   const fd=new FormData(form), datasetId=String(fd.get("dataset_id")||""), ds=state.datasets.find(d=>d.dataset_id===datasetId);
   if(!ds) throw new Error("Select a dataset.");
+  assertDatasetNotPendingDeletion(ds,"create a report from it");
   const type=String(fd.get("report_type")||"custom_research");
   const name=String(fd.get("report_name")||"").trim();
   const reportingPeriod=validateReportPeriod(fd.get("report_period_start"),fd.get("report_period_end"));
@@ -2211,6 +2250,7 @@ async function openClientWorkflow(reportId) {
   if(!report)throw new Error("Saved report not found.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  assertDatasetNotPendingDeletion(dataset,"review this report");
   const client=state.clients.find(item=>item.client_id===dataset.client_id)||null;
   panel.hidden=false;
   panel.innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading evidence, comparisons and review history…</div>';
