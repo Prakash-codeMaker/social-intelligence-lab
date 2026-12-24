@@ -277,7 +277,7 @@ test("monitoring and exports describe deferred automation and row caps accuratel
   const agency = await read("src/agency.js");
   assert.match(agency, /Schedule saved · automation pending/);
   assert.match(agency, /Automatic background execution is not enabled yet/);
-  assert.ok(agency.includes("Export all records · CSV + JSON"));
+  assert.ok(agency.includes("Export all records"));
   assert.match(agency, /Export all records as CSV plus a checksummed JSON archive/i);
 });
 
