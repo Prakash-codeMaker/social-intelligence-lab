@@ -60,8 +60,8 @@ BEGIN
   IF v_policy_changed THEN
     IF v_policy IS NOT NULL AND v_policy <> 'null'::jsonb THEN
       v_days_text := v_policy ->> 'retention_days';
-      IF v_policy ->> 'schema' <> 'sil/dataset-retention/v1'
-         OR v_policy ->> 'effective_scope' <> 'future_imports_only'
+      IF v_policy ->> 'schema' IS DISTINCT FROM 'sil/dataset-retention/v1'
+         OR v_policy ->> 'effective_scope' IS DISTINCT FROM 'future_imports_only'
          OR v_days_text IS NULL
          OR v_days_text !~ '^[0-9]{1,4}$' THEN
         RAISE EXCEPTION 'Invalid dataset retention policy' USING ERRCODE = '23514';
@@ -138,8 +138,8 @@ BEGIN
   v_policy := v_methodology -> 'retention_policy';
   v_days_text := v_policy ->> 'retention_days';
   IF v_policy IS NULL OR v_policy = 'null'::jsonb
-     OR v_policy ->> 'schema' <> 'sil/dataset-retention/v1'
-     OR v_policy ->> 'effective_scope' <> 'future_imports_only'
+     OR v_policy ->> 'schema' IS DISTINCT FROM 'sil/dataset-retention/v1'
+     OR v_policy ->> 'effective_scope' IS DISTINCT FROM 'future_imports_only'
      OR v_days_text IS NULL OR v_days_text !~ '^[0-9]{1,4}$' THEN
     RAISE EXCEPTION 'Configure a valid dataset retention policy before importing observations'
       USING ERRCODE = '23514';
@@ -191,8 +191,8 @@ BEGIN
   v_policy := v_methodology -> 'retention_policy';
   v_days_text := v_policy ->> 'retention_days';
   IF v_policy IS NULL OR v_policy = 'null'::jsonb
-     OR v_policy ->> 'schema' <> 'sil/dataset-retention/v1'
-     OR v_policy ->> 'effective_scope' <> 'future_imports_only'
+     OR v_policy ->> 'schema' IS DISTINCT FROM 'sil/dataset-retention/v1'
+     OR v_policy ->> 'effective_scope' IS DISTINCT FROM 'future_imports_only'
      OR v_days_text IS NULL OR v_days_text !~ '^[0-9]{1,4}$' THEN
     RAISE EXCEPTION 'A valid dataset retention policy is required before observations can be written'
       USING ERRCODE = '23514';
@@ -254,7 +254,7 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF NEW.target_type <> 'dataset' OR NEW.target_id IS NULL OR NEW.workspace_id IS NULL THEN
+  IF NEW.target_type IS DISTINCT FROM 'dataset' OR NEW.target_id IS NULL OR NEW.workspace_id IS NULL THEN
     RAISE EXCEPTION 'Dataset deletion events require an explicit dataset and workspace'
       USING ERRCODE = '23514';
   END IF;
@@ -318,14 +318,14 @@ BEGIN
       END IF;
     END IF;
 
-    IF NEW.metadata ->> 'schema' <> 'sil/dataset-deletion-request/v1'
-       OR NEW.metadata ->> 'execution_mode' <> 'manual_operator_required' THEN
+    IF NEW.metadata ->> 'schema' IS DISTINCT FROM 'sil/dataset-deletion-request/v1'
+       OR NEW.metadata ->> 'execution_mode' IS DISTINCT FROM 'manual_operator_required' THEN
       RAISE EXCEPTION 'Deletion request metadata must use the supported manual workflow'
         USING ERRCODE = '23514';
     END IF;
 
     IF NEW.action = 'data.deletion.requested'
-       AND (NEW.metadata ->> 'status' <> 'pending_operator_review'
+       AND (NEW.metadata ->> 'status' IS DISTINCT FROM 'pending_operator_review'
          OR COALESCE((NEW.metadata ->> 'customer_data_copied_into_request')::boolean, true)) THEN
       RAISE EXCEPTION 'Deletion request must be metadata-only and pending operator review'
         USING ERRCODE = '23514';
@@ -346,8 +346,8 @@ BEGIN
       USING ERRCODE = '55000';
   END IF;
 
-  IF NEW.metadata ->> 'schema' <> 'sil/dataset-deletion-operator/v1'
-     OR NEW.metadata ->> 'execution_mode' <> 'manual_operator'
+  IF NEW.metadata ->> 'schema' IS DISTINCT FROM 'sil/dataset-deletion-operator/v1'
+     OR NEW.metadata ->> 'execution_mode' IS DISTINCT FROM 'manual_operator'
      OR COALESCE((NEW.metadata ->> 'manual_verification')::boolean, false) IS NOT TRUE THEN
     RAISE EXCEPTION 'Operator outcome requires a verified manual deletion record'
       USING ERRCODE = '23514';
