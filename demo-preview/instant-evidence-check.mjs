@@ -489,7 +489,7 @@ export function formatEvidenceDiagnosticsCsv(result) {
   if (!followUps.length) {
     rows.push(["", "clean", "NO_ROW_LEVEL_ISSUES", "No row-level corrections indicated", "Continue to analyst review; this check is not an approval.", "info"]);
   }
-  return rows.map(row => row.map(escapeCell).join(",")).join("\\r\\n") + "\\r\\n";
+  return rows.map(row => row.map(escapeCell).join(",")).join("\r\n") + "\r\n";
 }
 
 function escapeEvidenceHtml(value) {
