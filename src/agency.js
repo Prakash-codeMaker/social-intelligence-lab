@@ -1640,7 +1640,7 @@ function passportCoverage(rows) {
     raw_content_retained_records:count(r=>r.raw_content_retained===true)
   };
 }
-async function buildEvidencePassport(report,dataset,client,rows,truncated) {
+async function buildEvidencePassport(report,dataset,client,rows,truncated,expiredRowsExcluded=0) {
   const generatedAt=new Date().toISOString();
   const recordManifest=rows.map(r=>({
     record_id:r.record_id||null,record_fingerprint:r.record_fingerprint||null,
@@ -1698,6 +1698,13 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     client:client?{client_id:client.client_id||null,name:client.name||null,website:client.website||null,industry:client.industry||null,market_region:client.market_region||null}:null,
     report:{report_id:report.report_id||null,name:report.report_name||null,type:report.report_type||null,status:report.report_status||null,configuration:report.report_config||{}},
     dataset:{dataset_id:dataset.dataset_id,name:dataset.name,description:dataset.description||null,kind:dataset.dataset_kind||null,status:dataset.status||null,access_scope:dataset.access_scope||null,license_reference:dataset.license_reference||null,methodology:dataset.methodology||{},created_at:dataset.created_at||null,updated_at:dataset.updated_at||null},
+    retention:{
+      policy_schema:dataset.methodology?.retention_policy?.schema||null,
+      retention_days:datasetRetentionDays(dataset),
+      expiry_scope:dataset.methodology?.retention_policy?.effective_scope||"not_configured",
+      expired_observations_excluded_from_this_report:Number(expiredRowsExcluded)||0,
+      automatic_purge_enabled:false
+    },
     reporting_period:{
       start:report.report_config?.report_period_start||periods[0]||null,
       end:report.report_config?.report_period_end||periods[periods.length-1]||null,
@@ -1749,6 +1756,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
       "The passport is not digitally signed by Social Intelligence Lab and does not certify a customer's rights or licenses.",
       "Source files and platform exports are customer-supplied; source claims and coverage are not independently verified.",
       "Sample-size presence does not establish adequacy or representativeness.",
+      ...(Number(expiredRowsExcluded)>0?[Number(expiredRowsExcluded)+" expired observation(s) were excluded from this report's evidence snapshot. Those rows remain stored pending separate operator review; automatic deletion is not enabled."]:[]),
       "No causal inference, population estimate, purchase intent or willingness-to-pay conclusion is established.",
       "Metrics are not pooled across platforms or incompatible scopes, units, denominators or collection methods.",
       ...(truncated?["Record retrieval reached the current report limit; the passport is marked partial."]:[])
