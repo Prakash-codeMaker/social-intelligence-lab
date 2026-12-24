@@ -234,7 +234,7 @@ async function switchOrganization(organizationId) {
   if(!next||next.org_id===state.organization?.org_id) return;
   state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
-  state.workspaces=[]; state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[];
+  state.workspaces=[]; state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.lifecycleEvents=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
@@ -255,7 +255,7 @@ async function switchWorkspace(workspaceId) {
 }
 function renderWorkspaceLoadError() {
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[];
-  state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.currentMemberRole=""; state.recordCount=0;
+  state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.lifecycleEvents=[]; state.currentMemberRole=""; state.recordCount=0;
   syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-section-card ag-workspace-load-error" role="alert"><span class="ag-kicker">WORKSPACE DATA UNAVAILABLE</span><h3>We could not load this workspace.</h3><p>Nothing from another workspace will be shown here. Check your connection or access, then try again.</p><button class="ag-button ag-button-primary" data-action="retry-workspace-load" type="button">Try again →</button></div>';
 }
