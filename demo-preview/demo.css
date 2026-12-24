@@ -403,3 +403,20 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 @media(max-width:420px){.evidence-mapping-grid{grid-template-columns:1fr}.evidence-result-heading{align-items:flex-start;flex-direction:column}.evidence-file-picker{width:100%;min-width:0;flex-wrap:wrap}.evidence-file-picker input{max-width:100%}}
 
 .evidence-file-picker.is-dragging{border-color:#547e4d;background:#eef5e9;box-shadow:0 0 0 3px #e4efdd}
+
+
+/* Record-level diagnostics for the Instant Evidence Check */
+.evidence-row-diagnostics{margin-top:10px;padding:13px;border:1px solid #e8ece4;border-radius:9px;background:#fff}
+.evidence-row-diagnostics-heading b{display:block;color:#465d42;font-size:9px}
+.evidence-row-diagnostics-heading p{margin:4px 0 10px;color:#899487;font-size:8px;line-height:1.45}
+.evidence-row-diagnostics-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.evidence-row-diagnostic{min-width:0;padding:9px 10px;border:1px solid #e8ece4;border-radius:8px;background:#fbfcf8}
+.evidence-row-diagnostic>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.evidence-row-diagnostic>div b{color:#405b3e;font-size:8px}
+.evidence-row-diagnostic>div span{color:#89724e;font-size:7px;font-weight:800;text-transform:uppercase;text-align:right}
+.evidence-row-diagnostic p{margin:7px 0 0;color:#657262;font-size:8px;line-height:1.4}
+.evidence-row-diagnostic p strong,.evidence-row-diagnostic p small{display:block}
+.evidence-row-diagnostic p small{margin-top:2px;color:#899487;font-size:7px}
+.evidence-row-diagnostics-more{grid-column:1/-1;margin:0;color:#8b9588;font-size:8px}
+.evidence-result-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:760px){.evidence-row-diagnostics-list{grid-template-columns:1fr}.evidence-result-actions{width:100%}.evidence-result-actions button{width:100%}}
