@@ -50,6 +50,12 @@ jobs:
       - name: Install engine dependencies
         working-directory: packages/sil-v1-intelligence-engine
         run: npm install --no-audit --no-fund
+      - name: Install Playwright for customer journey QA
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npm install --no-audit --no-fund --no-save --no-package-lock playwright
+      - name: Install Chromium for responsive browser tests
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npx playwright install --with-deps chromium
       - name: Install standalone runner dependencies
         working-directory: monitoring-runner
         run: npm install --no-audit --no-fund
@@ -59,6 +65,9 @@ jobs:
       - name: Run unit tests
         working-directory: packages/sil-v1-intelligence-engine
         run: npm test
+      - name: Run responsive and critical UX journeys
+        working-directory: packages/sil-v1-intelligence-engine
+        run: node scripts/ux-user-journeys.playwright.mjs
       - name: Check application and API JavaScript syntax
         run: |
           node --check src/app.js
