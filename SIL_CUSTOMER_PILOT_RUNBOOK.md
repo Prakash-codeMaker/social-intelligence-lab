@@ -1,6 +1,6 @@
 # SIL customer pilot runbook
 
-Last reviewed: 2026-12-23  
+Last reviewed: 2026-12-24  
 Scope: invitation-only, manual-first pilot using customer-owned aggregate exports.
 
 ## Pilot objective
@@ -52,6 +52,14 @@ Before inviting a pilot customer, verify that the UI and API Preview deployments
 The dedicated monitoring runner is a separate release gate. Its Root Directory must be confirmed as `monitoring-runner`, all branch-scoped Preview variables must be verified without exposing values, and the Vercel deployment quota must be clear before any deployment attempt. Do not switch projects or billing to bypass a quota restriction.
 
 Do not deploy this feature branch to the customer-facing production project. Do not modify production rewrites, live ingestion, production database roles or payment settings as part of the pilot.
+
+## Latest readiness update — 2026-12-24
+
+The pilot documentation package was added on the feature branch in commit [7f2582c](https://github.com/Prakash-codeMaker/social-intelligence-lab/commit/7f2582cea002c30e813603fc39af8b225517a678). This update changes documentation and templates only; it does not change application code, database configuration or deployment settings.
+
+The latest commit's Vercel status contexts report `build-rate-limit` failures for the Agency Desk UI Preview, staging API Preview and monitoring runner. No refreshed READY deployments were verified for this commit. Treat the customer environment gate as **not passed** until UI and API previews are successfully rebuilt from the same reviewed commit, protected access is checked, and the live acceptance checks below pass. Do not work around a quota restriction by switching projects or billing.
+
+The documentation package being available does not mean a customer pilot has run. The latest verified customer-pilot status remains: **no real customer pilot has been completed**.
 
 ## Current readiness snapshot
 
