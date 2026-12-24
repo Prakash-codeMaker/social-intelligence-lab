@@ -173,3 +173,55 @@ test("monthly gap detection remains separate for each entity on the same platfor
   assert.equal(insights.periodGaps[0].entityName, "Brand A");
   assert.deepEqual(insights.periodGaps[0].missingMonths, ["2026-02"]);
 });
+
+
+test("requested report window detects leading and trailing missing months as well as internal gaps", () => {
+  const insights = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: [months[1]],
+    metricDefinitions,
+    expectedPeriodStart: "2025-12-01",
+    expectedPeriodEnd: "2026-03-31"
+  });
+
+  assert.equal(insights.periodGaps.length, 1);
+  assert.equal(insights.periodGaps[0].firstMonth, "2025-12");
+  assert.equal(insights.periodGaps[0].latestMonth, "2026-03");
+  assert.equal(insights.periodGaps[0].observedMonthCount, 1);
+  assert.equal(insights.periodGaps[0].missingMonthCount, 3);
+  assert.deepEqual(insights.periodGaps[0].missingMonths, ["2025-12", "2026-01", "2026-03"]);
+  assert.ok(insights.warnings.some(item => item.title === "Missing months inside requested reporting window"));
+});
+
+test("requested report window does not flag periods before or after its boundaries", () => {
+  const outside = [
+    { ...months[0], month: "2025-11" },
+    { ...months[1], month: "2026-01" },
+    { ...months[2], month: "2026-02" },
+    { ...months[2], month: "2026-04" }
+  ];
+  const insights = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: outside,
+    metricDefinitions,
+    expectedPeriodStart: "2026-01-01",
+    expectedPeriodEnd: "2026-02-28"
+  });
+
+  assert.deepEqual(insights.periodGaps, []);
+});
+
+test("requested report window validates both dates and chronological order", () => {
+  assert.throws(() => buildReportInsights({
+    rows: [baseRow], monthBuckets: months, metricDefinitions,
+    expectedPeriodStart: "2026-12-01"
+  }), /both expected reporting-period dates/i);
+  assert.throws(() => buildReportInsights({
+    rows: [baseRow], monthBuckets: months, metricDefinitions,
+    expectedPeriodStart: "2026-02-30", expectedPeriodEnd: "2026-03-31"
+  }), /real YYYY-MM-DD/);
+  assert.throws(() => buildReportInsights({
+    rows: [baseRow], monthBuckets: months, metricDefinitions,
+    expectedPeriodStart: "2026-12-31", expectedPeriodEnd: "2026-12-01"
+  }), /cannot precede/i);
+});
