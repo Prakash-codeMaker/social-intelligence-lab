@@ -16,8 +16,8 @@ import {
   runApprovedReportDelivery
 } from "./client-workflow.js";
 
-const AUTH_URL = "https://ep-billowing-wind-biexk7kx.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
-const DATA_API_URL = "https://ep-billowing-wind-biexk7kx.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
+const AUTH_URL = "https://ep-morning-queen-bi9rvpd6.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
+const DATA_API_URL = "https://ep-morning-queen-bi9rvpd6.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
 const MONITORING_BRIDGE_URL = "https://sil-monitoring-staging-runner.vercel.app/api/monitoring-bridge";
 const MONITORING_BRIDGE_ENABLED = false;
 const neon = createClient({
