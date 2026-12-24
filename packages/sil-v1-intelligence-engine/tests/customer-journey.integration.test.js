@@ -286,10 +286,10 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.equal(preflight, previewPreflight);
   assert.equal(handoff, previewHandoff);
   assert.match(agency, /evidencePackForm/);
-  assert.match(agency, /verifyEvidenceReviewPack\\(originalJson\\)/);
-  assert.match(agency, /assertWorkspaceContext\\(activeEvidencePackPreflight\\.workspaceContext\\)/);
+  assert.match(agency, /verifyEvidenceReviewPack\(originalJson\)/);
+  assert.match(agency, /assertWorkspaceContext\(activeEvidencePackPreflight\.workspaceContext\)/);
   assert.match(agency, /permitted_use_note_is_authorization:false/);
-  assert.match(handoff, /integrity\\.algorithm !== "SHA-256"/);
+  assert.match(handoff, /integrity\.algorithm !== "SHA-256"/);
 
   const importStart = agency.indexOf("async function importCSV(");
   const importEnd = agency.indexOf("\nasync function ", importStart + 1);
