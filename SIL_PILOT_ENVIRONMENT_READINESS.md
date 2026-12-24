@@ -31,6 +31,16 @@ Verified on 2026-12-24:
 
 The above are configuration/catalog checks, not a live authentication or customer workflow test.
 
+## Database lifecycle hardening status — 2026-12-25
+
+- The long-lived `sil-agency-desk-pilot` branch still contains the first-generation retention/deletion-request triggers. Its `datasets`, `dataset_records`, `dataset_imports` tables and deletion-event count were verified at zero during this review.
+- The authenticated role currently has no UPDATE privilege on `datasets.methodology` or the Agency Desk import-status columns. The new second-stage migration adds narrowly scoped column grants and stronger database triggers; do not treat those changes as active on the long-lived pilot yet.
+- The second-stage migration was applied to a disposable child branch, `sil-lifecycle-test-20261225`, and tested with synthetic organizations, workspace members, datasets, imports, records and deletion events. The branch passed checks for database-generated expiry, retention-policy authorization, immutable import expiry, pending-request write blocking, anti-spoofing of deletion completion, operator-only deletion and correct completion sequencing.
+- GitHub Actions for the current PR head passed **227/227 engine tests** and **27/27 standalone runner tests**, plus application/API JavaScript syntax checks and the synthetic demo.
+- Source and preview Agency Desk bundles now use the exact database-returned import expiry for observation inserts, preserving PostgreSQL timestamp precision.
+- The second-stage migration is committed to the pilot source branch, but has **not** been applied to the long-lived pilot Neon branch. Apply it there only after the disposable test evidence is reviewed and through the authorized database path. Re-run the same live checks before any agency session.
+- The second-stage migration does not implement automatic purge or automated backup/log/object-storage erasure. Operator completion records a manual copy-review attestation; it is not a certification of erasure.
+
 ## Preview deployment blocker
 
 The existing Vercel UI Preview deployment is READY on commit `f5b78bb73ed6fb4edfdde786f760de4f6106f0b5`, but its shipped JavaScript still references the production-named Neon branch. It is not suitable for this pilot.
