@@ -401,3 +401,5 @@ button:focus-visible,a:focus-visible{outline:3px solid #8aa176;outline-offset:3p
 .evidence-result-footer p{flex:1 1 260px;margin:0;color:#8b9588;font-size:8px;line-height:1.5}
 @media(max-width:760px){.evidence-intro-grid,.evidence-result-columns{grid-template-columns:1fr}.evidence-mapping-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence-result-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.evidence-upload-row{align-items:flex-start;flex-direction:column}}
 @media(max-width:420px){.evidence-mapping-grid{grid-template-columns:1fr}.evidence-result-heading{align-items:flex-start;flex-direction:column}.evidence-file-picker{width:100%;min-width:0;flex-wrap:wrap}.evidence-file-picker input{max-width:100%}}
+
+.evidence-file-picker.is-dragging{border-color:#547e4d;background:#eef5e9;box-shadow:0 0 0 3px #e4efdd}
