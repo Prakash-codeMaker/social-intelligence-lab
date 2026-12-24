@@ -37,3 +37,14 @@ The Agency Desk report workflow connects a customer question to source-aware evi
 ## Test coverage
 
 The pure helper tests cover competitor-name validation, exact-dimension comparison, no-match behavior, latest review selection, deterministic evidence snapshot manifests, stale/partial approval invalidation and outcome validation. Report-insight tests cover invalid sample-size values, evidence-led next steps, bounded monthly trend points and conservative interpretation. CI also syntax-checks both the source Agency Desk and its isolated static Preview bundle.
+
+
+## Importing a portable Evidence Review Pack
+
+The authenticated Agency Desk accepts the public preflight's `sil.evidence-review-pack/1.0` JSON handoff through Data Studio.
+
+- Verify the package schema and SHA-256 digest locally before any database write. The digest detects package changes; it does not authenticate the upstream source or the sender.
+- Bind the import to a dataset selected from the active organization and workspace. Re-run the current workspace metric dictionary, dates, units, sample-size and row-shape checks before showing the confirmation control.
+- Import only the accepted normalized aggregate observations. Rejected and duplicate source-cell values are not part of the package. Store the source package checksum, decision question and summary counts as import metadata; do not store the uploaded JSON file.
+- Preserve the source-declared collection method as customer-supplied, unverified metadata. Preserve any source permitted-use note as context only. Imported records retain `rights_status=customer_owned` and `permitted_uses=[workspace_analysis]`; package text never grants client-report or external-sharing permission.
+- Require an explicit authorized-user confirmation. The import creates dataset observations, not a report, analyst review, Evidence Passport or delivery approval. The normal analyst attestation and snapshot-bound report-generation gate remain mandatory.
