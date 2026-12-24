@@ -58,7 +58,7 @@ The second-stage migration was applied to a disposable branch cloned from the is
 - A database operator could remove the rows/import metadata and then the dataset only while a request was pending; the completion event was accepted only after those objects were absent and the operator attested that backup/external-copy review was complete.
 - The ordinary import-status updates used by the Agency Desk continued to work under the new column-level grants.
 
-The browser now takes the exact expiry string returned by the database and applies it to every inserted observation. It deliberately does not round the timestamp through JavaScript's millisecond-precision `Date.toISOString()`.
+The browser submits neither a client creation timestamp nor an expiry guess. It takes the exact expiry string returned by the database and applies it to every inserted observation. It deliberately does not round the timestamp through JavaScript's millisecond-precision `Date.toISOString()`.
 
 ### Long-lived pilot branch status
 
