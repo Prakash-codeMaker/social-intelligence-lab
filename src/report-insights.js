@@ -57,7 +57,7 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   for (const items of series.values()) {
     const observedMonths = Array.from(new Set(items
       .map(item => String(item.month || ""))
-      .filter(month => /^\\d{4}-(0[1-9]|1[0-2])$/.test(month))))
+      .filter(month => /^\d{4}-(0[1-9]|1[0-2])$/.test(month))))
       .sort();
     if (observedMonths.length < 2) continue;
     const toIndex = month => {
