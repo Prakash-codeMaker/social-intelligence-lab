@@ -151,6 +151,25 @@ test("exports all supported provenance fields as properly escaped CSV", () => {
   assert.ok(csv.includes('"{""note"":""first line\\nsecond line""}"'));
 });
 
+test("neutralizes spreadsheet formula prefixes in exported text cells", () => {
+  const csv = buildDatasetExportCsv([{
+    record_id: "id-formula",
+    entity_name: '=HYPERLINK("https://bad.example","click")',
+    topic_key: "  +IMPORTXML(1,2)",
+    source_reference: "@SUM(1,2)"
+  }]);
+  assert.ok(csv.includes('"\'=HYPERLINK(""https://bad.example"",""click"")"'));
+  assert.ok(csv.includes('"  \'+IMPORTXML(1,2)"'));
+  assert.ok(csv.includes('"\'@SUM(1,2)"'));
+});
+
+test("refuses to create an archive larger than the offline verifier can process", async () => {
+  await assert.rejects(
+    buildDatasetExportPackage({ ...identity, rows: rows(1), cryptoProvider: webcrypto, maxPackageBytes: 100 }),
+    /exceeds the 100 MB offline verification limit/
+  );
+});
+
 test("keeps the deployed Agency Desk source and static preview copies in parity", async () => {
   const [sourceAgency, previewAgency, sourceHelper, previewHelper, sourceVerifier, previewVerifier] = await Promise.all([
     read("src/agency.js"),
