@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1214">
-<meta name="description" content="Verify the internal SHA-256 manifest digest of a Social Intelligence Lab Evidence Passport locally in your browser.">
-<title>Evidence Passport Verifier · Social Intelligence Lab</title>
+<meta name="description" content="Verify the SHA-256 integrity of a Social Intelligence Lab Evidence Passport or portable dataset export locally in your browser.">
+<title>Evidence Integrity Verifier · Social Intelligence Lab</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1214;--panel:#121d20;--line:#26373a;--text:#edf4f1;--muted:#9aadaa;--green:#a3d7b5;--amber:#e8c98b;--red:#f2a3a3;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0%,#1d3530 0,transparent 38%),var(--bg);color:var(--text);line-height:1.55;min-height:100vh}
@@ -23,26 +23,27 @@ a{color:var(--green)}.shell{max-width:900px;margin:0 auto;padding:34px 22px 70px
 <a class="skip-link" href="#main-content">Skip to main content</a>
 <main id="main-content" tabindex="-1" class="shell">
 <a class="brand" href="/" style="text-decoration:none">SOCIAL INTELLIGENCE <span>LAB</span></a>
-<header class="hero"><div class="kicker">Evidence integrity utility</div><h1>Evidence Passport<br>Verifier.</h1>
+<header class="hero"><div class="kicker">Evidence integrity utility</div><h1>Evidence Passport &amp;<br>Dataset Verifier.</h1>
 <p>Check whether the records inside a passport still match the SHA-256 digest embedded when the passport was generated. The JSON is processed locally in this browser; it is not uploaded.</p></header>
 <section class="panel">
 <h2>Choose an Evidence Passport</h2>
-<p class="muted">Select the social-intelligence-evidence-passport.json file downloaded from a report. Only JSON passports using the supported schema can be checked.</p>
+<p class="muted">Choose a social-intelligence-evidence-passport.json or a .sil-dataset.json export. Both formats are checked locally in this browser.</p>
 <label class="drop" id="dropZone"><strong>Drop a passport JSON here or choose a file</strong><span class="muted">Your file stays on this device.</span><input id="passportFile" type="file" accept=".json,application/json"></label>
-<button class="button" id="verifyButton" type="button" disabled>Verify manifest integrity</button>
+<button class="button" id="verifyButton" type="button" disabled>Verify file integrity</button>
 <div class="result" id="result" hidden aria-live="polite"><p class="status" id="statusTitle"></p><p class="muted" id="statusDescription"></p><div class="checks" id="checks"></div>
-<div class="disclaimer">This check does not authenticate the source platform, original CSV, customer rights, passport issuer or report author. The passport is not digitally signed. A person who edits a passport can also calculate a new digest, so this is an internal consistency check—not a tamper-proof certificate or legal attestation.</div></div>
+<div class="disclaimer">An integrity match does not authenticate the source platform, original CSV, customer rights, passport issuer or report author. These files are not digitally signed. Anyone who can edit a file can also calculate a new digest, so this is an internal consistency check—not a tamper-proof certificate or legal attestation.</div></div>
 </section>
 <section class="panel"><h2>What this verifier checks</h2>
-<p class="muted">It recomputes SHA-256 over the ordered records array and compares it with verification.manifest_sha256. It also checks the schema, record count and—when present—the version-receipt digest included in the file.</p>
-<p class="muted">It does not contact Social Intelligence Lab, call a platform API or upload your data. Private report history is visible only inside the authenticated workspace that created it.</p></section>
+<p class="muted">For an Evidence Passport, it recomputes SHA-256 over the ordered records array. For a portable Dataset Export, it recomputes SHA-256 over the full archive metadata, provenance and records. Both checks include schema and record-count validation.</p>
+<p class="muted">It does not contact Social Intelligence Lab, call a platform API or upload your data. Dataset exports include normalized records and selected provenance metadata; they do not include account credentials or access tokens.</p></section>
 <div class="footer"><a href="/agency.html">Open Agency Desk ↗</a><a href="/">Social Intelligence Lab home ↗</a><p>Social Intelligence Lab · Evidence before inference.</p></div>
 </main>
-<script>
+<script type="module">
+import { verifyDatasetExportPackage } from "./dataset-portability.js";
 (function(){
 const fileInput=document.getElementById("passportFile"),button=document.getElementById("verifyButton"),drop=document.getElementById("dropZone"),result=document.getElementById("result"),title=document.getElementById("statusTitle"),description=document.getElementById("statusDescription"),checks=document.getElementById("checks");
 let selectedFile=null;
-function setFile(file){selectedFile=file||null;button.disabled=!selectedFile;drop.querySelector("strong").textContent=selectedFile?selectedFile.name:"Drop a passport JSON here or choose a file";}
+function setFile(file){selectedFile=file||null;button.disabled=!selectedFile;drop.querySelector("strong").textContent=selectedFile?selectedFile.name:"Drop a passport or dataset JSON here or choose a file";}
 fileInput.addEventListener("change",()=>setFile(fileInput.files&&fileInput.files[0]));
 ["dragenter","dragover"].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.add("drag");}));
 ["dragleave","drop"].forEach(type=>drop.addEventListener(type,event=>{event.preventDefault();drop.classList.remove("drag");}));
@@ -56,9 +57,25 @@ button.addEventListener("click",async()=>{
  button.disabled=true;button.textContent="Checking…";result.hidden=true;checks.replaceChildren();
  try{
   if(!crypto.subtle)throw new Error("This browser does not support secure SHA-256 checks. Open the page in a modern browser over HTTPS.");
-  if(selectedFile.size>25*1024*1024)throw new Error("This verifier accepts passports up to 25 MB.");
-  const passport=JSON.parse(await selectedFile.text());
-  if(passport.passport_schema!=="social-intelligence-lab/evidence-passport/v1")throw new Error("Unsupported passport schema.");
+  if(selectedFile.size>100*1024*1024)throw new Error("Verifier files are limited to 100 MB.");
+  const input=await selectedFile.text(),parsed=JSON.parse(input);
+  if(parsed&&parsed.schema_version==="sil/dataset-portability/1.0"){
+   const verified=await verifyDatasetExportPackage(input,crypto);
+   result.hidden=false;title.textContent="Dataset archive integrity matches";title.className="status good";
+   description.textContent="The archive metadata, provenance collections and complete records array match the recorded SHA-256 digest. This confirms file consistency only, not source authenticity or permission.";
+   check("Dataset",verified.datasetName);
+   check("Organization",String(verified.pack.organization.name||verified.pack.organization.org_id));
+   check("Workspace",String(verified.pack.workspace.name||verified.pack.workspace.workspace_id));
+   check("Records",verified.recordCount.toLocaleString());
+   check("Import batches",Array.isArray(verified.pack.import_batches)?verified.pack.import_batches.length.toLocaleString():"Not supplied");
+   check("Source connections",Array.isArray(verified.pack.source_connections)?verified.pack.source_connections.length.toLocaleString():"Not supplied");
+   check("SHA-256","MATCH");
+   check("Source authenticity","Not independently verified");
+   check("Digital signature","Not signed");
+   return;
+  }
+  const passport=parsed;
+  if(passport.passport_schema!=="social-intelligence-lab/evidence-passport/v1")throw new Error("Unsupported file schema. Choose a SIL Evidence Passport or portable Dataset Export JSON.");
   if(!Array.isArray(passport.records)||!passport.verification||typeof passport.verification.manifest_sha256!=="string")throw new Error("The required record manifest or digest is missing.");
   const expected=passport.verification.manifest_sha256.toLowerCase();
   if(!/^[a-f0-9]{64}$/.test(expected))throw new Error("The manifest digest is not a valid SHA-256 hex value.");
@@ -79,7 +96,7 @@ button.addEventListener("click",async()=>{
   check("Manifest SHA-256",digestMatches?"MATCH":"MISMATCH");check("Version receipt",chainState);
   check("Source authenticity","Not verified");check("Digital signature",passport.verification.digitally_signed===true?"Signed":"Not signed");
  }catch(error){showError(error.message||"The file could not be read.");}
- finally{button.disabled=!selectedFile;button.textContent="Verify manifest integrity";}
+ finally{button.disabled=!selectedFile;button.textContent="Verify file integrity";}
 });
 })();
 </script>
