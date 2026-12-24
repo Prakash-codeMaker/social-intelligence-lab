@@ -401,8 +401,10 @@ test("first-run workspace setup is atomic, actor-scoped and safe to retry", asyn
   assert.match(migration, /sil\.can_manage_org\(v_org_id\)/);
   assert.match(migration, /pg_advisory_xact_lock/);
   assert.match(migration, /owner_subject/);
-  assert.match(migration, /member_role,joined_at/);
-  assert.match(migration, /member_role,added_by/);
+  assert.match(migration, /member_role,\\s*joined_at/);
+  assert.match(migration, /member_role,\\s*added_by/);
+  assert.match(migration, /:organization:/);
+  assert.match(migration, /:workspace:/);
   assert.match(migration, /ON CONFLICT \(slug\) DO NOTHING/);
   assert.match(migration, /ON CONFLICT \(org_id, slug\) DO NOTHING/);
   assert.match(migration, /REVOKE ALL ON FUNCTION sil\.create_agency_workspace/);
