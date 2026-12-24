@@ -27,7 +27,7 @@ For an initial local smoke test, serve the `src/` directory with a static server
 
 #### Customer pilot
 
-The manual-first, invitation-only customer pilot is documented in [SIL_CUSTOMER_PILOT_RUNBOOK.md](./SIL_CUSTOMER_PILOT_RUNBOOK.md). It covers the authorized aggregate CSV workflow, evidence review, report generation, acceptance checks and capabilities that must remain disabled.
+The manual-first, invitation-only customer pilot is documented in [SIL_CUSTOMER_PILOT_RUNBOOK.md](./SIL_CUSTOMER_PILOT_RUNBOOK.md). The execution kit includes a [customer brief](./SIL_PILOT_CUSTOMER_BRIEF.md), [session playbook](./SIL_PILOT_SESSION_PLAYBOOK.md), [measurement protocol](./SIL_PILOT_MEASUREMENT_PROTOCOL.md), [scorecard template](./SIL_PILOT_SCORECARD_TEMPLATE.csv) and [decision record](./SIL_PILOT_DECISION_RECORD_TEMPLATE.md). These templates are for controlled pilot execution; completed customer evidence must stay in a customer-approved private location.
 
 ## Important
 
