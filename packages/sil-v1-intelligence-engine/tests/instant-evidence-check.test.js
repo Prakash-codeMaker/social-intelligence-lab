@@ -1,0 +1,127 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  parseEvidenceCsv,
+  suggestEvidenceMapping,
+  assessEvidenceCsv,
+  formatEvidenceCheckMarkdown
+} from "../../../demo-preview/instant-evidence-check.mjs";
+
+const standardCsv = [
+  "entity_name,metric_name,metric_value,metric_unit,period_start,period_end,platform,source_reference,permitted_uses,data_scope,collection_method,sample_size",
+  "Meridian Foods,post_views,1250,views,2026-11-02,2026-11-08,Instagram,export-001,internal_analysis,account_total,platform_export,100",
+  "Meridian Foods,post_views,1410,views,2026-11-09,2026-11-15,Instagram,export-002,internal_analysis,account_total,platform_export,110",
+  "Meridian Foods,post_views,1410,views,2026-11-09,2026-11-15,Instagram,export-002,internal_analysis,account_total,platform_export,110",
+  "Meridian Foods,likes,not-a-number,likes,2026-11-09,2026-11-15,Instagram,export-003,internal_analysis,account_total,platform_export,110"
+].join("\n");
+
+test("parses quoted commas, escaped quotes and line breaks", () => {
+  const parsed = parseEvidenceCsv(
+    'entity_name,metric,value,unit,date\n"North, Star","post_views",10,views,2026-11-02\n"Line one\nLine ""two""",likes,12,likes,2026-11-03'
+  );
+  assert.equal(parsed.records.length, 2);
+  assert.equal(parsed.records[0].entity_name, "North, Star");
+  assert.equal(parsed.records[1].entity_name, 'Line one\nLine "two"');
+});
+
+test("removes a UTF-8 BOM from the first header and infers common export fields", () => {
+  const parsed = parseEvidenceCsv(
+    "\uFEFFAccount,Metric,Value,Unit,Date\nMeridian,Views,10,views,2026-11-02"
+  );
+  const mapping = suggestEvidenceMapping(parsed);
+  assert.equal(parsed.headers[0], "Account");
+  assert.equal(mapping.entity, 0);
+  assert.equal(mapping.metric, 1);
+  assert.equal(mapping.value, 2);
+  assert.equal(mapping.unit, 3);
+  assert.equal(mapping.period_start, 4);
+});
+
+test("rejects duplicate headers and unclosed quoted fields", () => {
+  assert.throws(
+    () => parseEvidenceCsv("Metric,metric,value\nviews,views,10"),
+    /duplicate column names/
+  );
+  assert.throws(
+    () => parseEvidenceCsv('entity,metric,value,unit,date\n"Meridian,views,10,views,2026-11-02'),
+    /unclosed quoted field/
+  );
+});
+
+test("enforces file and row limits before assessment", () => {
+  assert.throws(
+    () => parseEvidenceCsv("a,b\n1,2", { maxBytes: 2 }),
+    /up to 5 MB/
+  );
+  assert.throws(
+    () => parseEvidenceCsv("a,b\n1,2\n3,4", { maxRows: 1 }),
+    /more than 1 data rows/
+  );
+});
+
+test("assesses accepted rows, duplicates, rejected rows and comparable series", () => {
+  const parsed = parseEvidenceCsv(standardCsv);
+  const mapping = suggestEvidenceMapping(parsed);
+  const result = assessEvidenceCsv(parsed, mapping);
+  assert.equal(result.rowCount, 4);
+  assert.equal(result.acceptedRows, 2);
+  assert.equal(result.duplicateRows, 1);
+  assert.equal(result.rejectedRows, 1);
+  assert.equal(result.comparableSeriesCount, 1);
+  assert.equal(result.sourceReferenceRows, 2);
+  assert.equal(result.permittedUseRows, 2);
+  assert.equal(result.metadataComplete, false);
+  assert.match(result.readinessLabel, /Evidence follow-up/);
+});
+
+test("requires entity, metric, value, unit and period start mappings", () => {
+  const parsed = parseEvidenceCsv(
+    "entity,metric,value,unit,date\nMeridian,views,10,views,2026-11-02"
+  );
+  const mapping = suggestEvidenceMapping(parsed);
+  mapping.unit = null;
+  const result = assessEvidenceCsv(parsed, mapping);
+  assert.deepEqual(result.mappingErrors, ["Unit"]);
+});
+
+test("does not compare observations with different scopes or methods", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,platform,scope,method",
+    "Meridian,views,10,views,2026-11-02,Instagram,total,export",
+    "Meridian,views,12,views,2026-11-09,Instagram,sample,export"
+  ].join("\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  assert.equal(result.comparableSeriesCount, 0);
+});
+
+test("reports invalid period ordering and invalid sample-size metadata", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,period_start,period_end,sample_size",
+    "Meridian,views,10,views,2026-11-09,2026-11-02,0"
+  ].join("\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  assert.equal(result.rejectedRows, 1);
+  assert.equal(result.acceptedRows, 0);
+});
+
+test("summary export contains aggregate findings but never original source references", () => {
+  const parsed = parseEvidenceCsv(standardCsv.replaceAll("export-001", "private-source-token"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  const markdown = formatEvidenceCheckMarkdown(result, "client-export.csv");
+  assert.match(markdown, /NOT AN APPROVAL/);
+  assert.match(markdown, /Accepted unique observations: 2/);
+  assert.match(markdown, /does not verify source authenticity/);
+  assert.doesNotMatch(markdown, /private-source-token/);
+  assert.doesNotMatch(markdown, /Meridian Foods/);
+});
+
+test("identifies sensitive column names without including their values in results", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,caption,access_token",
+    'Meridian,views,10,views,2026-11-02,"customer caption","secret-value"'
+  ].join("\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  assert.deepEqual(result.sensitiveHeaders, ["caption", "access_token"]);
+  const markdown = formatEvidenceCheckMarkdown(result);
+  assert.doesNotMatch(markdown, /customer caption|secret-value/);
+});
