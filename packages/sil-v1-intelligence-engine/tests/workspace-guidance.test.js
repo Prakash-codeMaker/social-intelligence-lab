@@ -42,7 +42,7 @@ test("Reports links to the local Evidence Passport verifier with accurate limits
   const view = preview.slice(start, end);
   assert.match(view, /id="passportVerifierHandoff"/);
   assert.match(view, /href="\/verify\.html"/);
-  assert.match(view, /ordered records/);
+  assert.match(view, /ordered-record manifest/);
   assert.match(view, /does not prove/);
   assert.match(view, /not a tamper-proof certificate/);
   assert.match(verifier, /Your file stays on this device/);
