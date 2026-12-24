@@ -208,7 +208,7 @@ test("provides value-free record diagnostics for rejected, duplicate and conflic
     "Meridian,likes,not-a-number,likes,2026-11-09,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100",
     "Meridian,comments,5,comments,2026-11-02,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100",
     "Meridian,comments,7,comments,2026-11-02,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100"
-  ].join("\\n"));
+  ].join("\n"));
   const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
   const byRecord = new Map(result.rowDiagnostics.map(entry => [entry.recordNumber, entry]));
 
@@ -226,7 +226,7 @@ test("flags accepted observations with missing provenance metadata without rejec
   const parsed = parseEvidenceCsv([
     "entity,metric,value,unit,date",
     "Meridian,views,10,views,2026-11-02"
-  ].join("\\n"));
+  ].join("\n"));
   const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
   const record = result.rowDiagnostics[0];
 
@@ -242,7 +242,7 @@ test("exports row numbers and recommended fixes without original CSV values", ()
     "entity,metric,value,unit,date,source_reference,permitted_uses,scope,method",
     "PrivateBrand,views,987654,views,2026-11-02,PRIVATE_SOURCE_TOKEN,internal_analysis,account_total,platform_export",
     "PrivateBrand,views,not-a-number,views,2026-11-09,PRIVATE_SOURCE_TOKEN,internal_analysis,account_total,platform_export"
-  ].join("\\n"));
+  ].join("\n"));
   const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
   const csv = formatEvidenceDiagnosticsCsv(result);
 
