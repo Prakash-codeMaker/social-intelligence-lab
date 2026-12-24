@@ -197,7 +197,7 @@ test("deletion request cancellation is workspace-admin-only and leaves a distinc
   assert.ok(block.includes('action:"data.deletion.cancelled",target_type:"dataset"'));
   assert.ok(block.includes("buildDatasetDeletionCancellationMetadata("));
   assert.ok(block.includes("priorRequestEventId:latest.event.audit_event_id"));
-  assert.ok(block.includes("It cannot restore data already deleted by an operator"));
+  assert.ok(block.includes("cannot restore data already deleted by an operator"));
   assert.ok(agency.includes('data-action="cancel-dataset-deletion"'));
 });
 
