@@ -140,7 +140,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
   if(rawRows.length>2000) throw new Error("This beta supports up to 2,000 rows per import.");
   if(!dataset?.dataset_id||!organization?.org_id||!workspace?.workspace_id) throw new Error("Select a valid dataset and workspace.");
   const metricKeys=new Set(metrics.map(m=>m.metric_key));
-  const knownColumns=new Set(["platform","platform_name","entity_type","entity_name","brand","creator","topic","entity_key","topic_key","metric_key","metric_value","value","metric_unit","unit","period_start","date","period_end","observed_at","sample_size","data_scope","scope","source_reference"]);
+  const knownColumns=new Set(["platform","platform_name","entity_type","entity_name","brand","creator","topic","entity_key","topic_key","metric_key","metric_value","value","metric_unit","unit","period_start","date","period_end","observed_at","sample_size","data_scope","scope","source_reference","collection_method","source_record_number","source_permitted_uses_note"]);
   const unknownColumns=(rawRows.headers||[]).filter(header=>!knownColumns.has(header));
   const rawContentColumns=unknownColumns.filter(header=>/(caption|comment|post.?text|raw.?text|message|password|access.?token|email)/i.test(header));
   const entityTypes=new Set(["brand","product","creator","topic","campaign","content_group","audience_segment","other"]);
@@ -160,6 +160,10 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     const start=val(row,"period_start","date"),end=val(row,"period_end","date");
     const rawDataScope=val(row,"data_scope","scope");
     const sourceReference=val(row,"source_reference");
+    const sourceCollectionMethod=val(row,"collection_method");
+    const sourceRecordNumberRaw=val(row,"source_record_number");
+    const sourcePermittedUsesNote=val(row,"source_permitted_uses_note");
+    const sourceRecordNumber=sourceRecordNumberRaw?Number(sourceRecordNumberRaw):null;
     const isSyntheticDemo=rawDataScope.toLowerCase()==="synthetic_demo_only"
       || /^SYNTHETIC-DEMO-NOT-REAL/i.test(sourceReference);
     const dataScope=isSyntheticDemo?"synthetic_demo_only":rawDataScope.toLowerCase();
@@ -178,6 +182,9 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     if(metricUnit.length>48){problems.push("metric_unit must be 48 characters or fewer");problemFields.push("metric_unit");}
     if(dataScope.length>220){problems.push("data_scope must be 220 characters or fewer");problemFields.push("data_scope");}
     if(sourceReference.length>500){problems.push("source_reference must be 500 characters or fewer");problemFields.push("source_reference");}
+    if(sourceCollectionMethod.length>120){problems.push("collection_method must be 120 characters or fewer");problemFields.push("collection_method");}
+    if(sourcePermittedUsesNote.length>500){problems.push("source_permitted_uses_note must be 500 characters or fewer");problemFields.push("source_permitted_uses_note");}
+    if(sourceRecordNumberRaw&&(!Number.isSafeInteger(sourceRecordNumber)||sourceRecordNumber<2)){problems.push("source_record_number must be a positive safe row number");problemFields.push("source_record_number");}
     const metricDefinition=metrics.find(m=>m.metric_key===metricKey);
     if(metricDefinition?.unit_family==="count"&&(!Number.isSafeInteger(metricValue)||metricValue<0)){problems.push("metric_value must be a non-negative whole number for this metric");problemFields.push("metric_value");}
     if(metricDefinition?.unit_family==="ratio"&&metricValue<0){problems.push("metric_value must be non-negative for this metric");problemFields.push("metric_value");}
@@ -204,12 +211,19 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
       entity_name:entityName,topic_key:val(row,"topic_key")||null,
       metric_key:metricKey,metric_value:metricValue,metric_unit:metricUnit,
       period_start:start,period_end:end,observed_at:observedDate.toISOString(),
-      sample_size:sample,data_scope:dataScope,collection_method:"customer_upload",
-      coverage_note:"Customer-supplied aggregate metric; source coverage is not independently verified.",
+      sample_size:sample,data_scope:dataScope,collection_method:sourceCollectionMethod||"customer_upload",
+      coverage_note:sourceCollectionMethod
+        ?"Customer-supplied aggregate metric; declared collection method is preserved from the source handoff but is not independently verified."
+        :"Customer-supplied aggregate metric; source coverage is not independently verified.",
       quality_score:null,rights_status:"customer_owned",permitted_uses:["workspace_analysis"],
       license_reference:null,source_reference:sourceReference||null,
       raw_content_retained:false,expires_at:null,
-      dimensions:{},quality_flags:{origin:"customer_upload",source_claims_unverified:true}
+      dimensions:{},quality_flags:{
+        origin:"customer_upload",source_claims_unverified:true,
+        ...(sourceCollectionMethod?{source_collection_method_user_supplied:true}:{}),
+        ...(sourceRecordNumber?{source_record_number:sourceRecordNumber}:{}),
+        ...(sourcePermittedUsesNote?{source_permitted_uses_note:sourcePermittedUsesNote}: {})
+      }
     };
     normalized.record_fingerprint=await sha256(JSON.stringify(normalized));
     if(seenFingerprints.has(normalized.record_fingerprint)){duplicateRowsInFile++;continue;}

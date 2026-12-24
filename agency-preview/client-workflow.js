@@ -129,19 +129,158 @@ export function buildReviewSnapshotManifest(rows = []) {
   });
 }
 
-export function reviewStatusForSnapshot(events = [], snapshotSha256 = "", { truncated = false, syntheticDemoRows = 0 } = {}) {
+const ANALYST_READINESS_SCHEMA = "sil/analyst-readiness/v1";
+
+export function buildAnalystReadinessChecklist({ rows = [], truncated = false, insights = {} } = {}) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array");
+  const blockers = [];
+  const addBlocker = (key, title, detail, nextStep, count = 1) =>
+    blockers.push({ key, title, detail, nextStep, count });
+
+  const syntheticRows = rows.filter(row =>
+    row?.data_scope === "synthetic_demo_only" ||
+    String(row?.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")
+  ).length;
+  const rawContentRows = rows.filter(row => row?.raw_content_retained === true).length;
+
+  if (rows.length === 0) {
+    addBlocker(
+      "evidence_missing",
+      "No observations are available",
+      "The selected dataset returned no normalized observations for this report.",
+      "Import and validate an authorized aggregate dataset, then reopen the review."
+    );
+  }
+  if (truncated) {
+    addBlocker(
+      "snapshot_incomplete",
+      "The evidence snapshot is incomplete",
+      "The review query reached its retrieval limit; not every matching observation is represented.",
+      "Reduce the reporting slice or split it into complete, clearly scoped datasets before reviewing."
+    );
+  }
+  if (syntheticRows > 0) {
+    addBlocker(
+      "synthetic_data",
+      "Synthetic demonstration observations are included",
+      syntheticRows + " fabricated row(s) are present in this dataset.",
+      "Remove every synthetic demonstration row, then rerun the review and approve the new snapshot.",
+      syntheticRows
+    );
+  }
+  if (rawContentRows > 0) {
+    addBlocker(
+      "raw_content_retained",
+      "Rows marked as retaining raw content are included",
+      rawContentRows + " observation(s) carry a raw-content-retained flag.",
+      "Exclude or remediate those records and verify the permitted retention and sharing scope before client delivery.",
+      rawContentRows
+    );
+  }
+
+  const requiredAcknowledgements = [{
+    key: "client_sharing_authority",
+    title: "Verify client-facing sharing permission",
+    priority: "permission",
+    detail: "Customer-uploaded rows are limited to workspace_analysis in SIL. That label does not authorize external client-report sharing; source authenticity and upstream license terms are not independently verified.",
+    nextStep: "Check the customer's written instruction or agreement and the applicable source terms for this exact client-facing use. Record where that authority was checked in reviewer notes."
+  }];
+
+  const actions = Array.isArray(insights?.actions) ? insights.actions : [];
+  actions.forEach((action, index) => {
+    if (!action || action.priority === "blocker" ||
+        /raw content|synthetic demo|observation review limit/i.test(String(action.title || ""))) return;
+    const slug = String(action.title || "evidence_follow_up")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 48) || "evidence_follow_up";
+    requiredAcknowledgements.push({
+      key: "evidence_" + slug + "_" + (index + 1),
+      title: String(action.title || "Evidence follow-up"),
+      priority: String(action.priority || "review"),
+      detail: String(action.evidence || "An evidence follow-up was identified."),
+      nextStep: String(action.nextStep || "Review the affected evidence and document its limitation or resolution.")
+    });
+  });
+
+  return {
+    schema: ANALYST_READINESS_SCHEMA,
+    blockerCount: blockers.length,
+    reviewCount: requiredAcknowledgements.length,
+    canApprove: blockers.length === 0,
+    blockers,
+    requiredAcknowledgements
+  };
+}
+
+export function validateAnalystReadinessAcknowledgements(checklist, acknowledgedKeys = [], snapshotSha256 = "") {
+  if (!checklist || checklist.schema !== ANALYST_READINESS_SCHEMA ||
+      !Array.isArray(checklist.blockers) || !Array.isArray(checklist.requiredAcknowledgements)) {
+    throw new TypeError("A current analyst readiness checklist is required.");
+  }
+  if (checklist.blockers.length) {
+    throw new Error("Approval is blocked: " + checklist.blockers.map(item => item.title + " — " + item.nextStep).join(" "));
+  }
+  if (!Array.isArray(acknowledgedKeys)) throw new TypeError("Analyst checklist acknowledgements must be an array.");
+  if (typeof snapshotSha256 !== "string" || !snapshotSha256.trim()) {
+    throw new TypeError("The reviewed evidence snapshot hash is required.");
+  }
+  const acknowledged = new Set(acknowledgedKeys.map(value => String(value)));
+  const missing = checklist.requiredAcknowledgements.filter(item => !acknowledged.has(item.key));
+  if (missing.length) {
+    throw new Error("Review every required checklist item before approval: " +
+      missing.map(item => item.title).join("; "));
+  }
+  const requiredItemKeys = checklist.requiredAcknowledgements.map(item => item.key);
+  return {
+    schema: ANALYST_READINESS_SCHEMA,
+    snapshot_sha256: snapshotSha256,
+    blocker_keys: [],
+    required_item_keys: requiredItemKeys,
+    acknowledged_item_keys: requiredItemKeys
+  };
+}
+
+function hasCurrentReadinessChecklist(review, snapshotSha256, readiness = null) {
+  const saved = review?.metadata?.readiness_checklist;
+  if (!saved || saved.schema !== ANALYST_READINESS_SCHEMA ||
+      saved.snapshot_sha256 !== snapshotSha256 ||
+      !Array.isArray(saved.blocker_keys) || saved.blocker_keys.length > 0 ||
+      !Array.isArray(saved.required_item_keys) ||
+      !Array.isArray(saved.acknowledged_item_keys) ||
+      !saved.required_item_keys.includes("client_sharing_authority")) return false;
+  const savedRequired = new Set(saved.required_item_keys);
+  if (savedRequired.size !== saved.required_item_keys.length) return false;
+  const expected = readiness
+    ? readiness.requiredAcknowledgements.map(item => item.key)
+    : saved.required_item_keys;
+  if (readiness?.blockers?.length) return false;
+  if (expected.length !== savedRequired.size || expected.some(key => !savedRequired.has(key))) return false;
+  const acknowledged = new Set(saved.acknowledged_item_keys);
+  return acknowledged.size === saved.acknowledged_item_keys.length &&
+    expected.every(key => acknowledged.has(key));
+}
+
+export function reviewStatusForSnapshot(events = [], snapshotSha256 = "", {
+  truncated = false, syntheticDemoRows = 0, readiness = null
+} = {}) {
   const review = latestWorkflowReview(events);
   if (Number(syntheticDemoRows) > 0) return { status: "synthetic_data", review };
+  if (truncated || review?.metadata?.partial === true) {
+    return { status: "incomplete_snapshot", review };
+  }
+  if (readiness?.blockers?.length) return { status: "evidence_blocked", review };
   if (!review) return { status: "pending_review", review: null };
   if (review.metadata.decision === "changes_requested") {
     return { status: "changes_requested", review };
   }
-  if (truncated || review.metadata.partial === true) {
-    return { status: "incomplete_snapshot", review };
-  }
   const approvedHash = String(review.metadata.dataset_snapshot_sha256 || "");
   if (!snapshotSha256 || !approvedHash || approvedHash !== snapshotSha256) {
     return { status: "stale_review", review };
+  }
+  if (!hasCurrentReadinessChecklist(review, snapshotSha256, readiness)) {
+    return { status: "review_checklist_incomplete", review };
   }
   return { status: "approved", review };
 }
@@ -202,9 +341,15 @@ export async function runApprovedReportDelivery({
     metricDefinitions,
     truncated: result.truncated === true
   });
+  const readiness = buildAnalystReadinessChecklist({
+    rows: result.rows,
+    truncated: result.truncated === true,
+    insights
+  });
   const reviewState = reviewStatusForSnapshot(reviewEvents, snapshotHash, {
     truncated: result.truncated === true,
-    syntheticDemoRows: insights.syntheticDemoRows
+    syntheticDemoRows: insights.syntheticDemoRows,
+    readiness
   });
   if (reviewState.status !== "approved") {
     const messages = {
@@ -212,7 +357,9 @@ export async function runApprovedReportDelivery({
       changes_requested: "The latest analyst review requested changes. Reopen Client workflow and complete a new review.",
       stale_review: "The dataset or report brief changed after approval. Reopen Client workflow and approve the current evidence snapshot.",
       incomplete_snapshot: "The current evidence set is incomplete or exceeds the retrieval limit. A complete snapshot is required before client delivery.",
-      synthetic_data: "This dataset contains synthetic demonstration rows. Remove all synthetic rows and re-review the complete customer evidence before client delivery."
+      synthetic_data: "This dataset contains synthetic demonstration rows. Remove all synthetic rows and re-review the complete customer evidence before client delivery.",
+      evidence_blocked: "This evidence set has an unresolved delivery blocker, such as missing observations or retained raw content. Resolve the blocker and review the new snapshot.",
+      review_checklist_incomplete: "The approval does not contain a complete readiness checklist for this exact evidence snapshot. Reopen Client workflow and complete every required analyst check."
     };
     throw new Error(messages[reviewState.status] || "A current analyst approval is required before generating this report.");
   }
@@ -289,6 +436,7 @@ export function reportDeliveryStatus(report, events = [], imports = [], datasets
 
   const approvedSnapshotSha256 = String(review.metadata?.dataset_snapshot_sha256 ?? "");
   const generatedSnapshotSha256 = String(generated.metadata?.review_snapshot_sha256 ?? "");
+  if (!hasCurrentReadinessChecklist(review, approvedSnapshotSha256)) return "review_checklist_incomplete";
   if (!/^[a-f0-9]{64}$/i.test(approvedSnapshotSha256) ||
       !/^[a-f0-9]{64}$/i.test(generatedSnapshotSha256) ||
       generatedSnapshotSha256 !== approvedSnapshotSha256) {
