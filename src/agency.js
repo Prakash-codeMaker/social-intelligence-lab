@@ -1336,7 +1336,7 @@ async function importCSV(form,preflight) {
   const originalFileText=await file.text();
   const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
   if(!dataset) throw new Error("Select a valid dataset.");
-  assertDatasetNotPendingDeletion(dataset,"import new observations into it");
+  await assertDatasetNotPendingDeletion(dataset,"import new observations into it",preflight?.workspaceContext||captureWorkspaceContext());
   const retentionDays=datasetRetentionDays(dataset);
   if(!retentionDays) throw new Error("Set a valid dataset retention period before importing. Existing datasets without a policy must be configured by a workspace administrator.");
   const importStartedAt=new Date().toISOString();
@@ -1490,9 +1490,22 @@ async function saveDatasetRetentionPolicy(form) {
   toast("Retention policy saved for future imports. Existing observations were not changed.");
 }
 
-function assertDatasetNotPendingDeletion(dataset,operation="work with this dataset") {
+async function assertDatasetNotPendingDeletion(dataset,operation="work with this dataset",context=captureWorkspaceContext()) {
   if(!dataset?.dataset_id) throw new Error("A saved dataset is required.");
-  const status=latestDatasetDeletionRequest(state.lifecycleEvents,dataset.dataset_id).status;
+  if(!context.orgId||!context.workspaceId||!context.userId) throw new Error("A signed-in workspace is required.");
+  assertWorkspaceContext(context);
+  const events=await query(neon.from("audit_events")
+    .select("audit_event_id,action,target_type,target_id,metadata,occurred_at,actor_subject")
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+    .eq("target_type","dataset").eq("target_id",dataset.dataset_id)
+    .in("action",["data.deletion.requested","data.deletion.cancelled","data.deletion.completed","data.deletion.rejected"])
+    .order("occurred_at",{ascending:false}).limit(20));
+  assertWorkspaceContext(context);
+  state.lifecycleEvents=[
+    ...state.lifecycleEvents.filter(event=>String(event.target_id)!==String(dataset.dataset_id)),
+    ...events
+  ].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  const status=latestDatasetDeletionRequest(events,dataset.dataset_id).status;
   if(status==="pending_operator_review") {
     throw new Error("This dataset has a pending deletion request. Cancel the request or wait for operator review before you "+operation+".");
   }
@@ -1985,7 +1998,7 @@ async function generateReport(reportId) {
   const datasetId=report.report_config?.dataset_id;
   const dataset=state.datasets.find(d=>d.dataset_id===datasetId);
   if(!dataset) throw new Error("The source dataset for this report is no longer available.");
-  assertDatasetNotPendingDeletion(dataset,"generate a report from it");
+  await assertDatasetNotPendingDeletion(dataset,"generate a report from it",context);
   const client=state.clients.find(c=>c.client_id===dataset.client_id)||null;
   toast("Preparing report and recording its version…");
 
@@ -2087,7 +2100,7 @@ async function viewReportHistory(reportId) {
 async function createReport(form) {
   const fd=new FormData(form), datasetId=String(fd.get("dataset_id")||""), ds=state.datasets.find(d=>d.dataset_id===datasetId);
   if(!ds) throw new Error("Select a dataset.");
-  assertDatasetNotPendingDeletion(ds,"create a report from it");
+  await assertDatasetNotPendingDeletion(ds,"create a report from it",captureWorkspaceContext());
   const type=String(fd.get("report_type")||"custom_research");
   const name=String(fd.get("report_name")||"").trim();
   const reportingPeriod=validateReportPeriod(fd.get("report_period_start"),fd.get("report_period_end"));
@@ -2250,7 +2263,7 @@ async function openClientWorkflow(reportId) {
   if(!report)throw new Error("Saved report not found.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
-  assertDatasetNotPendingDeletion(dataset,"review this report");
+  await assertDatasetNotPendingDeletion(dataset,"review this report",context);
   const client=state.clients.find(item=>item.client_id===dataset.client_id)||null;
   panel.hidden=false;
   panel.innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading evidence, comparisons and review history…</div>';
