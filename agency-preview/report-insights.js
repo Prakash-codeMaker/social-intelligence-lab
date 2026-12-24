@@ -7,7 +7,30 @@ const validSampleSize = value => {
   return Number.isFinite(number) && number > 0;
 };
 
-export function buildReportInsights({ rows = [], monthBuckets = [], metricDefinitions = [], truncated = false } = {}) {
+export function buildReportInsights({
+  rows = [], monthBuckets = [], metricDefinitions = [], truncated = false,
+  expectedPeriodStart = "", expectedPeriodEnd = ""
+} = {}) {
+  const periodStart = String(expectedPeriodStart ?? "").trim();
+  const periodEnd = String(expectedPeriodEnd ?? "").trim();
+  if (Boolean(periodStart) !== Boolean(periodEnd)) {
+    throw new TypeError("Both expected reporting-period dates are required.");
+  }
+  if (periodStart && (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd) ||
+      !Number.isFinite(Date.parse(periodStart + "T00:00:00.000Z")) ||
+      !Number.isFinite(Date.parse(periodEnd + "T00:00:00.000Z")) ||
+      new Date(periodStart + "T00:00:00.000Z").toISOString().slice(0, 10) !== periodStart ||
+      new Date(periodEnd + "T00:00:00.000Z").toISOString().slice(0, 10) !== periodEnd)) {
+    throw new TypeError("Expected reporting-period dates must be real YYYY-MM-DD calendar dates.");
+  }
+  if (periodStart && periodStart > periodEnd) {
+    throw new RangeError("The expected reporting-period end cannot precede its start.");
+  }
+  const expectedWindow = periodStart ? {
+    firstMonth: periodStart.slice(0, 7),
+    lastMonth: periodEnd.slice(0, 7)
+  } : null;
   const data = Array.isArray(rows) ? rows : [];
   const total = data.length;
   const metricKeys = new Set(metricDefinitions.map(item => String(item?.metric_key || "")));
@@ -51,30 +74,33 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
     if (!series.has(key)) series.set(key, []);
     series.get(key).push(bucket);
   }
-  // Find missing months only inside each series' observed range. Do not infer
-  // missing data before the first or after the last supplied month.
+  // Detect missing months over the requested report window when one is set.
+  // Legacy reports without a window remain limited to their observed range.
   const periodGaps = [];
   for (const items of series.values()) {
     const observedMonths = Array.from(new Set(items
       .map(item => String(item.month || ""))
       .filter(month => /^\d{4}-(0[1-9]|1[0-2])$/.test(month))))
       .sort();
-    if (observedMonths.length < 2) continue;
+    if (!observedMonths.length || (observedMonths.length < 2 && !expectedWindow)) continue;
     const toIndex = month => {
       const [year, monthNumber] = month.split("-").map(Number);
       return year * 12 + monthNumber - 1;
     };
-    const firstIndex = toIndex(observedMonths[0]);
-    const lastIndex = toIndex(observedMonths[observedMonths.length - 1]);
-    const observedIndexes = new Set(observedMonths.map(toIndex));
+    const fromIndex = index => {
+      const year = Math.floor(index / 12);
+      const month = (index % 12) + 1;
+      return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0");
+    };
+    const firstIndex = toIndex(expectedWindow?.firstMonth || observedMonths[0]);
+    const lastIndex = toIndex(expectedWindow?.lastMonth || observedMonths[observedMonths.length - 1]);
+    const observedIndexes = new Set(observedMonths.map(toIndex)
+      .filter(index => index >= firstIndex && index <= lastIndex));
     const missingMonthCount = Math.max(0, lastIndex - firstIndex + 1 - observedIndexes.size);
     if (!missingMonthCount) continue;
     const missingMonths = [];
-    for (let index = firstIndex + 1; index < lastIndex && missingMonths.length < 12; index++) {
-      if (observedIndexes.has(index)) continue;
-      const year = Math.floor(index / 12);
-      const month = (index % 12) + 1;
-      missingMonths.push(String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0"));
+    for (let index = firstIndex; index <= lastIndex && missingMonths.length < 12; index++) {
+      if (!observedIndexes.has(index)) missingMonths.push(fromIndex(index));
     }
     const first = items[0];
     periodGaps.push({
@@ -86,9 +112,9 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
       entityType: String(first.entityType || "other"),
       entityKey: String(first.entityKey || first.entityName || "unknown"),
       entityName: String(first.entityName || first.entityKey || "Unknown entity"),
-      firstMonth: observedMonths[0],
-      latestMonth: observedMonths[observedMonths.length - 1],
-      observedMonthCount: observedMonths.length,
+      firstMonth: fromIndex(firstIndex),
+      latestMonth: fromIndex(lastIndex),
+      observedMonthCount: observedIndexes.size,
       missingMonthCount,
       missingMonths
     });
@@ -146,7 +172,7 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
     ).join("; ");
     add(
       "review",
-      "Missing months inside observed reporting ranges",
+      expectedWindow ? "Missing months inside requested reporting window" : "Missing months inside observed reporting ranges",
       periodGaps.length + " comparable monthly series contain " + missingMonthCount +
       " unobserved month(s) between their first and last supplied month. " +
       examples + ". Confirm whether each gap is an absent export, an out-of-scope period or a period with no supplied observation. A gap is not zero activity."
@@ -169,6 +195,7 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
     "Synthetic demo observations are included": "Remove fabricated demo rows from the selected dataset, then rerun the report review.",
     "The report reached its observation review limit": "Narrow the reporting slice or split the review into complete, clearly scoped datasets before approval.",
     "Missing months inside observed reporting ranges": "Check each gap against the agreed reporting window and source export. Recover the missing export or document the limitation; never fill a gap with zero or interpolate it.",
+    "Missing months inside requested reporting window": "Check each missing month against the agreed reporting window and source export. Recover the missing export or document the limitation; never fill a gap with zero or interpolate it.",
     "Rights and permitted-use labels are incomplete": "Verify the source agreement and record a valid rights status plus the allowed uses for every affected row.",
     "Some records have no source reference": "Add an export ID, source URL or other durable reference so reviewers can trace the affected observations.",
     "Some metric keys lack a dictionary match": "Map each unmatched metric key to a documented definition and unit, or exclude it from comparison.",
