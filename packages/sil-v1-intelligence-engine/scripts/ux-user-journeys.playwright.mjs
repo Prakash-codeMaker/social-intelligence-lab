@@ -213,11 +213,29 @@ async function openPage(options = {}) {
 }
 
 async function assertNoHorizontalOverflow(page, label) {
-  const metrics = await page.evaluate(() => ({
-    viewport: window.innerWidth,
-    document: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth
-  }));
+  const metrics = await page.evaluate(() => {
+    const offenders = [...document.querySelectorAll("body *")].map(element => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        tag: element.tagName.toLowerCase(),
+        id: element.id || "",
+        className: typeof element.className === "string" ? element.className.slice(0, 100) : "",
+        left: Math.round(rect.left),
+        right: Math.round(rect.right),
+        width: Math.round(rect.width),
+        position: style.position
+      };
+    }).filter(item => item.width > 0 && (item.right > window.innerWidth + 1 || item.left < -1))
+      .sort((a, b) => (b.right - window.innerWidth) - (a.right - window.innerWidth))
+      .slice(0, 12);
+    return {
+      viewport: window.innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      offenders
+    };
+  });
   assert.ok(
     metrics.document <= metrics.viewport + 1 && metrics.body <= metrics.viewport + 1,
     label + " has horizontal page overflow: " + JSON.stringify(metrics)
@@ -352,7 +370,18 @@ test("journey 3 and 4: create a private workspace, create a dataset and import a
   await page.locator("#datasetForm").waitFor({ state: "visible" });
   await page.locator('#datasetForm input[name="name"]').fill("November Instagram QA");
   await page.locator('#datasetForm button[type="submit"]').click();
-  await page.locator("#importForm").waitFor({ state: "visible" });
+  try {
+    await page.locator("#importForm").waitFor({ state: "visible", timeout: 10000 });
+  } catch {
+    const diagnostics = await page.evaluate(() => ({
+      workspaceVisible: !document.getElementById("workspaceScreen")?.hidden,
+      workspaceText: document.getElementById("workspaceContent")?.innerText?.slice(0, 1600),
+      toast: document.getElementById("agencyToast")?.innerText,
+      datasets: globalThis.__silQa?.tables?.datasets,
+      calls: globalThis.__silQa?.calls?.slice(-15)
+    }));
+    throw new Error("CSV import form did not appear after dataset creation: " + JSON.stringify(diagnostics));
+  }
 
   const csv = [
     "platform,entity_type,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,source_reference,sample_size",
