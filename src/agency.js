@@ -1308,6 +1308,7 @@ async function importCSV(form,preflight) {
     }
   }).select("*").single());
   if(!prepared.length){
+    assertWorkspaceContext(importWorkspaceContext);
     await query(neon.from("dataset_imports").update({
       import_status:"completed",
       completed_at:new Date().toISOString(),
@@ -1319,9 +1320,11 @@ async function importCSV(form,preflight) {
         duplicate_rows_skipped:duplicateRowsSkipped,
         rejected_rows:errors.length,
         preview_errors:errors.slice(0,20),
-        raw_csv_not_stored:true
+        raw_csv_not_stored:true,
+        ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
       }
     }).eq("import_id",importRow.import_id).select("import_id"));
+    assertWorkspaceContext(importWorkspaceContext);
     await loadWorkspace();navTo("data");
     toast("Nothing new to import. "+duplicateRowsSkipped+" duplicate rows were skipped and "+errors.length+" invalid rows were rejected.");
     return;
@@ -1345,7 +1348,8 @@ async function importCSV(form,preflight) {
         duplicate_rows_skipped:duplicateRowsSkipped,
         rejected_rows:errors.length,
         preview_errors:errors.slice(0,20),
-        raw_csv_not_stored:true
+        raw_csv_not_stored:true,
+        ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
       }
     }).eq("import_id",importRow.import_id).select("import_id"));
   } catch(error) {
@@ -1356,7 +1360,8 @@ async function importCSV(form,preflight) {
         imported_rows:imported,
         duplicate_rows_skipped:duplicateRowsSkipped,
         rejected_rows:errors.length,
-        partial_import_failure:true
+        partial_import_failure:true,
+        ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
       }
     }).eq("import_id",importRow.import_id);
     throw new Error("Import stopped after "+imported+" rows: "+error.message);
