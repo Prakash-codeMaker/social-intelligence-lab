@@ -1,3 +1,18 @@
+export function chunkUniqueIds(values, chunkSize = 100) {
+  if (!Array.isArray(values)) throw new TypeError("values must be an array");
+  if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 100) {
+    throw new TypeError("chunkSize must be an integer between 1 and 100");
+  }
+  const unique = Array.from(new Set(values
+    .map(value => String(value ?? "").trim())
+    .filter(Boolean))).sort();
+  const chunks = [];
+  for (let index = 0; index < unique.length; index += chunkSize) {
+    chunks.push(unique.slice(index, index + chunkSize));
+  }
+  return chunks;
+}
+
 const normalizeName = value => String(value ?? "").trim().toLocaleLowerCase("en");
 
 
