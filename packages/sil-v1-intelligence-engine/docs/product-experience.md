@@ -69,7 +69,7 @@ Every dataset and report should make these dimensions findable: owner, source, p
 
 ## Temporal coverage checks
 
-Monthly reporting analysis must detect missing months between the earliest and latest supplied observation for each exact series of platform, metric, unit, data scope and collection method.
+Monthly reporting analysis must detect missing months between the earliest and latest supplied observation for each exact series of entity, platform, metric, unit, data scope and collection method.
 
 - Report an internal gap as a review item and an analyst acknowledgement, not as zero activity or an automatic estimate.
 - Do not interpolate, carry forward, backfill or silently remove missing months from the interpretation.
