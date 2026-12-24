@@ -1490,7 +1490,7 @@ async function exportDataset(datasetId) {
   const baseName=slugify(dataset.name||"dataset");
   const csv=buildDatasetExportCsv(rows);
   downloadFile(baseName+"-complete.csv",csv,"text/csv;charset=utf-8");
-  downloadFile(baseName+".sil-dataset.json",JSON.stringify(portable,null,2),"application/json;charset=utf-8");
+  downloadFile(baseName+".sil-dataset.json",JSON.stringify(portable),"application/json;charset=utf-8");
   toast("Complete export ready: "+rows.length.toLocaleString("en-IN")+" records, "+importBatches.length+" import batch(es), and a checksummed JSON archive. Verify it offline at /verify.html.");
 }
 
