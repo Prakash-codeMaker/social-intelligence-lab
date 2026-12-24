@@ -8,6 +8,7 @@ import {
   buildDatasetRetentionPolicy,
   calculateRetentionExpiry,
   datasetRetentionDays,
+  excludeExpiredObservations,
   latestDatasetDeletionRequest,
   validateRetentionDays
 } from "../../../src/data-lifecycle.js";
@@ -60,6 +61,19 @@ test("applies one consistent expiry timestamp to each newly imported observation
   assert.deepEqual(result.map(row => row.expires_at), [expiry, expiry]);
   assert.equal(applyRetentionExpiry([], expiry).length, 0);
   assert.throws(() => applyRetentionExpiry("not-rows", expiry), /Rows must be an array/);
+});
+
+test("expired observations are excluded from reports and counted without deleting stored rows", () => {
+  const rows = [
+    { record_id: "expired", expires_at: "2026-12-24T00:00:00.000Z" },
+    { record_id: "active", expires_at: "2026-12-26T00:00:00.000Z" },
+    { record_id: "no-expiry", expires_at: null }
+  ];
+  const result = excludeExpiredObservations(rows, "2026-12-25T00:00:00.000Z");
+  assert.deepEqual(result.rows.map(row => row.record_id), ["active", "no-expiry"]);
+  assert.equal(result.expiredRowsExcluded, 1);
+  assert.equal(rows.length, 3);
+  assert.throws(() => excludeExpiredObservations(rows, "not-a-date"), /reference timestamp/);
 });
 
 test("deletion requests are descriptive append-only intent, not a destructive command", () => {
