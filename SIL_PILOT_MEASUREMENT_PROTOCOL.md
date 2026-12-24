@@ -12,7 +12,7 @@ Measure whether SIL improves the reliability and economics of one real, customer
 
 - Recruit one digital agency serving multiple consumer brands, preferably e-commerce, beauty, fashion, food or FMCG.
 - Include one agency owner/operations decision-maker and one reporting analyst. Invite the relevant client-side stakeholder to review the final report where practical.
-- Select one real reporting question, one brand, no more than three competitors, one reporting period and one authorized aggregate export.
+- Select one real reporting question, one brand, no more than three competitors, one exact date-bounded reporting period and one authorized aggregate export. Record the inclusive start and end dates before timing begins.
 - Use a paired workflow: the analyst completes the normal workflow and the SIL-assisted workflow for the same reporting question and comparable input scope. Randomize the order where practical; record the order because learning effects can bias timing.
 - Do not change the source data, metric definitions or reporting scope between the two workflows. Record any unavoidable differences.
 - Start only after the protected UI and API previews are confirmed to run the same reviewed commit and all runbook release gates pass.
@@ -21,7 +21,7 @@ Measure whether SIL improves the reliability and economics of one real, customer
 
 Before the session, write down one primary hypothesis and its success threshold. Examples include lower active analyst time, fewer manual corrections, fewer rework cycles or stronger traceability. The customer and SIL must agree which outcome matters most before seeing the SIL result. There is no universal percentage-saving threshold; choose a threshold that is meaningful for the specific task and label it as a pilot target, not a product benchmark.
 
-Freeze the task brief, input version, period, entity set, metrics, comparison rules and expected output before timing begins. Baseline and SIL-assisted runs must use the same source export and scope. A historical estimate is not a measured baseline; label it as reported/estimated and do not calculate measured time savings from it.
+Freeze the task brief, inclusive reporting-window dates, input version, entity set, metrics, comparison rules and expected output before timing begins. The normal workflow and SIL run must use the same date window; log any observation excluded for crossing a window boundary. Baseline and SIL-assisted runs must use the same source export and scope. A historical estimate is not a measured baseline; label it as reported/estimated and do not calculate measured time savings from it.
 
 Record workflow order and analyst familiarity. When one analyst does both workflows, treat learning and carryover effects as a limitation. Counterbalance order across comparable tasks/analysts where practical. Never compare analysts with materially different experience as though they were randomized equivalents.
 
