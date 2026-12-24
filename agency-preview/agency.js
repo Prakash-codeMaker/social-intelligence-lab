@@ -314,6 +314,7 @@ async function createOrganizationAndWorkspace(form) {
   try {
     const actorId=String(state.user?.id||"");
     const orgId=String(state.organization?.org_id||"");
+    const workspaceId=String(state.workspace?.workspace_id||"");
     if(!actorId) throw new Error("Sign in again before creating a workspace.");
     const workspaceName=$("workspaceName").value.trim();
     if(workspaceName.length<2||workspaceName.length>120) {
@@ -337,7 +338,8 @@ async function createOrganizationAndWorkspace(form) {
       throw new Error("The database did not confirm organization and workspace setup. No partial setup was accepted.");
     }
     if(String(state.user?.id||"")!==actorId||
-       String(state.organization?.org_id||"")!==orgId) {
+       String(state.organization?.org_id||"")!==orgId||
+       String(state.workspace?.workspace_id||"")!==workspaceId) {
       throw new Error("Setup was saved, but the active account or organization changed before the result returned. Switch back to that account and reload.");
     }
 
