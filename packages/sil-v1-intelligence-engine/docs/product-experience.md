@@ -67,6 +67,16 @@ Use language that communicates the user's next decision:
 
 Every dataset and report should make these dimensions findable: owner, source, platform, metric, unit, entity, scope, time period, method, sample size, usage rights and quality limitations.
 
+## Temporal coverage checks
+
+Monthly reporting analysis must detect missing months between the earliest and latest supplied observation for each exact series of platform, metric, unit, data scope and collection method.
+
+- Report an internal gap as a review item and an analyst acknowledgement, not as zero activity or an automatic estimate.
+- Do not interpolate, carry forward, backfill or silently remove missing months from the interpretation.
+- Ask the analyst to check whether the period was outside scope, the export is missing, or no observation was supplied.
+- Do not infer missing periods before the first supplied month or after the last supplied month unless the report brief explicitly defines an expected reporting window.
+- Keep gap detection isolated to exact series dimensions. Data from another platform, metric, unit, scope or collection method must not fill the gap.
+
 ## Interaction principles
 
 1. **One primary action per context.** A screen may provide secondary actions, but its main next step should be obvious.
