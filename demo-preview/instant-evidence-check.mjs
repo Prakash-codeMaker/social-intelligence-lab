@@ -416,6 +416,31 @@ export function assessEvidenceCsv(parsed, mapping) {
     invalidSampleSizeRows,
     rowDiagnostics,
     rowIssueCount: rowDiagnostics.filter(entry => entry.status !== "accepted").length,
+    acceptedObservations: accepted.map(row => {
+      const diagnostic = diagnosticByRecord.get(row.recordNumber);
+      return {
+        recordNumber: row.recordNumber,
+        entity: row.entity,
+        metric: row.metric,
+        value: row.value,
+        unit: row.unit,
+        periodStart: row.periodStart,
+        periodEnd: row.periodEnd,
+        platform: row.platform,
+        sampleSize: row.sampleSize,
+        sourceReference: row.sourceReference || null,
+        permittedUses: row.permittedUses || null,
+        dataScope: row.dataScope,
+        collectionMethod: row.collectionMethod,
+        status: diagnostic?.status ?? "accepted_with_warnings",
+        warnings: (diagnostic?.issues ?? []).map(issue => ({
+          code: issue.code,
+          label: issue.label,
+          action: issue.action,
+          severity: issue.level
+        }))
+      };
+    }),
     sourceReferenceRows,
     permittedUseRows,
     scopeRows,
@@ -499,6 +524,106 @@ export function formatEvidenceDiagnosticsCsv(result) {
     rows.push(["", "clean", "NO_ROW_LEVEL_ISSUES", "No row-level corrections indicated", "Continue to analyst review; this check is not an approval.", "info"]);
   }
   return rows.map(row => row.map(escapeCell).join(",")).join("\r\n") + "\r\n";
+}
+
+export async function createEvidenceReviewPack(result, options = {}, cryptoProvider = globalThis.crypto) {
+  if (!result || !Number.isFinite(result.rowCount) || !Array.isArray(result.acceptedObservations) || !Array.isArray(result.rowDiagnostics)) {
+    throw new TypeError("Run the evidence check before preparing an analyst handoff.");
+  }
+  if (!cryptoProvider?.subtle?.digest) {
+    throw new Error("This browser does not support the local integrity check. Use a current browser and try again.");
+  }
+
+  const question = String(options.decisionQuestion ?? "").replace(/[\\r\\n]+/g, " ").trim().slice(0, 500);
+  const body = {
+    schema_version: "sil.evidence-review-pack/1.0",
+    generated_at: options.generatedAt ?? new Date().toISOString(),
+    workflow_status: "awaiting_analyst_review",
+    decision: {
+      question: question || null,
+      intended_output: "analyst-reviewed client decision brief"
+    },
+    assessment: {
+      readiness: result.readinessLabel,
+      rows_read: result.rowCount,
+      accepted_unique_observations: result.acceptedRows,
+      rejected_rows: result.rejectedRows,
+      exact_duplicates_excluded: result.duplicateRows,
+      conflicting_duplicate_rows_rejected: result.conflictingDuplicateRows,
+      conflicting_duplicate_groups: result.conflictingDuplicateGroups,
+      records_with_follow_up: result.rowIssueCount,
+      potential_comparable_series: result.comparableSeriesCount,
+      metadata_coverage: {
+        source_references: { present: result.sourceReferenceRows, total: result.acceptedRows },
+        permitted_use_notes: { present: result.permittedUseRows, total: result.acceptedRows },
+        data_scope: { present: result.scopeRows, total: result.acceptedRows },
+        collection_method: { present: result.methodRows, total: result.acceptedRows },
+        positive_sample_size: { present: result.sampleSizeRows, total: result.acceptedRows }
+      },
+      issues: result.issues.map(issue => ({
+        severity: issue.level,
+        title: issue.label,
+        detail: issue.detail
+      }))
+    },
+    normalized_aggregate_observations: result.acceptedObservations.map(row => ({
+      source_record_number: row.recordNumber,
+      entity: row.entity,
+      metric: row.metric,
+      value: row.value,
+      unit: row.unit,
+      period_start: row.periodStart,
+      period_end: row.periodEnd,
+      platform: row.platform,
+      sample_size: row.sampleSize,
+      source_reference: row.sourceReference,
+      permitted_uses: row.permittedUses,
+      data_scope: row.dataScope,
+      collection_method: row.collectionMethod,
+      preflight_status: row.status,
+      metadata_warnings: row.warnings
+    })),
+    record_diagnostics: result.rowDiagnostics
+      .filter(entry => entry.status !== "accepted")
+      .map(entry => ({
+        source_record_number: entry.recordNumber,
+        status: entry.status,
+        issues: entry.issues.map(issue => ({
+          code: issue.code,
+          severity: issue.level,
+          issue: issue.label,
+          recommended_action: issue.action
+        }))
+      })),
+    delivery_gate: {
+      structural_preflight: "completed",
+      analyst_review: "required",
+      source_authenticity: "not_verified",
+      legal_permission: "not_verified",
+      representativeness: "not_assessed",
+      client_delivery: "blocked_pending_analyst_review"
+    },
+    limitations: [
+      "This package contains only mapped, accepted aggregate observations and value-free row diagnostics; rejected and duplicate source-cell values are not included.",
+      "A source reference is metadata, not proof of source authenticity.",
+      "Permitted-use notes are customer-supplied metadata, not legal verification.",
+      "Comparability is limited to the selected fields and deterministic checks shown by this preflight.",
+      "This local package does not record analyst approval, create an Evidence Passport, or authorize client delivery.",
+      "The package is downloaded to this device only. The public demo does not upload it or create a workspace record."
+    ]
+  };
+
+  const payload = JSON.stringify(body);
+  const digestBuffer = await cryptoProvider.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+  const digest = Array.from(new Uint8Array(digestBuffer), byte => byte.toString(16).padStart(2, "0")).join("");
+  return {
+    ...body,
+    integrity: {
+      algorithm: "SHA-256",
+      digest,
+      digest_scope: "UTF-8 compact JSON of all package fields before the integrity object was appended"
+    }
+  };
 }
 
 function escapeEvidenceHtml(value) {
