@@ -174,7 +174,7 @@ export function buildReportInsights({
       "review",
       expectedWindow ? "Missing months inside requested reporting window" : "Missing months inside observed reporting ranges",
       periodGaps.length + " comparable monthly series contain " + missingMonthCount +
-      " unobserved month(s) between their first and last supplied month. " +
+      " unobserved month(s) " + (expectedWindow ? "within the requested reporting window. " : "between their first and last supplied month. ") +
       examples + ". Confirm whether each gap is an absent export, an out-of-scope period or a period with no supplied observation. A gap is not zero activity."
     );
   }
