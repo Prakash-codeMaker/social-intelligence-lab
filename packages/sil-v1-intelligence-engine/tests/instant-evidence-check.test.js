@@ -148,3 +148,27 @@ test("does not classify ordinary email marketing metrics as sensitive columns", 
   ].join("\n"));
   assert.deepEqual(parsed.sensitiveHeaders, []);
 });
+
+
+test("rejects inconsistent row widths instead of silently shifting CSV values", () => {
+  assert.throws(
+    () => parseEvidenceCsv("entity,metric,value,unit,date\nMeridian,views,1,000,views,2026-11-02"),
+    /has 6 columns but the header has 5/
+  );
+});
+
+test("rejects every row in a conflicting duplicate observation group", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,platform,scope,method",
+    "Meridian,views,10,views,2026-11-02,Instagram,total,export",
+    "Meridian,views,12,views,2026-11-02,Instagram,total,export",
+    "Meridian,views,10,views,2026-11-02,Instagram,total,export"
+  ].join("\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  assert.equal(result.acceptedRows, 0);
+  assert.equal(result.rejectedRows, 3);
+  assert.equal(result.conflictingDuplicateRows, 3);
+  assert.equal(result.conflictingDuplicateGroups, 1);
+  assert.equal(result.duplicateRows, 0);
+  assert.ok(result.issues.some(issue => /Conflicting duplicate/.test(issue.label)));
+});
