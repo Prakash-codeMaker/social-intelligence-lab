@@ -171,24 +171,44 @@ test("pending deletion blocks import, report creation, review and generation in 
     read("agency-preview/agency.js")
   ]);
   assert.equal(agency, preview);
-  assert.match(agency, /async function importCSV\([\\s\\S]*?assertDatasetNotPendingDeletion\(dataset,"import new observations into it"\)/);
-  assert.match(agency, /async function createReport\([\\s\\S]*?assertDatasetNotPendingDeletion\(ds,"create a report from it"\)/);
-  assert.match(agency, /async function openClientWorkflow\([\\s\\S]*?assertDatasetNotPendingDeletion\(dataset,"review this report"\)/);
-  assert.match(agency, /async function generateReport\([\\s\\S]*?assertDatasetNotPendingDeletion\(dataset,"generate a report from it"\)/);
+  const section = (start, end) => {
+    const first = agency.indexOf(start);
+    const last = agency.indexOf(end, first + start.length);
+    assert.ok(first >= 0 && last > first, "Expected function section: " + start);
+    return agency.slice(first, last);
+  };
+  assert.ok(section("async function importCSV(", "function downloadTemplate(")
+    .includes('assertDatasetNotPendingDeletion(dataset,"import new observations into it")'));
+  assert.ok(section("async function createReport(", "function workflowNumber(")
+    .includes('assertDatasetNotPendingDeletion(ds,"create a report from it")'));
+  assert.ok(section("async function openClientWorkflow(", "async function recordAnalystReview(")
+    .includes('assertDatasetNotPendingDeletion(dataset,"review this report")'));
+  assert.ok(section("async function generateReport(", "async function persistReportVersion(")
+    .includes('assertDatasetNotPendingDeletion(dataset,"generate a report from it")'));
 });
 
-test("deletion request cancellation is workspace-admin-only and leaves an audit event", async () => {
+test("deletion request cancellation is workspace-admin-only and leaves a distinct audit event", async () => {
   const agency = await read("src/agency.js");
-  assert.match(agency, /async function cancelDatasetDeletionRequest\([\\s\\S]*?state\.currentMemberRole!==\"workspace_admin\"/);
-  assert.match(agency, /action:\"data\.deletion\.cancelled\",target_type:\"dataset\"/);
-  assert.match(agency, /buildDatasetDeletionCancellationMetadata\([\\s\\S]*?priorRequestEventId:latest\.event\.audit_event_id/);
-  assert.match(agency, /cancel-dataset-deletion/);
-  assert.match(agency, /It cannot restore data already deleted by an operator/);
+  const start = agency.indexOf("async function cancelDatasetDeletionRequest(");
+  const end = agency.indexOf("async function exportDataset(", start);
+  assert.ok(start >= 0 && end > start);
+  const block = agency.slice(start, end);
+  assert.ok(block.includes('state.currentMemberRole!=="workspace_admin"'));
+  assert.ok(block.includes('action:"data.deletion.cancelled",target_type:"dataset"'));
+  assert.ok(block.includes("buildDatasetDeletionCancellationMetadata("));
+  assert.ok(block.includes("priorRequestEventId:latest.event.audit_event_id"));
+  assert.ok(block.includes("It cannot restore data already deleted by an operator"));
+  assert.ok(agency.includes('data-action="cancel-dataset-deletion"'));
 });
 
 test("deletion-request state is cleared when organization/workspace context is lost", async () => {
   const agency = await read("src/agency.js");
-  assert.match(agency, /async function switchOrganization\([\\s\\S]*?state\.lifecycleEvents=\[\]/);
-  assert.match(agency, /async function switchWorkspace\([\\s\\S]*?state\.lifecycleEvents=\[\]/);
-  assert.match(agency, /function renderWorkspaceLoadError\([\\s\\S]*?state\.lifecycleEvents=\[\]/);
+  const orgStart = agency.indexOf("async function switchOrganization(");
+  const orgEnd = agency.indexOf("async function switchWorkspace(", orgStart);
+  const workspaceEnd = agency.indexOf("function renderWorkspaceLoadError(", orgEnd);
+  const errorEnd = agency.indexOf("function renderSetup(", workspaceEnd);
+  assert.ok(orgStart >= 0 && orgEnd > orgStart && workspaceEnd > orgEnd && errorEnd > workspaceEnd);
+  assert.ok(agency.slice(orgStart, orgEnd).includes("state.lifecycleEvents=[]"));
+  assert.ok(agency.slice(orgEnd, workspaceEnd).includes("state.lifecycleEvents=[]"));
+  assert.ok(agency.slice(workspaceEnd, errorEnd).includes("state.lifecycleEvents=[]"));
 });
