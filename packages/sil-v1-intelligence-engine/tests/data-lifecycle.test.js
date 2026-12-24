@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const root = new URL("../../../", import.meta.url);
+const read = path => readFile(new URL(path, root), "utf8");
 import {
   DATASET_DELETION_REQUEST_SCHEMA,
   DATASET_RETENTION_SCHEMA,
@@ -99,4 +103,48 @@ test("reports the latest dataset deletion-request state without rewriting histor
   assert.equal(latestDatasetDeletionRequest(events, "dataset-a").status, "pending_operator_review");
   assert.equal(latestDatasetDeletionRequest(events, "dataset-b").status, "completed");
   assert.equal(latestDatasetDeletionRequest(events, "dataset-c").status, "none");
+});
+
+
+test("Agency Desk applies future-import expiry and excludes expired rows from report snapshots", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /retention_policy:retentionPolicy/);
+  assert.match(agency, /const retentionDays=datasetRetentionDays\(dataset\)/);
+  assert.match(agency, /retention_expires_at:retentionExpiresAt/);
+  assert.match(agency, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),retentionExpiresAt\)/);
+  assert.match(agency, /excludeExpiredObservations\(page,reportReadAt\)/);
+  assert.match(agency, /expiredRowsExcluded\+=activePage\.expiredRowsExcluded/);
+  assert.match(agency, /Expired observations excluded from this review/);
+  assert.match(agency, /Expired observations excluded/);
+  assert.match(agency, /expired_observations_excluded_from_this_report/);
+});
+
+test("deletion requests require a workspace admin and append metadata-only intent without deleting rows", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /state\.currentMemberRole!=="workspace_admin"/);
+  assert.match(agency, /action:"data\.deletion\.requested",target_type:"dataset"/);
+  assert.match(agency, /buildDatasetDeletionRequestMetadata\(\{dataset/);
+  assert.match(agency, /It will NOT delete the dataset, reports, audit history or backups/);
+  assert.match(agency, /dataset remains stored until an authorized operator/);
+  assert.doesNotMatch(agency, /neon\.from\("dataset_records"\)\.delete\(/);
+  assert.doesNotMatch(agency, /neon\.from\("datasets"\)\.delete\(/);
+});
+
+test("retention policy and deletion history reads remain scoped to the active workspace", async () => {
+  const agency = await read("src/agency.js");
+  assert.match(agency, /\.eq\("org_id",state\.organization\.org_id\)\.eq\("workspace_id",state\.workspace\.workspace_id\)[\s\S]*?\.eq\("target_type","dataset"\)/);
+  assert.match(agency, /data\.deletion\.requested[\s\S]*?data\.deletion\.completed/);
+  const [helper, previewHelper] = await Promise.all([
+    read("src/data-lifecycle.js"),
+    read("agency-preview/data-lifecycle.js")
+  ]);
+  assert.equal(helper, previewHelper);
 });
