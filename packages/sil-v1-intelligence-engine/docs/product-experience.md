@@ -21,6 +21,12 @@ The main journey is:
 
 The interface should keep the next unfinished step visible and avoid asking users to understand the database or implementation vocabulary.
 
+## Independent dataset portability
+
+Data Studio must let an agency take its normalized evidence with it. The dataset action exports all records—not just a recent sample—as a CSV for analysis and a checksummed JSON archive for exact, machine-readable preservation. The archive includes safe dataset/workspace identity, normalized record fields, linked import hashes, linked source-connection metadata and matching metric definitions. Each page is scoped to the active organization, workspace and dataset. The download is assembled in the browser and can be verified offline at `/verify.html` without uploading customer data.
+
+The export has a hard 50,000-record self-serve limit. If more rows exist, the boundary check must fail closed and explain that the dataset needs to be split; it must never label a partial file as complete. The digest is an internal consistency check only—not a digital signature, source-authenticity claim, license certificate or proof of issuer identity. See [the portability contract](./data-portability.md).
+
 ## Product object model
 
 The classification hierarchy is:
