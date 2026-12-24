@@ -22,11 +22,16 @@ test("public demo preview is a self-contained, read-only sample experience", asy
   assert.match(index, /src="\/demo.js"/);
   assert.doesNotMatch(index, /\/agency\.html|authForm|otpForm/i);
   assert.doesNotMatch(script, /\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|sessionStorage)\b/i);
+  assert.doesNotMatch(evidenceCheck, /\b(fetch|XMLHttpRequest|WebSocket|indexedDB|localStorage|sessionStorage)\b/i);
+  assert.match(evidenceCheck, /formatEvidenceDiagnosticsCsv/);
+  assert.match(evidenceCheck, /createEvidenceReviewPack/);
+  assert.match(index, /id="evidenceDecisionQuestion"/);
+  assert.match(index, /id="exportEvidencePack"/);
   assert.doesNotMatch(script, /neon\.from|neon\.auth|\.insert\s*\(/i);
   assert.match(data, /data_scope: "synthetic_demo_only"/);
   assert.match(data, /SYNTHETIC-DEMO-NOT-REAL/);
   assert.ok(css.includes(".demo-shell"));
-  assert.deepEqual(names.sort(), ["README.md", "demo-analytics.js", "demo.css", "demo.html", "demo.js", "demo-data.js", "index.html"].sort());
+  assert.deepEqual(names.sort(), ["README.md", "demo-analytics.js", "demo.css", "demo.html", "demo.js", "demo-data.js", "index.html", "instant-evidence-check.mjs"].sort());
   const clientCards = [...index.matchAll(/<article class="client-card">([\s\S]*?)<\/article>/g)];
   assert.equal(clientCards.length, 3, "all three sample client cards must be present");
   for (const [indexInList, card] of clientCards.entries()) {
