@@ -92,10 +92,10 @@ BEGIN
           ) || '-' || v_suffix::text;
         END IF;
 
-        INSERT INTO sil.organizations (name, slug, owner_subject, plan_key)
+        INSERT INTO sil.organizations AS created_org (name, slug, owner_subject, plan_key)
         VALUES (v_org_name, v_slug, v_actor, 'free')
         ON CONFLICT (slug) DO NOTHING
-        RETURNING org_id INTO v_org_id;
+        RETURNING created_org.org_id INTO v_org_id;
 
         EXIT WHEN v_org_id IS NOT NULL;
         v_suffix := v_suffix + 1;
@@ -154,10 +154,10 @@ BEGIN
         ) || '-' || v_suffix::text;
       END IF;
 
-      INSERT INTO sil.workspaces (org_id, name, slug, timezone, created_by)
+      INSERT INTO sil.workspaces AS created_workspace (org_id, name, slug, timezone, created_by)
       VALUES (v_org_id, v_workspace_name, v_slug, v_timezone, v_actor)
       ON CONFLICT (org_id, slug) DO NOTHING
-      RETURNING workspace_id INTO v_workspace_id;
+      RETURNING created_workspace.workspace_id INTO v_workspace_id;
 
       EXIT WHEN v_workspace_id IS NOT NULL;
       v_suffix := v_suffix + 1;
