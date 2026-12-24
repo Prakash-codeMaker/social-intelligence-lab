@@ -389,7 +389,7 @@ export async function runApprovedReportDelivery({
     throw new Error(messages[reviewState.status] || "A current analyst approval is required before generating this report.");
   }
 
-  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true);
+  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true, expiredRowsExcluded);
   checkpoint();
   passport.analyst_review = {
     review_event_id: reviewState.review.audit_event_id || null,
