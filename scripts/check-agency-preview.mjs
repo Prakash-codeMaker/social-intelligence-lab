@@ -8,7 +8,7 @@ const exists = (relative) => fs.existsSync(path.resolve(root, relative));
 
 const required = [
   "index.html", "agency.html", "agency.js", "agency.css", "agency-premium.css",
-  "client-workflow.js", "csv-preflight.js", "report-insights.js", "monitoring-engine.js",
+  "client-workflow.js", "csv-preflight.js", "evidence-review-pack.js", "report-insights.js", "monitoring-engine.js",
   "demo.html", "demo.js", "demo.css", "demo-data.js", "verify.html"
 ];
 for (const file of required) assert.ok(exists(file), `Agency preview is missing required file: ${file}`);
@@ -19,6 +19,8 @@ assert.equal(read("verify.html"), fs.readFileSync("src/verify.html", "utf8"), "T
 
 const mirrors = [
   ["agency.js", "src/agency.js"],
+  ["agency-premium.css", "src/agency-premium.css"],
+  ["evidence-review-pack.js", "src/evidence-review-pack.js"],
   ["client-workflow.js", "src/client-workflow.js"],
   ["csv-preflight.js", "src/csv-preflight.js"],
   ["report-insights.js", "src/report-insights.js"],
@@ -38,11 +40,16 @@ assert.match(app, /ep-morning-queen-bi9rvpd6\.apirest\./, "The staging app must 
 assert.doesNotMatch(app, /ep-billow(?:ing)?-wind-biexk7kx/, "The staging app must not contain the primary Neon endpoint");
 assert.match(app, /MONITORING_BRIDGE_ENABLED\s*=\s*false/, "The monitoring bridge must stay disabled for the manual-first pilot");
 assert.match(app, /runApprovedReportDelivery\s*\(/, "The report-delivery coordinator must be called by the Agency Desk");
+assert.match(app, /verifyEvidenceReviewPack\s*\(/, "The Agency Desk must verify portable Evidence Review Packs");
+assert.match(app, /buildAnalystReadinessChecklist\s*\(/, "Analyst approval must carry the evidence-readiness checklist");
+assert.match(app, /validateAnalystReadinessAcknowledgements\s*\(/, "Approval must validate required analyst acknowledgements");
+assert.match(app, /readiness_acknowledgements/, "The readiness checklist must be part of the review form");
 
 const agencyHtml = read("agency.html");
 const demoHtml = read("demo.html");
 const agencyCss = read("agency.css");
 const demoScript = read("demo.js");
+assert.match(agencyHtml, /<meta name="robots" content="noindex, nofollow, noarchive">/, "The authenticated staging desk must remain out of search indexes");
 assert.match(agencyHtml, /<nav class="ag-sidebar-nav" aria-label="Workspace navigation">/, "The authenticated workspace needs a named navigation landmark");
 assert.match(agencyHtml, /id="workspaceAnnouncement"[^>]*aria-live="polite"/, "Workspace changes must be announced to assistive technology");
 assert.match(agencyCss, /\.ag-sr-only/, "The workspace announcement needs a visually-hidden utility");

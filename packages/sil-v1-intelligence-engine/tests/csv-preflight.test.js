@@ -169,3 +169,24 @@ test("synthetic demo markers are normalized case-insensitively before import", a
   assert.equal(lowercaseReference.prepared[0].data_scope, "synthetic_demo_only");
   assert.equal(lowercaseReference.stats.syntheticDemoRows, 1);
 });
+
+
+test("preserves source collection context from an analyst handoff without granting its usage note", async () => {
+  const input = [
+    "platform,entity_type,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,source_reference,collection_method,source_record_number,source_permitted_uses_note",
+    "instagram,other,Northstar,post_views,42,views,2026-12-01,2026-12-07,account_total,https://example.test/export/1,platform_export,7,client_report"
+  ].join("\n");
+  const result = await prepareCsvImport(input, dataset, {
+    metrics,
+    organization,
+    workspace
+  });
+
+  assert.equal(result.prepared.length, 1);
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.prepared[0].collection_method, "platform_export");
+  assert.equal(result.prepared[0].quality_flags.source_record_number, 7);
+  assert.equal(result.prepared[0].quality_flags.source_permitted_uses_note, "client_report");
+  assert.deepEqual(result.prepared[0].permitted_uses, ["workspace_analysis"]);
+  assert.equal(result.prepared[0].rights_status, "customer_owned");
+});
