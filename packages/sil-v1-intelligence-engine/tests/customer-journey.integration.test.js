@@ -217,6 +217,7 @@ test("customer journey imports reviewed CSV, records scoped approval, persists P
 test("report generation rejects an approval without the snapshot readiness checklist", async () => {
   const fixture = await importedJourneyFixture();
   delete fixture.review.metadata.readiness_checklist;
+  delete fixture.store.auditEvents[0].metadata.readiness_checklist;
   const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
   await assert.rejects(runApprovedReportDelivery(adapters), /readiness checklist/);
   assert.equal(renders.length, 0);

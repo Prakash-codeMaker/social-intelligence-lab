@@ -1,5 +1,8 @@
 const MAX_PACK_BYTES = 5 * 1024 * 1024;
 const MAX_OBSERVATIONS = 2000;
+const MAX_RECORD_DIAGNOSTICS = 5000;
+const VALID_DIAGNOSTIC_STATUSES = new Set(["accepted_with_warnings", "duplicate", "conflicting_duplicate", "rejected"]);
+const VALID_DIAGNOSTIC_SEVERITIES = new Set(["info", "warning", "error"]);
 const DIGEST_SCOPE = "UTF-8 compact JSON of all package fields before the integrity object was appended";
 const VALID_STATUSES = new Set(["accepted", "accepted_with_warnings"]);
 
@@ -63,6 +66,38 @@ function validateObservation(row, index) {
     throw new TypeError(label + " metadata warnings must be an array.");
   }
   return row;
+}
+
+
+function validateRecordDiagnostic(entry, index) {
+  const label = "Record diagnostic " + (index + 1);
+  if (!isObject(entry)) throw new TypeError(label + " must be an object.");
+  if (!Number.isSafeInteger(entry.source_record_number) || entry.source_record_number < 2) {
+    throw new TypeError(label + " has an invalid source record number.");
+  }
+  if (!VALID_DIAGNOSTIC_STATUSES.has(entry.status)) {
+    throw new TypeError(label + " has an unsupported preflight status.");
+  }
+  if (!Array.isArray(entry.issues) || !entry.issues.length || entry.issues.length > 20) {
+    throw new TypeError(label + " must contain between 1 and 20 value-free issue descriptions.");
+  }
+  const issues = entry.issues.map((issue, issueIndex) => {
+    const issueLabel = label + " issue " + (issueIndex + 1);
+    if (!isObject(issue)) throw new TypeError(issueLabel + " must be an object.");
+    if (typeof issue.code !== "string" || !/^[A-Z0-9_]{1,80}$/.test(issue.code)) {
+      throw new TypeError(issueLabel + " has an invalid issue code.");
+    }
+    if (!VALID_DIAGNOSTIC_SEVERITIES.has(issue.severity)) {
+      throw new TypeError(issueLabel + " has an invalid severity.");
+    }
+    return {
+      code: issue.code,
+      severity: issue.severity,
+      issue: requiredText(issue.issue, issueLabel + " description", 240),
+      recommended_action: requiredText(issue.recommended_action, issueLabel + " recommended action", 500)
+    };
+  });
+  return { source_record_number: entry.source_record_number, status: entry.status, issues };
 }
 
 export async function verifyEvidenceReviewPack(input, cryptoProvider = globalThis.crypto) {
@@ -136,16 +171,26 @@ export async function verifyEvidenceReviewPack(input, cryptoProvider = globalThi
     }
     recordNumbers.add(row.source_record_number);
   });
-  if (pack.record_diagnostics !== undefined && !Array.isArray(pack.record_diagnostics)) {
-    throw new TypeError("The handoff record diagnostics are invalid.");
+  const sourceDiagnostics = pack.record_diagnostics ?? [];
+  if (!Array.isArray(sourceDiagnostics) || sourceDiagnostics.length > MAX_RECORD_DIAGNOSTICS) {
+    throw new RangeError("The handoff may contain up to 5,000 value-free record diagnostics.");
   }
+  const diagnosticNumbers = new Set();
+  const recordDiagnostics = sourceDiagnostics.map((entry, index) => {
+    const diagnostic = validateRecordDiagnostic(entry, index);
+    if (diagnosticNumbers.has(diagnostic.source_record_number)) {
+      throw new TypeError("The handoff repeats a diagnostic source record number.");
+    }
+    diagnosticNumbers.add(diagnostic.source_record_number);
+    return diagnostic;
+  });
 
   return {
     pack,
     digest: actualDigest,
     observations,
     decisionQuestion: pack.decision.question || "",
-    recordDiagnostics: pack.record_diagnostics || []
+    recordDiagnostics
   };
 }
 
