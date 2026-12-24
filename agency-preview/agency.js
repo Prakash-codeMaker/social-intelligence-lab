@@ -3,6 +3,7 @@ import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
+import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, calculateRetentionExpiry, applyRetentionExpiry, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata } from "./data-lifecycle.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -31,7 +32,7 @@ const state = {
   user: null, organization: null, workspace: null, organizations: [], workspaces: [],
   currentMemberRole: "", sessionToken: "", tab: "overview",
   clients: [], datasets: [], metrics: [], imports: [], reports: [], sources: [],
-  monitorEvents: [], monitorMembers: [], reportEvents: [], monitoringBridgeRequest: null,
+  monitorEvents: [], monitorMembers: [], reportEvents: [], lifecycleEvents: [], monitoringBridgeRequest: null,
   recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: ""
 };
 const $ = (id) => document.getElementById(id);
@@ -162,9 +163,9 @@ async function loadWorkspaceData() {
   if(!state.organization?.org_id||!state.workspace?.workspace_id) return;
   const loadSequence=++workspaceLoadSequence;
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading '+esc(state.workspace.name)+'…</div>';
-  let clients,datasets,metrics,imports,reports,sources,records,members,reportEvents;
+  let clients,datasets,metrics,imports,reports,sources,records,members,reportEvents,lifecycleEvents;
   try {
-    [clients,datasets,metrics,imports,reports,sources,records,members,reportEvents]=await Promise.all([
+    [clients,datasets,metrics,imports,reports,sources,records,members]=await Promise.all([
       query(neon.from("clients").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
       query(neon.from("datasets").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(250)),
       query(neon.from("metric_definitions").select("*").eq("active",true).order("display_name")),
@@ -173,13 +174,23 @@ async function loadWorkspaceData() {
       query(neon.from("source_connections").select("*").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).order("created_at",{ascending:false}).limit(50)),
       query(neon.from("dataset_records").select("record_id").eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id).limit(500)),
       query(neon.from("workspace_members").select("user_subject,member_role").eq("org_id",state.organization.org_id)
-        .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200)),
+        .eq("workspace_id",state.workspace.workspace_id).order("member_role",{ascending:true}).limit(200))
+    ]);
+    [reportEvents,lifecycleEvents]=await Promise.all([
       reports.some(report => report.report_config?.schema !== "sil/monitoring-rule/v1")
-        ? query(neon.from("audit_events").select("audit_event_id,action,target_id,metadata,occurred_at")
+        ? query(neon.from("audit_events").select("audit_event_id,action,target_type,target_id,metadata,occurred_at,actor_subject")
             .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
             .eq("target_type","saved_report")
             .in("target_id",reports.filter(report=>report.report_config?.schema !== "sil/monitoring-rule/v1").map(report=>report.report_id))
             .in("action",["report.analyst.reviewed","report.passport.generated"])
+            .order("occurred_at",{ascending:false}).limit(250))
+        : Promise.resolve([]),
+      datasets.length
+        ? query(neon.from("audit_events").select("audit_event_id,action,target_type,target_id,metadata,occurred_at,actor_subject")
+            .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
+            .eq("target_type","dataset")
+            .in("target_id",datasets.map(dataset=>dataset.dataset_id))
+            .in("action",["data.deletion.requested","data.deletion.cancelled","data.deletion.completed","data.deletion.rejected"])
             .order("occurred_at",{ascending:false}).limit(250))
         : Promise.resolve([])
     ]);
@@ -189,7 +200,7 @@ async function loadWorkspaceData() {
   }
   if(loadSequence!==workspaceLoadSequence) return;
   state.clients=clients; state.datasets=datasets; state.metrics=metrics; state.imports=imports; state.reports=reports; state.sources=sources;
-  state.reportEvents=reportEvents; state.monitorEvents=[]; state.monitorMembers=members;
+  state.reportEvents=reportEvents; state.lifecycleEvents=lifecycleEvents; state.monitorEvents=[]; state.monitorMembers=members;
   state.currentMemberRole=String(members.find(member=>String(member.user_subject)===String(state.user?.id||""))?.member_role||"");
   state.recordCount=records.length;
   syncWorkspaceSelectors();
@@ -235,7 +246,7 @@ async function switchWorkspace(workspaceId) {
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
   state.workspace=next; state.currentMemberRole=""; state.tab="overview";
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
-  state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[];
+  state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.lifecycleEvents=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
   syncWorkspaceSelectors(); syncWorkspaceIdentity();
   $("workspaceContent").innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Opening '+esc(next.name)+'…</div>';
@@ -382,7 +393,21 @@ function clientOptions(includeAll=false) {
   return (includeAll?'<option value="">No specific client</option>':"")+state.clients.map(c=>'<option value="'+esc(c.client_id)+'">'+esc(c.name)+'</option>').join("");
 }
 function renderDataStudio() {
-  const dsRows=state.datasets.map(d=>'<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records · CSV + JSON</button></td></tr>').join("");
+  const dsRows=state.datasets.map(d=>{
+    const retentionDays=datasetRetentionDays(d);
+    const deletion=latestDatasetDeletionRequest(state.lifecycleEvents,d.dataset_id);
+    const deletionLabel=deletion.status==="pending_operator_review"?"Deletion request pending · operator action required":
+      deletion.status==="completed"?"Deletion marked complete":
+      deletion.status==="rejected"?"Deletion request rejected":
+      deletion.status==="cancelled"?"Previous request cancelled":"No deletion request";
+    const canRequest=state.currentMemberRole==="workspace_admin"&&
+      !["pending_operator_review","completed"].includes(deletion.status);
+    return '<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+' · '+esc(deletionLabel)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td>'+ (retentionDays?retentionDays+' days · future imports': '<span class="ag-pill warn">Not configured</span>')+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records</button> '+(canRequest?'<button class="ag-button ag-button-quiet" data-action="request-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Request deletion</button>':deletion.status==="pending_operator_review"?'<button class="ag-button ag-button-quiet" type="button" disabled>Awaiting operator</button>':state.currentMemberRole==="workspace_admin"&&deletion.status==="completed"?'<span class="ag-pill">Completed</span>':'<span class="ag-help">Admin request only</span>')+'</td></tr>';
+  }).join("");
+  const retentionPolicyForms=state.datasets.map(d=>{
+    const currentDays=datasetRetentionDays(d)||365;
+    return '<form class="ag-inline-form ag-retention-form" data-lifecycle-form="retention"><input type="hidden" name="dataset_id" value="'+esc(d.dataset_id)+'"><label class="ag-field">Retention · '+esc(d.name)+'<input name="retention_days" type="number" min="30" max="3650" step="1" value="'+currentDays+'" required></label><button class="ag-button ag-button-secondary" type="submit" '+(state.currentMemberRole==="workspace_admin"?"":"disabled")+'>Save for future imports</button></form>';
+  }).join("");
   const importRows=state.imports.map(i=>{
     const datasetName=state.datasets.find(d=>d.dataset_id===i.dataset_id)?.name||"Dataset";
     const duplicateCount=Number(i.validation_report?.duplicate_rows_skipped||0);
@@ -403,15 +428,20 @@ function renderDataStudio() {
           <label class="ag-field">Dataset name<input name="name" required placeholder="e.g. Q4 Instagram performance"></label>
           <label class="ag-field">Client<select name="client_id" class="ag-select"><option value="">Workspace-level dataset</option>${clientOptions()}</select></label>
           <label class="ag-field">Description<textarea name="description" placeholder="Scope, source and reporting period"></textarea></label>
-          <div class="ag-form-actions"><span class="ag-help">License or provider datasets require separate review.</span><button class="ag-button ag-button-primary" type="submit">Create dataset →</button></div>
+          <label class="ag-field">Data retention period (days)<input name="retention_days" type="number" min="30" max="3650" step="1" value="365" required></label>
+          <div class="ag-form-actions"><span class="ag-help">Choose the period agreed with the client and any source provider. Applies to future imports; expiry does not automatically delete data.</span><button class="ag-button ag-button-primary" type="submit">Create dataset →</button></div>
         </form>
       </div>
       <div class="ag-section-card"><div class="ag-section-title"><h4>Import aggregate CSV</h4><small>Up to 2,000 rows per file</small></div>
         ${state.datasets.length?'<form id="importForm"><label class="ag-field">Target dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><div class="ag-field"><label for="csvImportFile">CSV file</label><div class="ag-drop"><input id="csvImportFile" type="file" name="file" accept=".csv,text/csv" required><div class="ag-help" style="margin-top:8px">Choose a file to run a local preflight. Nothing is imported until you review and confirm.</div></div></div><div id="csvPreflight" class="ag-csv-preflight" hidden aria-live="polite"></div><div class="ag-form-actions"><button class="ag-text-button" type="button" data-action="download-template">Download CSV template ↓</button><button class="ag-button ag-button-primary" id="importSubmitButton" type="submit" disabled>Review a CSV first</button></div></form>':empty("Create a dataset first","Once you create a dataset, this panel will let you import an aggregate CSV.")}
       </div>
     </div>
-${handoffImportCard}    <div class="ag-section-card"><div class="ag-section-title"><h4>Datasets</h4><small>${state.datasets.length} collections</small></div>
-      ${dsRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Dataset</th><th>Client</th><th>Created</th><th>Action</th></tr></thead><tbody>'+dsRows+'</tbody></table></div>':empty("No datasets yet","Create a customer-owned dataset before importing metrics.")}
+${handoffImportCard}    <div class="ag-section-card"><div class="ag-section-title"><h4>Retention and deletion controls</h4><small>Workspace administrator</small></div>
+      <p class="ag-help">Retention dates are recorded on future imports and observations. Expired data is flagged for operator review; no automatic purge is enabled. A deletion request records intent only and does not erase data or backups.</p>
+      ${retentionPolicyForms||empty("No datasets available","Create a dataset to configure a retention period.")}
+    </div>
+    <div class="ag-section-card"><div class="ag-section-title"><h4>Datasets</h4><small>${state.datasets.length} collections</small></div>
+      ${dsRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Dataset</th><th>Client</th><th>Created</th><th>Retention</th><th>Actions</th></tr></thead><tbody>'+dsRows+'</tbody></table></div>':empty("No datasets yet","Create a customer-owned dataset before importing metrics.")}
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Import history</h4><small>${state.imports.length} recent jobs</small></div>
       ${importRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>File / dataset</th><th>Status</th><th>Imported</th><th>Duplicates skipped</th><th>Rejected</th></tr></thead><tbody>'+importRows+'</tbody></table></div>':empty("No imports yet","Every upload will appear here with its accepted, duplicate and rejected row counts.")}
@@ -968,11 +998,15 @@ async function createDataset(form) {
   const fd=new FormData(form), name=String(fd.get("name")||"").trim();
   if(name.length<2) throw new Error("Dataset name must contain at least 2 characters.");
   const clientId=String(fd.get("client_id")||"")||null;
+  const retentionDays=validateRetentionDays(fd.get("retention_days"));
+  const retentionPolicy=buildDatasetRetentionPolicy({
+    retentionDays,configuredAt:new Date().toISOString(),configuredBy:state.user.email||state.user.id
+  });
   await query(neon.from("datasets").insert({
     org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,client_id:clientId,
     name,description:String(fd.get("description")||"").trim()||null,
     dataset_kind:"customer_owned",access_scope:"workspace",status:"active",
-    methodology:{origin:"customer_upload",created_in:"agency_desk",raw_content_stored:false},
+    methodology:{origin:"customer_upload",created_in:"agency_desk",raw_content_stored:false,retention_policy:retentionPolicy},
     created_by:state.user.id
   }).select("dataset_id"));
   await loadWorkspace(); navTo("data"); toast("Customer-owned dataset created.");
@@ -1298,6 +1332,10 @@ async function importCSV(form,preflight) {
   const originalFileText=await file.text();
   const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
   if(!dataset) throw new Error("Select a valid dataset.");
+  const retentionDays=datasetRetentionDays(dataset);
+  if(!retentionDays) throw new Error("Set a valid dataset retention period before importing. Existing datasets without a policy must be configured by a workspace administrator.");
+  const importStartedAt=new Date().toISOString();
+  const retentionExpiresAt=calculateRetentionExpiry(importStartedAt,retentionDays);
   if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||preflight.originalCsvText!==originalFileText)throw new Error("The selected file or dataset changed after review. Please run the preflight again.");
   if(preflight.workspaceContext)assertWorkspaceContext(preflight.workspaceContext);
   const csvText=preflight.csvText;
@@ -1321,6 +1359,7 @@ async function importCSV(form,preflight) {
     client_id:dataset.client_id||null,dataset_id:dataset.dataset_id,created_by:state.user.id,
     file_name:file.name.slice(0,240),file_sha256:importHash,file_format:preflight.fileFormat||"csv",
     import_status:"queued",total_rows:rawRows.length,imported_rows:0,rejected_rows:errors.length,
+    retention_expires_at:retentionExpiresAt,
     validation_report:{
       valid_rows:validRowsBeforeDatabaseCheck,
       new_rows:prepared.length,
@@ -1359,7 +1398,7 @@ async function importCSV(form,preflight) {
   try {
     for(let i=0;i<prepared.length;i+=100){
       assertWorkspaceContext(importWorkspaceContext);
-      const batch=prepared.slice(i,i+100).map(r=>({...r,import_id:importRow.import_id}));
+      const batch=applyRetentionExpiry(prepared.slice(i,i+100),retentionExpiresAt).map(r=>({...r,import_id:importRow.import_id}));
       const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
       imported+=inserted.length;
     }
@@ -1420,6 +1459,60 @@ function downloadFile(name,content,type) {
   const blob=new Blob([content],{type}), url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
+async function saveDatasetRetentionPolicy(form) {
+  const context=captureWorkspaceContext();
+  assertWorkspaceContext(context);
+  if(state.currentMemberRole!=="workspace_admin") {
+    throw new Error("Only a verified workspace administrator can change dataset retention.");
+  }
+  const fd=new FormData(form);
+  const datasetId=String(fd.get("dataset_id")||"");
+  const days=validateRetentionDays(fd.get("retention_days"));
+  const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
+  if(!dataset) throw new Error("Dataset not found in the active workspace.");
+  const policy=buildDatasetRetentionPolicy({
+    retentionDays:days,
+    configuredAt:new Date().toISOString(),
+    configuredBy:state.user.email||state.user.id
+  });
+  const methodology={...(dataset.methodology||{}),retention_policy:policy};
+  assertWorkspaceContext(context);
+  await query(neon.from("datasets").update({methodology})
+    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+    .eq("dataset_id",datasetId).select("dataset_id").single());
+  assertWorkspaceContext(context);
+  await loadWorkspace();navTo("data");
+  toast("Retention policy saved for future imports. Existing observations were not changed.");
+}
+
+async function requestDatasetDeletion(datasetId) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId) throw new Error("A signed-in workspace is required.");
+  if(state.currentMemberRole!=="workspace_admin") {
+    throw new Error("Only a verified workspace administrator can request dataset deletion.");
+  }
+  const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
+  if(!dataset) throw new Error("Dataset not found in the active workspace.");
+  const latest=latestDatasetDeletionRequest(state.lifecycleEvents,datasetId);
+  if(latest.status==="pending_operator_review") {
+    throw new Error("A deletion request for this dataset is already awaiting operator review.");
+  }
+  const confirmed=window.confirm(
+    "Request deletion of dataset '"+dataset.name+"'? This records a request for manual operator review. It will NOT delete the dataset, reports, audit history or backups."
+  );
+  if(!confirmed) return;
+  const metadata=buildDatasetDeletionRequestMetadata({dataset,requestedAt:new Date().toISOString()});
+  assertWorkspaceContext(context);
+  const event=await query(neon.from("audit_events").insert({
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
+    action:"data.deletion.requested",target_type:"dataset",target_id:datasetId,metadata
+  }).select("audit_event_id,action,target_type,target_id,metadata,occurred_at,actor_subject").single());
+  assertWorkspaceContext(context);
+  state.lifecycleEvents.unshift(event);
+  if(state.tab==="data") $("workspaceContent").innerHTML=renderDataStudio();
+  toast("Deletion request recorded. The dataset remains stored until an authorized operator completes and verifies the manual process.");
+}
+
 async function exportDataset(datasetId) {
   const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
   if(!dataset)throw new Error("Dataset not found in the active workspace.");
@@ -2304,7 +2397,7 @@ function handleClick(event) {
 document.addEventListener("click",handleClick);
 document.addEventListener("submit",async event=>{
   const form=event.target;
-  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","evidencePackForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
+  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","retentionPolicyForm","importForm","evidencePackForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm&&!form.dataset.lifecycleForm)return;
   event.preventDefault();
   try {
     if(form.id==="authForm") {
