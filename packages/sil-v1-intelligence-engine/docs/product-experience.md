@@ -21,6 +21,10 @@ The main journey is:
 
 The interface should keep the next unfinished step visible and avoid asking users to understand the database or implementation vocabulary.
 
+## Atomic first-run setup
+
+The first organization and workspace are provisioned by one authenticated database function. Organization ownership, organization membership, workspace creation and workspace membership commit together or roll back together. The function derives the actor from the Neon Auth JWT, checks management permission when adding a workspace to an existing organization, uses a fixed pg_catalog search path, and grants execution only to the authenticated role. Repeated submissions for the same actor and names resolve the existing organization/workspace and repair missing membership links instead of creating duplicates. The browser does not perform the four provisioning writes independently.
+
 ## Product object model
 
 The classification hierarchy is:

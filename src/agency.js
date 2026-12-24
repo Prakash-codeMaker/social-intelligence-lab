@@ -309,34 +309,53 @@ function renderSetup() {
   $("setupForm").querySelector("button").textContent=state.organization?"Create first workspace →":"Create organization & workspace →";
 }
 async function createOrganizationAndWorkspace(form) {
-  const btn=form.querySelector("button[type=submit]"); setBusy(btn,true,"Creating secure workspace…");
+  const btn=form.querySelector("button[type=submit]");
+  setBusy(btn,true,"Creating secure workspace…");
   try {
+    const actorId=String(state.user?.id||"");
+    const orgId=String(state.organization?.org_id||"");
+    const workspaceId=String(state.workspace?.workspace_id||"");
+    if(!actorId) throw new Error("Sign in again before creating a workspace.");
     const workspaceName=$("workspaceName").value.trim();
-    if(!workspaceName) throw new Error("Enter a workspace name.");
-    if(!state.organization) {
-      const orgName=$("orgName").value.trim();
-      if(orgName.length<2) throw new Error("Enter an organization name.");
-      const org=await query(neon.from("organizations").insert({
-        name:orgName, slug:uniqueSlug(slugify(orgName)), owner_subject:state.user.id, plan_key:"free"
-      }).select("*").single());
-      state.organization=org;
-      await query(neon.from("organization_members").insert({
-        org_id:org.org_id,user_subject:state.user.id,member_role:"owner",joined_at:new Date().toISOString()
-      }).select("*"));
+    if(workspaceName.length<2||workspaceName.length>120) {
+      throw new Error("Workspace name must contain between 2 and 120 characters.");
     }
-    const ws=await query(neon.from("workspaces").insert({
-      org_id:state.organization.org_id,name:workspaceName,slug:uniqueSlug(slugify(workspaceName)),
-      timezone:"Asia/Kolkata",created_by:state.user.id
-    }).select("*").single());
-    state.workspace=ws;
-    await query(neon.from("workspace_members").insert({
-      org_id:state.organization.org_id,workspace_id:ws.workspace_id,
-      user_subject:state.user.id,member_role:"workspace_admin",added_by:state.user.id
-    }).select("*"));
+    const organizationName=orgId?null:$("orgName").value.trim();
+    if(!orgId&&(organizationName.length<2||organizationName.length>120)) {
+      throw new Error("Organization name must contain between 2 and 120 characters.");
+    }
+
+    // One database function provisions or repairs the complete membership chain
+    // in a single transaction. It is safe to retry after a lost response.
+    const response=await query(neon.rpc("create_agency_workspace",{
+      p_org_id:orgId||null,
+      p_organization_name:organizationName,
+      p_workspace_name:workspaceName,
+      p_timezone:"Asia/Kolkata"
+    }));
+    const created=Array.isArray(response)?response[0]:response;
+    if(!created?.organization_id||!created?.workspace_id) {
+      throw new Error("The database did not confirm organization and workspace setup. No partial setup was accepted.");
+    }
+    if(String(state.user?.id||"")!==actorId||
+       String(state.organization?.org_id||"")!==orgId||
+       String(state.workspace?.workspace_id||"")!==workspaceId) {
+      throw new Error("Setup was saved, but the active account or organization changed before the result returned. Switch back to that account and reload.");
+    }
+
+    state.organization={...(state.organization||{}),org_id:created.organization_id};
+    state.workspace={workspace_id:created.workspace_id};
     toast("Your private agency workspace is ready.");
-    await loadWorkspace();
-  } catch(error) { toast(error.message||"Could not create the workspace.",true); }
-  finally { setBusy(btn,false); }
+    try {
+      await loadWorkspace();
+    } catch(loadError) {
+      toast("Workspace setup was saved, but the dashboard could not refresh. Reload the page to continue. "+(loadError.message||""),true);
+    }
+  } catch(error) {
+    toast(error.message||"Could not create the workspace.",true);
+  } finally {
+    setBusy(btn,false);
+  }
 }
 function navTo(tab) {
   activeReportHistory=null;reportHistoryLoadSequence++;
