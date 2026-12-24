@@ -3,7 +3,7 @@ import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
-import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, calculateRetentionExpiry, applyRetentionExpiry, excludeExpiredObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata, buildDatasetDeletionCancellationMetadata } from "./data-lifecycle.js";
+import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, applyRetentionExpiry, excludeExpiredObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata, buildDatasetDeletionCancellationMetadata } from "./data-lifecycle.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -1339,8 +1339,6 @@ async function importCSV(form,preflight) {
   await assertDatasetNotPendingDeletion(dataset,"import new observations into it",preflight?.workspaceContext||captureWorkspaceContext());
   const retentionDays=datasetRetentionDays(dataset);
   if(!retentionDays) throw new Error("Set a valid dataset retention period before importing. Existing datasets without a policy must be configured by a workspace administrator.");
-  const importStartedAt=new Date().toISOString();
-  const retentionExpiresAt=calculateRetentionExpiry(importStartedAt,retentionDays);
   if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||preflight.originalCsvText!==originalFileText)throw new Error("The selected file or dataset changed after review. Please run the preflight again.");
   if(preflight.workspaceContext)assertWorkspaceContext(preflight.workspaceContext);
   const csvText=preflight.csvText;
@@ -1364,7 +1362,6 @@ async function importCSV(form,preflight) {
     client_id:dataset.client_id||null,dataset_id:dataset.dataset_id,created_by:state.user.id,
     file_name:file.name.slice(0,240),file_sha256:importHash,file_format:preflight.fileFormat||"csv",
     import_status:"queued",total_rows:rawRows.length,imported_rows:0,rejected_rows:errors.length,
-    retention_expires_at:retentionExpiresAt,
     validation_report:{
       valid_rows:validRowsBeforeDatabaseCheck,
       new_rows:prepared.length,
