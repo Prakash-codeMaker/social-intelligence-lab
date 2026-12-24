@@ -62,6 +62,8 @@ jobs:
           node --check src/agency.js
           node --check src/client-workflow.js
           node --check src/csv-preflight.js
+          node --check src/evidence-review-pack.js
+          node --check agency-preview/evidence-review-pack.js
           node --check src/report-insights.js
           node --check src/monitoring-engine.js
           node --check research-api/src/api/data.js
