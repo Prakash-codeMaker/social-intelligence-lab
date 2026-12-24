@@ -17,6 +17,18 @@ Measure whether SIL improves the reliability and economics of one real, customer
 - Do not change the source data, metric definitions or reporting scope between the two workflows. Record any unavoidable differences.
 - Start only after the protected UI and API previews are confirmed to run the same reviewed commit and all runbook release gates pass.
 
+## Pre-registered measurement and comparison controls
+
+Before the session, write down one primary hypothesis and its success threshold. Examples include lower active analyst time, fewer manual corrections, fewer rework cycles or stronger traceability. The customer and SIL must agree which outcome matters most before seeing the SIL result. There is no universal percentage-saving threshold; choose a threshold that is meaningful for the specific task and label it as a pilot target, not a product benchmark.
+
+Freeze the task brief, input version, period, entity set, metrics, comparison rules and expected output before timing begins. Baseline and SIL-assisted runs must use the same source export and scope. A historical estimate is not a measured baseline; label it as reported/estimated and do not calculate measured time savings from it.
+
+Record workflow order and analyst familiarity. When one analyst does both workflows, treat learning and carryover effects as a limitation. Counterbalance order across comparable tasks/analysts where practical. Never compare analysts with materially different experience as though they were randomized equivalents.
+
+Prepare the independent expected-results worksheet before reviewing SIL output. Record every task, including failed, slower and incomplete attempts. Exclude a task only for a reason defined before the run; preserve the excluded record and reason. Scope changes require a pause and a documented deviation, followed by a clean rerun or an invalidated comparison.
+
+A one-agency, one-brand pilot is a case study. It can establish whether the workflow worked for that task and customer; it cannot establish statistical significance, repeatability across agencies or generalized ROI.
+
 ## Evidence and data boundaries
 
 Permitted pilot input: customer-owned or properly licensed aggregate measurements needed for the agreed question.
@@ -74,6 +86,8 @@ If baseline time is zero or SIL takes longer, report the negative or zero result
 
 ## Session procedure
 
+Use the [session playbook](./SIL_PILOT_SESSION_PLAYBOOK.md) to run the gates in order. Capture one row per task/workflow in the [scorecard template](./SIL_PILOT_SCORECARD_TEMPLATE.csv) and complete the [decision record](./SIL_PILOT_DECISION_RECORD_TEMPLATE.md) after verification. Keep completed customer-specific records in an access-controlled location approved by the customer.
+
 ### Before
 
 - Confirm the UI and API preview deployments identify the same reviewed commit.
@@ -120,10 +134,23 @@ Complete one row per task/session. Use "not tested" rather than assuming a pass.
 
 ## Decision rules
 
+The primary success hypothesis and threshold must be agreed before the session. Do not invent a threshold after seeing the result. A neutral or negative time result is still a valid finding; a traceability or error-detection benefit may justify another test only when the customer identifies why it matters and a buyer confirms a concrete next step.
+
 - **Stop / remediate:** any unexplained calculation mismatch, invalid comparison, tenant-isolation failure, unauthorized data path, missing approval gate or Passport inconsistency.
 - **Continue one-to-one pilot:** correctness gates pass, but workflow friction or value evidence is mixed. Fix the highest-severity issue and repeat the same scoped test.
 - **Expand to a small cohort:** all correctness/security gates pass; at least one customer completes the workflow; measured time and qualitative decision value are documented; and a buyer confirms a credible paid-pilot path. One pilot is directional evidence, not proof of market-wide ROI.
 - **Do not claim production readiness** based on CI, synthetic demos or this protocol alone.
+
+## Evidence maturity and claims
+
+Use the following labels in internal and external updates:
+
+- **Environment checked:** protected UI/API versions and access gates were checked; no customer workflow has been completed.
+- **Workflow tested:** the agreed workflow was exercised, but customer value and independent verification may still be incomplete.
+- **Single-pilot verified:** a real customer completed the scoped workflow and the private evidence record supports the specific reported measurements.
+- **Repeated evidence:** the same result pattern has been reproduced across multiple independent customers/tasks using comparable definitions.
+
+Do not use "customer-validated", "proven ROI", "production-ready" or broad accuracy claims unless the evidence actually supports that exact statement. A single pilot does not justify generalization.
 
 ## Reporting template
 
