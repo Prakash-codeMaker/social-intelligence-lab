@@ -26,9 +26,9 @@ a{color:var(--green)}.shell{max-width:900px;margin:0 auto;padding:34px 22px 70px
 <header class="hero"><div class="kicker">Evidence integrity utility</div><h1>Evidence Passport &amp;<br>Dataset Verifier.</h1>
 <p>Check whether the records inside a passport still match the SHA-256 digest embedded when the passport was generated. The JSON is processed locally in this browser; it is not uploaded.</p></header>
 <section class="panel">
-<h2>Choose an Evidence Passport</h2>
+<h2>Choose an Evidence Passport or Dataset Export</h2>
 <p class="muted">Choose a social-intelligence-evidence-passport.json or a .sil-dataset.json export. Both formats are checked locally in this browser.</p>
-<label class="drop" id="dropZone"><strong>Drop a passport JSON here or choose a file</strong><span class="muted">Your file stays on this device.</span><input id="passportFile" type="file" accept=".json,application/json"></label>
+<label class="drop" id="dropZone"><strong>Drop a passport or dataset JSON here or choose a file</strong><span class="muted">Your file stays on this device.</span><input id="passportFile" type="file" accept=".json,application/json"></label>
 <button class="button" id="verifyButton" type="button" disabled>Verify file integrity</button>
 <div class="result" id="result" hidden aria-live="polite"><p class="status" id="statusTitle"></p><p class="muted" id="statusDescription"></p><div class="checks" id="checks"></div>
 <div class="disclaimer">An integrity match does not authenticate the source platform, original CSV, customer rights, passport issuer or report author. These files are not digitally signed. Anyone who can edit a file can also calculate a new digest, so this is an internal consistency check—not a tamper-proof certificate or legal attestation.</div></div>
