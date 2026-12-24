@@ -1490,14 +1490,21 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated,delive
   const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis",asOf:mapAsOf});
   const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting",asOf:mapAsOf});
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
-  const allImports=await query(neon.from("dataset_imports")
-    .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
-    .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
-    .eq("dataset_id",dataset.dataset_id)
-    .order("created_at",{ascending:false}).limit(100));
-  assertWorkspaceContext(workspaceContext);
-  const referencedImportIds=new Set(rows.map(r=>r.import_id).filter(Boolean));
-  const imports=allImports.filter(batch=>referencedImportIds.has(batch.import_id));
+  const referencedImportIds=chunkUniqueIds(rows.map(row=>row.import_id),100);
+  const allImports=[];
+  for(const importIdChunk of referencedImportIds){
+    const importBatch=await query(neon.from("dataset_imports")
+      .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
+      .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
+      .eq("dataset_id",dataset.dataset_id)
+      .in("import_id",importIdChunk));
+    assertWorkspaceContext(workspaceContext);
+    allImports.push(...importBatch);
+  }
+  const imports=allImports.sort((a,b)=>
+    String(b.created_at||"").localeCompare(String(a.created_at||""))||
+    String(a.import_id||"").localeCompare(String(b.import_id||""))
+  );
   const referencedConnectionIds=new Set(rows.map(r=>r.source_connection_id).filter(Boolean));
   const sourceConnections=(state.sources||[]).filter(s=>
     String(s.org_id||"")===workspaceContext.orgId &&
