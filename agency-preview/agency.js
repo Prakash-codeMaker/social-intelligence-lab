@@ -1490,7 +1490,7 @@ async function saveDatasetRetentionPolicy(form) {
   toast("Retention policy saved for future imports. Existing observations were not changed.");
 }
 
-async function assertDatasetNotPendingDeletion(dataset,operation="work with this dataset",context=captureWorkspaceContext()) {
+async function refreshDatasetDeletionRequest(dataset,context=captureWorkspaceContext()) {
   if(!dataset?.dataset_id) throw new Error("A saved dataset is required.");
   if(!context.orgId||!context.workspaceId||!context.userId) throw new Error("A signed-in workspace is required.");
   assertWorkspaceContext(context);
@@ -1505,8 +1505,12 @@ async function assertDatasetNotPendingDeletion(dataset,operation="work with this
     ...state.lifecycleEvents.filter(event=>String(event.target_id)!==String(dataset.dataset_id)),
     ...events
   ].sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
-  const status=latestDatasetDeletionRequest(events,dataset.dataset_id).status;
-  if(status==="pending_operator_review") {
+  return latestDatasetDeletionRequest(events,dataset.dataset_id);
+}
+
+async function assertDatasetNotPendingDeletion(dataset,operation="work with this dataset",context=captureWorkspaceContext()) {
+  const latest=await refreshDatasetDeletionRequest(dataset,context);
+  if(latest.status==="pending_operator_review") {
     throw new Error("This dataset has a pending deletion request. Cancel the request or wait for operator review before you "+operation+".");
   }
 }
@@ -1519,7 +1523,7 @@ async function requestDatasetDeletion(datasetId) {
   }
   const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
   if(!dataset) throw new Error("Dataset not found in the active workspace.");
-  const latest=latestDatasetDeletionRequest(state.lifecycleEvents,datasetId);
+  const latest=await refreshDatasetDeletionRequest(dataset,context);
   if(latest.status==="pending_operator_review") {
     throw new Error("A deletion request for this dataset is already awaiting operator review.");
   }
@@ -1547,7 +1551,7 @@ async function cancelDatasetDeletionRequest(datasetId) {
   }
   const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
   if(!dataset) throw new Error("Dataset not found in the active workspace.");
-  const latest=latestDatasetDeletionRequest(state.lifecycleEvents,datasetId);
+  const latest=await refreshDatasetDeletionRequest(dataset,context);
   if(latest.status!=="pending_operator_review"||!latest.event?.audit_event_id) {
     throw new Error("There is no pending deletion request to cancel.");
   }
