@@ -13,7 +13,7 @@ The main journey is:
 1. Organize the agency and the workspaces that separate teams or client portfolios.
 2. Add clients so that ownership is explicit.
 3. Create a dataset with a clear scope, source and reporting period.
-4. Preflight and review a normalized aggregate CSV before importing it.
+4. Preflight and review a normalized aggregate CSV before importing it. The public preflight can export a portable, local analyst handoff containing accepted normalized aggregate rows, row diagnostics and an integrity digest; the package is not uploaded or treated as an approval.
 5. Write a report brief around a business question and a specific dataset.
 6. Review the exact evidence snapshot, request changes or approve it.
 7. Generate the client report with its Evidence Passport and version receipt.
@@ -116,3 +116,14 @@ Track the quality of the workflow, not vanity engagement:
 - User-reported task completion and confusion at each step.
 
 These measures should guide product iterations and should not be represented as measured until instrumentation exists.
+
+
+## Portable analyst handoff from the public preflight
+
+The no-sign-up public demo may export a sil.evidence-review-pack/1.0 JSON package after local CSV assessment. The package carries the optional decision question, accepted normalized aggregate observations, metadata coverage, row-level diagnostics, delivery-gate state and a SHA-256 checksum over the package body.
+
+- Include only accepted normalized aggregate observations and value-free diagnostics for rejected, duplicate or conflicting records. Do not copy the rejected source-cell values into the package.
+- State that analyst review is required and client delivery remains blocked.
+- Keep source authenticity, legal permission and representativeness as unverified or not assessed. The checksum is an integrity check for the package bytes, not upstream provenance verification.
+- The package is generated and downloaded locally. The public demo must not upload it, persist it, create a workspace record, record an analyst decision, or label it an Evidence Passport.
+- The package may be transferred by the customer to an authorized analyst through a separately agreed secure channel. The authenticated Agency Desk continues to require its own tenant-scoped import preflight, review event, exact snapshot digest and approval gate; a public-demo package is not a shortcut around those controls.
