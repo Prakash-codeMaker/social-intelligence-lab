@@ -79,3 +79,80 @@ test("monthly trend points are limited to the latest twelve months", () => {
   assert.equal(insights.movements[0].points[0].month, monthBuckets[3].month);
   assert.equal(insights.movements[0].points.at(-1).month, monthBuckets.at(-1).month);
 });
+
+
+test("missing months inside an observed monthly range become an analyst review action", () => {
+  const insights = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: [months[0], months[2]],
+    metricDefinitions
+  });
+
+  assert.equal(insights.periodGaps.length, 1);
+  assert.equal(insights.periodGaps[0].platform, "Instagram");
+  assert.equal(insights.periodGaps[0].metricKey, "post_views");
+  assert.equal(insights.periodGaps[0].missingMonthCount, 1);
+  assert.deepEqual(insights.periodGaps[0].missingMonths, ["2026-02"]);
+
+  const warning = insights.warnings.find(item => item.title === "Missing months inside observed reporting ranges");
+  assert.ok(warning);
+  assert.equal(warning.severity, "review");
+  assert.match(warning.detail, /A gap is not zero activity/);
+
+  const action = insights.actions.find(item => item.title === "Missing months inside observed reporting ranges");
+  assert.ok(action);
+  assert.equal(action.priority, "review");
+  assert.match(action.nextStep, /never fill a gap with zero or interpolate it/i);
+});
+
+test("monthly gap checks stay isolated by platform and metric dimensions", () => {
+  const facebookFebruary = {
+    ...months[1],
+    platform: "Facebook"
+  };
+  const facebookMarch = {
+    ...months[2],
+    platform: "Facebook"
+  };
+  const insights = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: [months[0], months[2], facebookFebruary, facebookMarch],
+    metricDefinitions
+  });
+
+  assert.equal(insights.periodGaps.length, 1);
+  assert.equal(insights.periodGaps[0].platform, "Instagram");
+  assert.deepEqual(insights.periodGaps[0].missingMonths, ["2026-02"]);
+});
+
+test("contiguous monthly observations and single-month series do not create gap warnings", () => {
+  const contiguous = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: months,
+    metricDefinitions
+  });
+  const singleMonth = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: months.slice(0, 1),
+    metricDefinitions
+  });
+
+  assert.deepEqual(contiguous.periodGaps, []);
+  assert.deepEqual(singleMonth.periodGaps, []);
+  assert.equal(
+    contiguous.warnings.some(item => item.title === "Missing months inside observed reporting ranges"),
+    false
+  );
+});
+
+test("monthly gap diagnostics do not extrapolate beyond supplied first and last months", () => {
+  const insights = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: [months[0], months[2]],
+    metricDefinitions
+  });
+
+  assert.deepEqual(insights.periodGaps[0].missingMonths, ["2026-02"]);
+  assert.equal(insights.periodGaps[0].firstMonth, "2026-01");
+  assert.equal(insights.periodGaps[0].latestMonth, "2026-03");
+});
