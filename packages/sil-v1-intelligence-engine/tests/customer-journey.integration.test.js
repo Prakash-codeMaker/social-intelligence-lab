@@ -290,9 +290,9 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(agency, /assertWorkspaceContext\(activeEvidencePackPreflight\.workspaceContext\)/);
   assert.match(agency, /permitted_use_note_is_authorization:false/);
   assert.match(agency, /Inspect source preflight diagnostics/);
-  assert.match(agency, /esc\\(issue\\.issue\\)/);
-  assert.match(agency, /esc\\(issue\\.recommended_action\\)/);
-  assert.match(agency, /diagnostics\\.slice\\(0,20\\)/);
+  assert.ok(agency.includes("esc(issue.issue)"));
+  assert.ok(agency.includes("esc(issue.recommended_action)"));
+  assert.ok(agency.includes("diagnostics.slice(0,20)"));
   assert.match(handoff, /MAX_RECORD_DIAGNOSTICS = 5000/);
   assert.match(handoff, /VALID_DIAGNOSTIC_STATUSES/);
   assert.match(handoff, /integrity\.algorithm !== "SHA-256"/);
