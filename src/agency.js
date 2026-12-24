@@ -503,7 +503,7 @@ function renderReports() {
         <div><span class="ag-kicker">AFTER REPORT GENERATION</span><h4 id="passportVerifierTitle">Verify the Evidence Passport</h4><small>Check the downloaded JSON locally before you hand it to someone else.</small></div>
         <span class="ag-pill">ON-DEVICE</span>
       </div>
-      <p>Open the Passport JSON included with a generated report in the local verifier. It recomputes the SHA-256 digest of the ordered records, checks the record count and checks the self-contained version-receipt digest when present. The selected file stays on this device; the verifier does not upload it.</p>
+      <p>Open the Passport JSON included with a generated report in the local verifier. It recomputes the ordered-record manifest SHA-256, reconstructs and checks the original Evidence Passport dossier digest, validates the report-version receipt digest when its required fields are present, and checks the record count. The selected file stays on this device; the verifier does not upload it.</p>
       <div class="ag-passport-verifier-limit"><b>What this does not prove:</b> source-platform authenticity, the original CSV, legal data rights, the issuer or author identity, or a digital signature. A matching digest is an internal-consistency check, not a tamper-proof certificate.</div>
       <a class="ag-button ag-button-secondary" href="/verify.html">Open local Passport verifier <span aria-hidden="true">↗</span></a>
     </section>
