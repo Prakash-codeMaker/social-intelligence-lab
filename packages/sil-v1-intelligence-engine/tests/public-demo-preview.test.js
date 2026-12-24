@@ -6,13 +6,14 @@ const root = new URL("../../../", import.meta.url);
 const read = path => readFile(new URL(path, root), "utf8");
 
 test("public demo preview is a self-contained, read-only sample experience", async () => {
-  const [index, demo, script, data, css, names] = await Promise.all([
+  const [index, demo, script, data, css, names, evidenceCheck] = await Promise.all([
     read("demo-preview/index.html"),
     read("demo-preview/demo.html"),
     read("demo-preview/demo.js"),
     read("demo-preview/demo-data.js"),
     read("demo-preview/demo.css"),
-    readdir(new URL("demo-preview/", root))
+    readdir(new URL("demo-preview/", root)),
+    read("demo-preview/instant-evidence-check.mjs")
   ]);
   assert.equal(index, demo, "the root route must open the demo directly");
   assert.match(index, /FICTIONAL SAMPLE DATA/);
