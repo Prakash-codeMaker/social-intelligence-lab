@@ -1492,10 +1492,11 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated) {
     record_created_at:r.created_at||null
   })).sort((a,b)=>String(a.record_fingerprint||a.record_id||"").localeCompare(String(b.record_fingerprint||b.record_id||"")));
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
-  const imports=await query(neon.from("dataset_imports")
+  const referencedImportIds=uniqueValues(rows.map(r=>r.import_id));
+  const imports=referencedImportIds.length?await query(neon.from("dataset_imports")
     .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
-    .eq("dataset_id",dataset.dataset_id)
-    .order("created_at",{ascending:false}).limit(100));
+    .eq("dataset_id",dataset.dataset_id).in("import_id",referencedImportIds)
+    .order("created_at",{ascending:false}).limit(100)):[];
   const referencedConnectionIds=new Set(rows.map(r=>r.source_connection_id).filter(Boolean));
   const sourceConnections=(state.sources||[]).filter(s=>referencedConnectionIds.has(s.source_connection_id)).map(s=>({
     source_connection_id:s.source_connection_id,platform:s.platform||null,connector_key:s.connector_key||null,
