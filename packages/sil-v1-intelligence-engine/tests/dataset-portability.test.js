@@ -148,7 +148,7 @@ test("exports all supported provenance fields as properly escaped CSV", () => {
   assert.ok(csv.startsWith(DATASET_EXPORT_FIELDS.map(field => '"' + field + '"').join(",") + "\r\n"));
   assert.ok(csv.includes('"Northstar, ""Retail"""'));
   assert.ok(csv.includes('"[""workspace_analysis"",""client_reporting""]"'));
-  assert.ok(csv.includes('"{" "note" "first line\\nsecond line" "}"'.replaceAll('" "', '""')));
+  assert.ok(csv.includes('"{""note"":""first line\\nsecond line""}"'));
 });
 
 test("keeps the deployed Agency Desk source and static preview copies in parity", async () => {
