@@ -319,6 +319,12 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(agency, /assertWorkspaceContext\(activeEvidencePackPreflight\.workspaceContext\)/);
   assert.match(agency, /permitted_use_note_is_authorization:false/);
   assert.match(agency, /buildAnalystReadinessChecklist/);
+  assert.match(agency, /report_period_start/);
+  assert.match(agency, /report_period_end/);
+  assert.match(agency, /request=request\\.gte\\("period_start",period\\.start\\)\\.lte\\("period_end",period\\.end\\)/);
+  assert.match(agency, /requested_start:report\\.report_config\\?\\.report_period_start/);
+  assert.match(agency, /requested_end:report\\.report_config\\?\\.report_period_end/);
+
   assert.match(agency, /validateAnalystReadinessAcknowledgements/);
   assert.match(agency, /readiness_acknowledgements/);
   assert.match(workflow, /hasCurrentReadinessChecklist/);
