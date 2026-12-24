@@ -46,7 +46,8 @@ test("Reports links to the local Evidence Passport verifier with accurate limits
   assert.match(view, /does not prove/);
   assert.match(view, /not a tamper-proof certificate/);
   assert.match(verifier, /Your file stays on this device/);
-  assert.match(verifier, /verification\.manifest_sha256/);
+  assert.match(verifier, /original Evidence Passport dossier digest/);
+  assert.match(verifier, /report-version receipt digest/);
   assert.match(verifier, /does not authenticate the source platform/);
   assert.doesNotMatch(verifier, /fetch\s*\(/);
 });
