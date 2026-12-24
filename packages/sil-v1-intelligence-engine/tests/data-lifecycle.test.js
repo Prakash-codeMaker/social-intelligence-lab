@@ -187,6 +187,30 @@ test("pending deletion blocks import, report creation, review and generation in 
     .includes('assertDatasetNotPendingDeletion(dataset,"generate a report from it")'));
 });
 
+test("protected dataset actions refresh current request state from the active tenant before proceeding", async () => {
+  const agency = await read("src/agency.js");
+  const refreshStart = agency.indexOf("async function refreshDatasetDeletionRequest(");
+  const refreshEnd = agency.indexOf("async function assertDatasetNotPendingDeletion(", refreshStart);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart);
+  const refresh = agency.slice(refreshStart, refreshEnd);
+  assert.ok(refresh.includes('neon.from("audit_events")'));
+  assert.ok(refresh.includes('.eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)'));
+  assert.ok(refresh.includes('.eq("target_type","dataset").eq("target_id",dataset.dataset_id)'));
+  assert.ok(refresh.includes('data.deletion.requested","data.deletion.cancelled"'));
+  assert.ok(refresh.includes("assertWorkspaceContext(context)"));
+  const reviewStart = agency.indexOf("async function recordAnalystReview(");
+  const reviewEnd = agency.indexOf("async function recordOutcome(", reviewStart);
+  const review = agency.slice(reviewStart, reviewEnd);
+  assert.ok(review.includes('await assertDatasetNotPendingDeletion(dataset,"record analyst review for it",context)'));
+  assert.ok(review.lastIndexOf("await assertDatasetNotPendingDeletion(dataset") < review.indexOf("const reviewEvent=await"));
+  const reportStart = agency.indexOf("async function generateReport(");
+  const reportEnd = agency.indexOf("async function persistReportVersion(", reportStart);
+  const report = agency.slice(reportStart, reportEnd);
+  assert.ok(report.includes("loadRows:async requestedDatasetId=>"));
+  assert.ok(report.includes("await assertDatasetNotPendingDeletion(datasetRecord"));
+  assert.ok(report.includes("await assertDatasetNotPendingDeletion(dataset,\"download a report for it\",context)"));
+});
+
 test("deletion request cancellation is workspace-admin-only and leaves a distinct audit event", async () => {
   const agency = await read("src/agency.js");
   const start = agency.indexOf("async function cancelDatasetDeletionRequest(");
