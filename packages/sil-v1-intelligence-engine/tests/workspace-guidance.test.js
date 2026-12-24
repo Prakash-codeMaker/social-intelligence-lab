@@ -40,6 +40,11 @@ test("Reports links to the local Evidence Passport verifier with accurate limits
   const end = preview.indexOf("function latestMonitoringAlertEvents(", start);
   assert.ok(start >= 0 && end > start, "Reports renderer must be present");
   const view = preview.slice(start, end);
+  const reportFormEnd = view.indexOf("</form>");
+  const passportHandoff = view.indexOf('id="passportVerifierHandoff"');
+  const historyPanel = view.indexOf('id="reportHistoryPanel"');
+  assert.ok(reportFormEnd >= 0 && passportHandoff > reportFormEnd, "Passport handoff must sit outside the report brief form");
+  assert.ok(historyPanel > passportHandoff, "Passport handoff must appear before report history");
   assert.match(view, /id="passportVerifierHandoff"/);
   assert.match(view, /href="\/verify\.html"/);
   assert.match(view, /ordered-record manifest/);
