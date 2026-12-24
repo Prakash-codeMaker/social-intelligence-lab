@@ -206,21 +206,42 @@ export function assessEvidenceCsv(parsed, mapping) {
   let conflictingDuplicateRows = 0;
   let conflictingDuplicateGroups = 0;
   let invalidSampleSizeRows = 0;
+  const rowDiagnostics = [];
+  const diagnosticByRecord = new Map();
+  const addDiagnostic = diagnostic => {
+    const entry = { ...diagnostic, issues: [...diagnostic.issues] };
+    rowDiagnostics.push(entry);
+    diagnosticByRecord.set(entry.recordNumber, entry);
+    return entry;
+  };
 
-  for (const record of parsed.records) {
+  for (let recordIndex = 0; recordIndex < parsed.records.length; recordIndex += 1) {
+    const record = parsed.records[recordIndex];
+    const recordNumber = recordIndex + 2;
     const entity = mappedValue(record, parsed.headers, mapping, "entity");
     const metric = mappedValue(record, parsed.headers, mapping, "metric");
     const rawValue = mappedValue(record, parsed.headers, mapping, "value");
     const unit = mappedValue(record, parsed.headers, mapping, "unit");
-    const periodStart = normalizePeriodDate(mappedValue(record, parsed.headers, mapping, "period_start"));
+    const periodStartRaw = mappedValue(record, parsed.headers, mapping, "period_start");
+    const periodStart = normalizePeriodDate(periodStartRaw);
     const rawPeriodEnd = mappedValue(record, parsed.headers, mapping, "period_end");
     const periodEnd = mapping.period_end === null || mapping.period_end === undefined || rawPeriodEnd === ""
       ? periodStart
       : normalizePeriodDate(rawPeriodEnd);
     const metricValue = parseNumeric(rawValue);
+    const rowIssues = [];
 
-    if (!entity || !metric || !unit || metricValue === null || !periodStart || !periodEnd || periodEnd < periodStart) {
+    if (!entity) rowIssues.push({ code: "ENTITY_MISSING", level: "error", label: "Entity / client is missing", action: "Map the entity column correctly and provide a value for this record." });
+    if (!metric) rowIssues.push({ code: "METRIC_MISSING", level: "error", label: "Metric is missing", action: "Map the metric column correctly or fill in the metric name." });
+    if (!unit) rowIssues.push({ code: "UNIT_MISSING", level: "error", label: "Unit is missing", action: "Map the unit column and state the unit separately from the numeric value." });
+    if (metricValue === null) rowIssues.push({ code: "VALUE_NOT_NUMERIC", level: "error", label: "Metric value is not numeric", action: "Use a numeric value in the metric-value column; keep units in the unit column." });
+    if (!periodStart) rowIssues.push({ code: "PERIOD_START_INVALID", level: "error", label: "Period start is missing or invalid", action: "Use a valid date in YYYY-MM-DD format and verify the period-start mapping." });
+    if (rawPeriodEnd && !periodEnd) rowIssues.push({ code: "PERIOD_END_INVALID", level: "error", label: "Period end is invalid", action: "Use a valid date in YYYY-MM-DD format or leave the period-end cell blank." });
+    if (periodStart && periodEnd && periodEnd < periodStart) rowIssues.push({ code: "PERIOD_ORDER_INVALID", level: "error", label: "Period end precedes period start", action: "Set the period end to the same date as or a later date than the period start." });
+
+    if (rowIssues.some(issue => issue.level === "error")) {
       rejectedRows += 1;
+      addDiagnostic({ recordNumber, status: "rejected", issues: rowIssues });
       continue;
     }
 
@@ -238,8 +259,15 @@ export function assessEvidenceCsv(parsed, mapping) {
     if (rawSampleSize) {
       const parsedSampleSize = parseNumeric(rawSampleSize);
       if (parsedSampleSize !== null && Number.isInteger(parsedSampleSize) && parsedSampleSize > 0) sampleSize = parsedSampleSize;
-      else invalidSampleSizeRows += 1;
+      else {
+        invalidSampleSizeRows += 1;
+        rowIssues.push({ code: "SAMPLE_SIZE_INVALID", level: "warning", label: "Sample size is not a positive integer", action: "Enter a positive whole-number sample size or leave the cell blank; the observation remains accepted." });
+      }
     }
+    if (!sourceReference) rowIssues.push({ code: "SOURCE_REFERENCE_MISSING", level: "warning", label: "Source reference is missing", action: "Add a traceable source reference for this observation; a reference alone does not authenticate the source." });
+    if (!permittedUses) rowIssues.push({ code: "PERMITTED_USE_MISSING", level: "warning", label: "Permitted-use note is missing", action: "Record the customer's permitted use for this data before any client-facing analysis." });
+    if (dataScope === "unspecified") rowIssues.push({ code: "DATA_SCOPE_MISSING", level: "warning", label: "Data scope is unspecified", action: "State whether the observation is an account total, a sample, a subset or another defined scope." });
+    if (collectionMethod === "unspecified") rowIssues.push({ code: "COLLECTION_METHOD_MISSING", level: "warning", label: "Collection method is unspecified", action: "Describe how this observation was collected or measured." });
 
     const normalized = {
       entity,
@@ -253,7 +281,8 @@ export function assessEvidenceCsv(parsed, mapping) {
       sourceReference,
       permittedUses,
       dataScope,
-      collectionMethod
+      collectionMethod,
+      recordNumber
     };
     const duplicateKey = [
       normalized.entity.toLowerCase(),
@@ -265,25 +294,48 @@ export function assessEvidenceCsv(parsed, mapping) {
       normalized.dataScope.toLowerCase(),
       normalized.collectionMethod.toLowerCase()
     ].join("|");
+    const conflictIssue = {
+      code: "CONFLICTING_DUPLICATE",
+      level: "warning",
+      label: "Conflicting duplicate observation",
+      action: "Inspect the source export and resolve which observation is authoritative; SIL does not choose a value automatically."
+    };
     if (conflictedKeys.has(duplicateKey)) {
       rejectedRows += 1;
       conflictingDuplicateRows += 1;
+      addDiagnostic({ recordNumber, status: "conflicting_duplicate", issues: [...rowIssues, conflictIssue] });
       continue;
     }
     if (acceptedByKey.has(duplicateKey)) {
       const previous = acceptedByKey.get(duplicateKey);
       if (previous.value === normalized.value) {
         duplicateRows += 1;
+        addDiagnostic({
+          recordNumber,
+          status: "duplicate",
+          issues: [{ code: "EXACT_DUPLICATE", level: "info", label: "Exact duplicate excluded", action: "Remove this repeated record from the export or confirm why it appears more than once." }]
+        });
       } else {
         acceptedByKey.delete(duplicateKey);
         conflictedKeys.add(duplicateKey);
         rejectedRows += 2;
         conflictingDuplicateRows += 2;
         conflictingDuplicateGroups += 1;
+        const previousDiagnostic = diagnosticByRecord.get(previous.recordNumber);
+        if (previousDiagnostic) {
+          previousDiagnostic.status = "conflicting_duplicate";
+          previousDiagnostic.issues.push(conflictIssue);
+        }
+        addDiagnostic({ recordNumber, status: "conflicting_duplicate", issues: [...rowIssues, conflictIssue] });
       }
       continue;
     }
     acceptedByKey.set(duplicateKey, normalized);
+    addDiagnostic({
+      recordNumber,
+      status: rowIssues.length ? "accepted_with_warnings" : "accepted",
+      issues: rowIssues
+    });
   }
 
   const accepted = [...acceptedByKey.values()];
@@ -353,6 +405,8 @@ export function assessEvidenceCsv(parsed, mapping) {
     conflictingDuplicateRows,
     conflictingDuplicateGroups,
     invalidSampleSizeRows,
+    rowDiagnostics,
+    rowIssueCount: rowDiagnostics.filter(entry => entry.status !== "accepted").length,
     sourceReferenceRows,
     permittedUseRows,
     scopeRows,
@@ -380,6 +434,7 @@ export function formatEvidenceCheckMarkdown(result, fileName = "Local CSV") {
     "- Rows read: " + result.rowCount,
     "- Accepted unique observations: " + result.acceptedRows,
     "- Rejected rows: " + result.rejectedRows,
+    "- Records with row-level follow-up: " + (result.rowIssueCount ?? (result.rowDiagnostics ?? []).filter(entry => entry.status !== "accepted").length),
     "- Exact duplicate rows excluded: " + result.duplicateRows,
     "- Conflicting duplicate rows rejected: " + (result.conflictingDuplicateRows ?? 0),
     "- Potential comparable time series: " + result.comparableSeriesCount,
@@ -404,6 +459,38 @@ export function formatEvidenceCheckMarkdown(result, fileName = "Local CSV") {
   return lines.join("\n");
 }
 
+
+export function formatEvidenceDiagnosticsCsv(result) {
+  if (!result || !Array.isArray(result.rowDiagnostics)) {
+    throw new TypeError("Run the evidence check before exporting row-level diagnostics.");
+  }
+  const escapeCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  const rows = [[
+    "record_number",
+    "record_status",
+    "issue_code",
+    "issue",
+    "recommended_action",
+    "severity"
+  ]];
+  const followUps = result.rowDiagnostics.filter(entry => entry.status !== "accepted");
+  for (const entry of followUps) {
+    for (const issue of entry.issues) {
+      rows.push([
+        entry.recordNumber,
+        entry.status.replace(/_/g, " "),
+        issue.code,
+        issue.label,
+        issue.action,
+        issue.level
+      ]);
+    }
+  }
+  if (!followUps.length) {
+    rows.push(["", "clean", "NO_ROW_LEVEL_ISSUES", "No row-level corrections indicated", "Continue to analyst review; this check is not an approval.", "info"]);
+  }
+  return rows.map(row => row.map(escapeCell).join(",")).join("\\r\\n") + "\\r\\n";
+}
 
 function escapeEvidenceHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, character => ({
@@ -505,6 +592,30 @@ function initializeInstantEvidenceCheck() {
         escapeEvidenceHtml(issue.label) + "</b><small>" + escapeEvidenceHtml(issue.detail) + "</small></div>"
       ).join("");
     }
+
+    const rowDiagnostics = (result.rowDiagnostics ?? []).filter(entry => entry.status !== "accepted");
+    const diagnosticsList = byId("evidenceRowDiagnostics");
+    if (!rowDiagnostics.length) {
+      diagnosticsList.innerHTML = '<div class="evidence-empty">No row-level corrections are indicated in the selected fields. Analyst review is still required.</div>';
+    } else {
+      const preview = rowDiagnostics.slice(0, 10);
+      const statusLabel = status => ({
+        rejected: "Rejected",
+        duplicate: "Exact duplicate",
+        conflicting_duplicate: "Conflicting duplicate",
+        accepted_with_warnings: "Accepted · metadata follow-up"
+      }[status] ?? status);
+      diagnosticsList.innerHTML = preview.map(entry =>
+        '<article class="evidence-row-diagnostic"><div><b>Record ' + entry.recordNumber + '</b><span>' +
+        escapeEvidenceHtml(statusLabel(entry.status)) + '</span></div>' +
+        entry.issues.map(issue =>
+          '<p><strong>' + escapeEvidenceHtml(issue.label) + '</strong><small>Fix: ' + escapeEvidenceHtml(issue.action) + '</small></p>'
+        ).join("") +
+        '</article>'
+      ).join("") + (rowDiagnostics.length > preview.length
+        ? '<p class="evidence-row-diagnostics-more">Showing 10 of ' + rowDiagnostics.length + ' records with follow-up. Download the CSV for the full checklist.</p>'
+        : "");
+    }
     resultsPanel.hidden = false;
     resultsPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
@@ -587,6 +698,21 @@ function initializeInstantEvidenceCheck() {
     }
   });
   byId("clearEvidenceCheck").addEventListener("click", resetCheck);
+  byId("exportEvidenceDiagnostics").addEventListener("click", () => {
+    if (!latestAssessment) return;
+    const csv = formatEvidenceDiagnosticsCsv(latestAssessment);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "SIL-row-correction-checklist.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setStatus("Correction checklist exported. It contains record numbers and recommended fixes, not uploaded cell values.", "success");
+  });
+
   byId("exportEvidenceSummary").addEventListener("click", () => {
     if (!latestAssessment) return;
     const markdown = formatEvidenceCheckMarkdown(latestAssessment, selectedFileName);
