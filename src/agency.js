@@ -1401,11 +1401,11 @@ async function importCSV(form,preflight) {
   }
   let imported=0;
   try {
-    const persistedExpiry=new Date(importRow.retention_expires_at||"");
-    if(!Number.isFinite(persistedExpiry.getTime())||persistedExpiry.getTime()<=Date.now()) {
+    const persistedRetentionExpiresAt=String(importRow.retention_expires_at||"").trim();
+    const persistedExpiryMillis=Date.parse(persistedRetentionExpiresAt);
+    if(!persistedRetentionExpiresAt||!Number.isFinite(persistedExpiryMillis)||persistedExpiryMillis<=Date.now()) {
       throw new Error("The database did not return a valid future retention expiry for this import. No observations were inserted.");
     }
-    const persistedRetentionExpiresAt=persistedExpiry.toISOString();
     for(let i=0;i<prepared.length;i+=100){
       assertWorkspaceContext(importWorkspaceContext);
       const batch=applyRetentionExpiry(prepared.slice(i,i+100),persistedRetentionExpiresAt).map(r=>({...r,import_id:importRow.import_id}));
