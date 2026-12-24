@@ -23,6 +23,10 @@ The Agency Desk report workflow connects a customer question to source-aware evi
 - Event history is append-only from this UI; corrections should be recorded as a new event rather than overwriting earlier decisions.
 - No public sharing endpoint, email delivery, automatic publishing, external data collection or production source enablement is added.
 
+## Customer-controlled export
+
+Data Studio provides a complete, workspace-scoped export of the selected dataset as CSV plus a checksummed JSON archive. The export reader paginates through all matching records, includes linked import and source metadata, and checks the 50,000-record boundary before it downloads. The JSON archive can be checked locally at `/verify.html`. The export does not include source-file contents, account credentials, private audit history or unrelated datasets. See [complete dataset portability](./data-portability.md).
+
 ## Interpretation guardrails
 
 - Competitor means are unweighted descriptive averages of records the customer supplied. They are not market share, rankings, population estimates or causal performance.
