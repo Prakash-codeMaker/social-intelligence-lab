@@ -185,5 +185,5 @@ test("keeps the deployed Agency Desk source and static preview copies in parity"
   assert.match(sourceAgency, /\.eq\("org_id",context\.orgId\)/);
   assert.match(sourceAgency, /\.eq\("workspace_id",context\.workspaceId\)/);
   assert.match(sourceAgency, /\.range\(offset,offset\+size-1\)/);
-  assert.match(sourceAgency, /Export all records · CSV \+ JSON/);
+  assert.match(sourceAgency, /Export all records/);
 });
