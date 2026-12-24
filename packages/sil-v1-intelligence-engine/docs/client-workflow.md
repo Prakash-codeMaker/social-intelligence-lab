@@ -20,7 +20,7 @@ The Agency Desk report workflow connects a customer question to source-aware evi
 - Report configuration stays in the existing tenant-scoped `saved_reports.report_config` JSON field.
 - Analyst decisions and outcome measurements are appended to the existing tenant/workspace-scoped `audit_events` table using `report.analyst.reviewed` and `report.outcome.recorded` actions.
 - The workflow adds no new database tables or roles. It relies on the Agency Desk's existing authenticated Neon session and row-level security.
-- Event history is append-only from this UI; corrections should be recorded as a new event rather than overwriting earlier decisions.
+- The Agency Desk records corrections as new audit events rather than editing earlier decisions. Database-level audit immutability and role permissions have not been independently verified for the isolated pilot branch.
 - No public sharing endpoint, email delivery, automatic publishing, external data collection or production source enablement is added.
 
 ## Customer-controlled export
