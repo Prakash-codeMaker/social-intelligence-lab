@@ -236,3 +236,33 @@ test("deletion-request state is cleared when organization/workspace context is l
   assert.ok(agency.slice(orgEnd, workspaceEnd).includes("state.lifecycleEvents=[]"));
   assert.ok(agency.slice(workspaceEnd, errorEnd).includes("state.lifecycleEvents=[]"));
 });
+
+test("Agency Desk uses the database-returned import expiry for every observation batch", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  const start = agency.indexOf("const importRow=await query(neon.from(\"dataset_imports\").insert({");
+  const end = agency.indexOf("function downloadTemplate()", start);
+  assert.ok(start >= 0 && end > start);
+  const block = agency.slice(start, end);
+  assert.match(block, /new Date\(importRow\.retention_expires_at\|\|""\)/);
+  assert.match(block, /persistedRetentionExpiresAt=persistedExpiry\.toISOString\(\)/);
+  assert.match(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),persistedRetentionExpiresAt\)/);
+  assert.doesNotMatch(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),retentionExpiresAt\)/);
+});
+
+test("database lifecycle hardening makes expiry and deletion controls authoritative", async () => {
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_database_lifecycle_enforcement_hardening.sql");
+  assert.match(migration, /NEW\.created_at := clock_timestamp\(\)/);
+  assert.match(migration, /NEW\.retention_expires_at := NEW\.created_at \+ make_interval\(days => v_days\)/);
+  assert.match(migration, /Import dataset linkage, creation time and retention expiry are immutable/);
+  assert.match(migration, /Only the isolated database operator can complete or reject deletion/);
+  assert.match(migration, /Only a pending deletion request can be completed or rejected/);
+  assert.match(migration, /Delete and verify linked observations and import metadata before deleting the dataset/);
+  assert.match(migration, /backup_and_external_copy_reviewed/);
+  assert.match(migration, /BEFORE DELETE ON sil\.dataset_records/);
+  assert.match(migration, /BEFORE DELETE ON sil\.dataset_imports/);
+  assert.match(migration, /BEFORE DELETE ON sil\.datasets/);
+});
