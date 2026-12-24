@@ -36,6 +36,10 @@ See [the product experience and interaction model](./docs/product-experience.md)
 
 See [the end-to-end client workflow](./docs/client-workflow.md) for brief definition, evidence coverage, comparison constraints, analyst review, outcome tracking and persistence boundaries. The Agency Desk uses the existing tenant-scoped `saved_reports` and append-only `audit_events` records; no new database role or production collection path is introduced.
 
+## Data retention and deletion governance
+
+New datasets require an explicit retention period. Future imports stamp that deadline on each observation and import batch; expired observations are excluded from new report evidence. Workspace administrators can append a metadata-only deletion request for manual operator review. Automatic purging, one-click deletion and backup/log erasure are not enabled. See [the data lifecycle contract](./docs/data-lifecycle.md).
+
 ## Independent dataset portability
 
 Data Studio can export every normalized observation in a selected dataset as a complete CSV plus a checksummed JSON archive. The archive includes safe import, source-connection and metric-definition metadata and can be verified offline at `/verify.html`; it is fetched in workspace-scoped pages and fails closed above 50,000 records. See [complete dataset portability](./docs/data-portability.md) for its format and integrity limitations.
