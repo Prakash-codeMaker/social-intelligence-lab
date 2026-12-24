@@ -9,7 +9,7 @@ This record tracks the isolated technical environment for the invitation-only, m
 
 - Pilot source branch: `pilot/sil-agency-desk-isolated`
 - Pull request: [#11 — Isolated Agency Desk pilot preview](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/11)
-- Scope: two application files only—`src/agency.js` uses the dedicated pilot Neon Auth/Data API endpoints and `src/agency.html` labels the UI as a controlled pilot and keeps navigation inside the Agency Desk.
+- Scope: pilot-only Auth/Data API endpoints in `src/agency.js`; controlled-pilot presentation in `src/agency.html`; required report-window dates; report-scoped observation queries; entity-specific monthly evidence coverage; and report/Evidence Passport period metadata. The source and static preview application copies are kept in parity.
 - The monitoring bridge remains disabled. No live social connectors, scheduler, notifications, billing or production rewrites were enabled.
 - The existing `feature/sil-v1-intelligence-engine` UI deployment must not be used for the customer pilot: its deployed `agency.js` still points to the separate Neon branch named `production`.
 
@@ -45,7 +45,7 @@ Until a Preview is deployed from the pilot source branch and the deployed JavaSc
 2. Verify the deployed `agency.js` contains the pilot Auth and Data API hosts, the controlled-pilot badge is visible, and no link leads into the production research workspace.
 3. Verify signup, OTP email verification, sign-in and sign-out.
 4. Create a pilot organization/workspace, then test tenant isolation and viewer/analyst permissions using separate users.
-5. Test client and dataset creation, aggregate CSV preflight/import, import reconciliation, report brief, analyst review, versioned report, Evidence Passport and stale-approval behavior.
+5. Test client and dataset creation, aggregate CSV preflight/import, import reconciliation, report brief with an explicit date window, exclusion of boundary-spanning/out-of-window observations, missing-month checks, analyst review, versioned report, Evidence Passport and stale-approval behavior.
 6. Confirm that any customer data supplied is authorized, aggregate, non-sensitive and limited to the agreed purpose; keep it out of GitHub.
 7. Complete the private scorecard and decision record after a real customer workflow.
 
