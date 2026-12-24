@@ -10,7 +10,8 @@ import {
   validateAnalystReadinessAcknowledgements,
   reportDeliveryStatus,
   buildAgencyOnboardingProgress,
-  validateOutcomeRecord
+  validateOutcomeRecord,
+  validateReportPeriod
 } from "../../../src/client-workflow.js";
 
 const base = {
@@ -414,4 +415,19 @@ test("monitoring rules do not count as customer report briefs in onboarding", ()
   });
   assert.equal(progress.steps[3].done, false);
   assert.equal(progress.steps[4].done, false);
+});
+
+
+test("reporting window requires real dates in chronological order", () => {
+  assert.deepEqual(validateReportPeriod("2026-12-01", "2026-12-31"), {
+    start: "2026-12-01",
+    end: "2026-12-31"
+  });
+  assert.deepEqual(validateReportPeriod("2024-02-29", "2024-03-01"), {
+    start: "2024-02-29",
+    end: "2024-03-01"
+  });
+  assert.throws(() => validateReportPeriod("", "2026-12-31"), /valid reporting start date/i);
+  assert.throws(() => validateReportPeriod("2026-02-30", "2026-03-01"), /valid reporting start date/i);
+  assert.throws(() => validateReportPeriod("2026-12-31", "2026-12-01"), /cannot precede/i);
 });
