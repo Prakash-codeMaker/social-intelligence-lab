@@ -6,6 +6,8 @@ import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssig
 import {
   buildCompetitorComparisons,
   parseCompetitorNames,
+  buildAnalystReadinessChecklist,
+  validateAnalystReadinessAcknowledgements,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
@@ -1855,8 +1857,9 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
   const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const readiness=buildAnalystReadinessChecklist({rows:records.rows,truncated:records.truncated,insights});
   const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
-    truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows
+    truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows,readiness
   });
   const reviewLabels={
     pending_review:"pending review",
@@ -1864,6 +1867,8 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     stale_review:"review stale · evidence changed",
     incomplete_snapshot:"incomplete evidence snapshot",
     synthetic_data:"synthetic evidence · delivery blocked",
+    evidence_blocked:"evidence blocker · delivery blocked",
+    review_checklist_incomplete:"analyst checklist incomplete",
     approved:"approved for current snapshot"
   };
   const workflowStatus=reviewState.status;
@@ -1878,10 +1883,24 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
           ?"The latest review requested changes. Record a new approval after addressing them."
           :workflowStatus==="synthetic_data"
             ?"This dataset contains fabricated sample records. Remove synthetic rows before it can be approved for client delivery."
-            :"No current approval exists. Review the evidence and record a decision before generating a client report.";
+            :workflowStatus==="evidence_blocked"
+              ?"Resolve every automated delivery blocker shown in the readiness checklist, then reopen this workflow for the new evidence snapshot."
+              :workflowStatus==="review_checklist_incomplete"
+                ?"The latest approval is missing one or more required analyst checks for this exact snapshot. Complete the checklist and record a fresh review."
+                :"No current approval exists. Review the evidence and record a decision before generating a client report.";
   const coverageKeys=["source_reference","sample_size","rights_status","permitted_uses","metric_definition"];
   const coverage=coverageKeys.map(key=>insights.fields.find(item=>item.key===key)).filter(Boolean);
   const coverageHtml=coverage.map(item=>'<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(item.label)+'</strong><small>'+esc(item.present)+' / '+esc(insights.total)+' records · '+esc(item.note)+'</small></div><span class="ag-pill '+(item.percent!==100?"warn":"")+'">'+(item.percent===null?"No rows":esc(item.percent)+"%")+'</span></div>').join("");
+  const readinessBlockersHtml=readiness.blockers.map(item=>
+    '<article class="ag-readiness-blocker"><b>'+esc(item.title)+' · '+Number(item.count||1)+'</b><p>'+esc(item.detail)+'</p><small>Resolve: '+esc(item.nextStep)+'</small></article>'
+  ).join("");
+  const readinessItemsHtml=readiness.requiredAcknowledgements.map(item=>
+    '<label class="ag-readiness-item"><input type="checkbox" name="readiness_acknowledgements" value="'+esc(item.key)+'"><span><b>'+esc(item.title)+'</b><small>'+esc(item.detail)+'</small><em>Next step: '+esc(item.nextStep)+'</em></span></label>'
+  ).join("");
+  const readinessPanelHtml='<div class="ag-readiness-panel"><div class="ag-readiness-heading"><div><b>Evidence readiness checklist</b><small>'+readiness.blockerCount+' automated blocker(s) · '+readiness.reviewCount+' analyst check(s)</small></div><span class="ag-pill '+(readiness.canApprove?'':'warn')+'">'+(readiness.canApprove?'REVIEW REQUIRED':'APPROVAL BLOCKED')+'</span></div>'+
+    (readiness.blockers.length?'<div class="ag-readiness-blockers">'+readinessBlockersHtml+'</div>':'<p class="ag-readiness-clear">No automated delivery blockers were detected. Complete the analyst checks below; metadata completeness does not certify truth, rights or representativeness.</p>')+
+    '<div class="ag-readiness-list">'+readinessItemsHtml+'</div>'+
+    '<p class="ag-readiness-foot">Check each item only after verifying it or documenting its limitation in reviewer notes. A checkbox records an analyst attestation; it does not independently verify a source or create legal permission.</p></div>';
   const actionHtml=insights.actions.map(item=>'<article class="ag-action-card '+esc(item.priority)+'"><div class="ag-action-heading"><b>'+esc(item.title)+'</b><span class="ag-pill '+(item.priority==="blocker"?"warn":"muted")+'">'+esc(item.priority)+'</span></div><p>'+esc(item.evidence)+'</p><small><b>Next step:</b> '+esc(item.nextStep)+'</small></article>').join("");
   const trendHtml=insights.movements.map(item=>{
     const points=item.points||[];
@@ -1938,9 +1957,10 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
       <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span></div>
         <div class="ag-preflight-alert ${workflowStatus==="approved"?"info":"review"}"><b>Snapshot-bound approval</b><span>${esc(reviewGuidance)} Approval covers the report configuration and every included normalized record, including its measurement and provenance fields.</span></div>
         <form id="analystReviewForm" class="ag-form">
+          ${readinessPanelHtml}
           <input type="hidden" name="report_id" value="${esc(report.report_id)}">
-          <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="changes_requested">Request changes</option><option value="approved">Approve for client delivery</option></select></label>
-          <label class="ag-field">Reviewer notes<textarea name="notes" required minlength="10" maxlength="2000" placeholder="Explain why the evidence is ready, or what must be corrected."></textarea></label>
+          <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="changes_requested">Request changes</option><option value="approved" ${readiness.blockers.length?"disabled":""}>Approve for client delivery</option></select></label>
+          <label class="ag-field">Reviewer notes<textarea name="notes" required minlength="10" maxlength="2000" placeholder="For each checklist item, record the evidence/authorization basis or the limitation and how it is handled."></textarea></label>
           <label class="ag-preflight-confirm"><input type="checkbox" name="approval_acknowledged" value="yes"><span><b>I checked the source context, usage rights, limitations and comparison eligibility.</b><small>Required only when approving. This is an analyst attestation, not an independent verification by SIL.</small></span></label>
           <div class="ag-form-actions"><span class="ag-help">Approval is internal only; it does not publish or email the report. New imports or changes invalidate it.</span><button class="ag-button ag-button-primary" type="submit">Record review →</button></div>
         </form>
@@ -2007,14 +2027,6 @@ async function recordAnalystReview(form) {
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
   const records=await fetchReportRows(dataset.dataset_id,10000);
   assertWorkspaceContext(context);
-  if(decision==="approved"&&(records.truncated||records.rows.length===0)){
-    throw new Error(records.truncated
-      ?"A report with an incomplete retrieval snapshot cannot be approved. Reduce the dataset size or use a complete reporting slice."
-      :"A report with no observations cannot be approved for client delivery.");
-  }
-  if(decision==="approved"&&fd.get("approval_acknowledged")!=="yes"){
-    throw new Error("Confirm that you checked the source context, usage rights, limitations and comparison eligibility before approving.");
-  }
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
   assertWorkspaceContext(context);
   const client=state.clients.find(item=>item.client_id===dataset?.client_id)||null;
@@ -2023,8 +2035,17 @@ async function recordAnalystReview(form) {
     competitors:Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[]
   });
   const evidence=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
-  if(decision==="approved"&&evidence.syntheticDemoRows>0){
-    throw new Error("Synthetic demo observations cannot be approved for client delivery. Remove the fabricated rows, then rerun the evidence review.");
+  const readiness=buildAnalystReadinessChecklist({rows:records.rows,truncated:records.truncated,insights:evidence});
+  let readinessReview=null;
+  if(decision==="approved") {
+    if(fd.get("approval_acknowledged")!=="yes") {
+      throw new Error("Confirm that you checked source context, client-sharing permission, limitations and comparison eligibility before approving.");
+    }
+    readinessReview=validateAnalystReadinessAcknowledgements(
+      readiness,
+      fd.getAll("readiness_acknowledgements").map(value=>String(value)),
+      snapshotHash
+    );
   }
   assertWorkspaceContext(context);
   const reviewEvent=await query(neon.from("audit_events").insert({
@@ -2038,6 +2059,7 @@ async function recordAnalystReview(form) {
       snapshot_schema:"sil/report-review-snapshot/v1",
       snapshot_record_count:records.rows.length,
       approval_acknowledged:decision==="approved",
+      ...(readinessReview?{readiness_checklist:readinessReview}:{}),
       record_count:records.rows.length,partial:records.truncated,
       matched_comparison_groups:comparisons.length,
       evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
@@ -2046,9 +2068,8 @@ async function recordAnalystReview(form) {
   state.reportEvents.unshift(reviewEvent);
   assertWorkspaceContext(context);
   await openClientWorkflow(reportId);
-  toast(decision==="approved"?"Internal analyst approval recorded.":"Changes requested and recorded.");
+  toast(decision==="approved"?"Internal analyst approval recorded with the current evidence checklist.":"Changes requested and recorded.");
 }
-
 async function recordOutcome(form) {
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");

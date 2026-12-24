@@ -93,6 +93,13 @@ async function importedJourneyFixture() {
       decision: "approved",
       dataset_snapshot_sha256: hash,
       partial: false,
+      readiness_checklist: {
+        schema: "sil/analyst-readiness/v1",
+        snapshot_sha256: hash,
+        blocker_keys: [],
+        required_item_keys: ["client_sharing_authority"],
+        acknowledged_item_keys: ["client_sharing_authority"]
+      },
       reviewer_label: "Workspace analyst"
     }
   }, contextA);
@@ -207,6 +214,24 @@ test("customer journey imports reviewed CSV, records scoped approval, persists P
   ), "generated_current");
 });
 
+test("report generation rejects an approval without the snapshot readiness checklist", async () => {
+  const fixture = await importedJourneyFixture();
+  delete fixture.review.metadata.readiness_checklist;
+  const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
+  await assert.rejects(runApprovedReportDelivery(adapters), /readiness checklist/);
+  assert.equal(renders.length, 0);
+  assert.equal(downloads.length, 0);
+});
+
+test("raw-content-retained observations block report generation even with an older approval", async () => {
+  const fixture = await importedJourneyFixture();
+  fixture.rows[0].raw_content_retained = true;
+  const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
+  await assert.rejects(runApprovedReportDelivery(adapters), /delivery blocker/);
+  assert.equal(renders.length, 0);
+  assert.equal(downloads.length, 0);
+});
+
 test("a Passport-history persistence failure never renders or downloads a report", async () => {
   const fixture = await importedJourneyFixture();
   const { adapters, downloads, renders } = makeDeliveryAdapters(fixture, {
@@ -289,6 +314,11 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(agency, /verifyEvidenceReviewPack\(originalJson\)/);
   assert.match(agency, /assertWorkspaceContext\(activeEvidencePackPreflight\.workspaceContext\)/);
   assert.match(agency, /permitted_use_note_is_authorization:false/);
+  assert.match(agency, /buildAnalystReadinessChecklist/);
+  assert.match(agency, /validateAnalystReadinessAcknowledgements/);
+  assert.match(agency, /readiness_acknowledgements/);
+  assert.match(workflow, /hasCurrentReadinessChecklist/);
+  assert.match(workflow, /review_checklist_incomplete/);
   assert.match(agency, /Inspect source preflight diagnostics/);
   assert.ok(agency.includes("esc(issue.issue)"));
   assert.ok(agency.includes("esc(issue.recommended_action)"));

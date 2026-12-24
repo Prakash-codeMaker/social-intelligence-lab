@@ -394,3 +394,27 @@ body.agency-body{color:var(--ag-text);background:radial-gradient(ellipse at 82% 
 .ag-source-diagnostic ul li span{margin-top:2px;color:#7c8878}
 .ag-source-diagnostic-more{display:block;padding:0 12px 12px;color:#7c8878;font-size:8px;line-height:1.5}
 @media(max-width:480px){.ag-source-diagnostics summary{align-items:flex-start;flex-direction:column}.ag-source-diagnostics summary span{text-align:left}.ag-source-diagnostic-head{align-items:flex-start;flex-direction:column}}
+
+
+/* Snapshot-bound analyst evidence readiness */
+.ag-readiness-panel{margin:11px 0;padding:12px;border:1px solid #dfe7dc;border-radius:10px;background:#fafcf8}
+.ag-readiness-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ag-readiness-heading b,.ag-readiness-heading small{display:block}
+.ag-readiness-heading b{font-size:10px;color:#405840}
+.ag-readiness-heading small{margin-top:3px;font-size:8px;color:#7b8878}
+.ag-readiness-clear{margin:10px 0 7px;font-size:9px;line-height:1.5;color:#647763}
+.ag-readiness-blockers{display:grid;gap:7px;margin-top:10px}
+.ag-readiness-blocker{padding:9px 10px;border:1px solid #eedbd2;border-left:3px solid #b66f55;border-radius:8px;background:#fff8f4}
+.ag-readiness-blocker b,.ag-readiness-blocker p,.ag-readiness-blocker small{display:block}
+.ag-readiness-blocker b{font-size:9px;color:#965c48}
+.ag-readiness-blocker p{margin:4px 0;font-size:8px;line-height:1.5;color:#7c706b}
+.ag-readiness-blocker small{font-size:8px;line-height:1.45;color:#8b604d}
+.ag-readiness-list{display:grid;gap:7px;margin-top:9px}
+.ag-readiness-item{display:flex;align-items:flex-start;gap:8px;padding:9px;border:1px solid #e4e9df;border-radius:8px;background:#fff;cursor:pointer}
+.ag-readiness-item input{margin:2px 0 0;flex:0 0 auto;accent-color:#638251}
+.ag-readiness-item b,.ag-readiness-item small,.ag-readiness-item em{display:block}
+.ag-readiness-item b{font-size:9px;color:#455745}
+.ag-readiness-item small{margin-top:3px;font-size:8px;line-height:1.5;color:#758174}
+.ag-readiness-item em{margin-top:4px;font-size:8px;line-height:1.5;color:#637d59;font-style:normal}
+.ag-readiness-foot{margin:9px 0 0;font-size:8px;line-height:1.5;color:#7a8678}
+@media(max-width:480px){.ag-readiness-heading{align-items:flex-start;flex-direction:column}}

@@ -6,6 +6,8 @@ import {
   latestWorkflowReview,
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
+  buildAnalystReadinessChecklist,
+  validateAnalystReadinessAcknowledgements,
   reportDeliveryStatus,
   buildAgencyOnboardingProgress,
   validateOutcomeRecord
@@ -88,6 +90,105 @@ test("validates and normalizes outcome evidence", () => {
   }), /valid measurement date/);
 });
 
+test("analyst readiness checklist distinguishes hard blockers from required human review", () => {
+  const row = {
+    ...base,
+    entity_name: "Northstar",
+    metric_value: 120,
+    source_reference: "customer-export-2026-12",
+    rights_status: "customer_owned",
+    permitted_uses: ["workspace_analysis"],
+    sample_size: 25,
+    raw_content_retained: false
+  };
+  const checklist = buildAnalystReadinessChecklist({
+    rows: [row],
+    insights: {
+      actions: [{
+        priority: "review",
+        title: "Some metric keys lack a dictionary match",
+        evidence: "One metric is not mapped.",
+        nextStep: "Map it to a definition or exclude it from comparison."
+      }]
+    }
+  });
+  assert.equal(checklist.canApprove, true);
+  assert.equal(checklist.blockerCount, 0);
+  assert.deepEqual(checklist.requiredAcknowledgements.map(item => item.key), [
+    "client_sharing_authority",
+    "evidence_some_metric_keys_lack_a_dictionary_match_1"
+  ]);
+  assert.match(checklist.requiredAcknowledgements[0].detail, /does not authorize external client-report sharing/);
+  assert.match(checklist.requiredAcknowledgements[1].nextStep, /exclude it from comparison/);
+});
+
+test("analyst readiness checklist blocks missing, incomplete, synthetic and raw-content evidence", () => {
+  const empty = buildAnalystReadinessChecklist({ rows: [] });
+  assert.ok(empty.blockers.some(item => item.key === "evidence_missing"));
+
+  const partial = buildAnalystReadinessChecklist({ rows: [{ ...base }], truncated: true });
+  assert.ok(partial.blockers.some(item => item.key === "snapshot_incomplete"));
+
+  const synthetic = buildAnalystReadinessChecklist({
+    rows: [{ ...base, data_scope: "synthetic_demo_only" }]
+  });
+  assert.ok(synthetic.blockers.some(item => item.key === "synthetic_data"));
+
+  const rawContent = buildAnalystReadinessChecklist({
+    rows: [{ ...base, raw_content_retained: true }]
+  });
+  assert.ok(rawContent.blockers.some(item => item.key === "raw_content_retained"));
+});
+
+test("analyst approval requires every snapshot-specific readiness acknowledgement", () => {
+  const checklist = buildAnalystReadinessChecklist({ rows: [{ ...base, metric_value: 10 }] });
+  const snapshot = "a".repeat(64);
+  assert.throws(
+    () => validateAnalystReadinessAcknowledgements(checklist, [], snapshot),
+    /client-facing sharing permission/
+  );
+  assert.throws(
+    () => validateAnalystReadinessAcknowledgements({ ...checklist, blockers: [{ title: "Blocked" }] },
+      ["client_sharing_authority"], snapshot),
+    /Approval is blocked/
+  );
+  const review = validateAnalystReadinessAcknowledgements(
+    checklist, ["client_sharing_authority"], snapshot
+  );
+  assert.equal(review.schema, "sil/analyst-readiness/v1");
+  assert.equal(review.snapshot_sha256, snapshot);
+  assert.deepEqual(review.blocker_keys, []);
+  assert.deepEqual(review.required_item_keys, ["client_sharing_authority"]);
+  assert.deepEqual(review.acknowledged_item_keys, ["client_sharing_authority"]);
+});
+
+test("snapshot approval fails closed when the readiness checklist is absent or stale", () => {
+  const snapshot = "b".repeat(64);
+  const review = {
+    action: "report.analyst.reviewed",
+    occurred_at: "2026-12-22T12:00:00Z",
+    metadata: {
+      decision: "approved",
+      dataset_snapshot_sha256: snapshot,
+      readiness_checklist: {
+        schema: "sil/analyst-readiness/v1",
+        snapshot_sha256: snapshot,
+        blocker_keys: [],
+        required_item_keys: ["client_sharing_authority"],
+        acknowledged_item_keys: ["client_sharing_authority"]
+      }
+    }
+  };
+  const checklist = buildAnalystReadinessChecklist({ rows: [{ ...base, metric_value: 1 }] });
+  assert.equal(reviewStatusForSnapshot([review], snapshot, { readiness: checklist }).status, "approved");
+  assert.equal(reviewStatusForSnapshot([{
+    ...review, metadata: { ...review.metadata, readiness_checklist: undefined }
+  }], snapshot, { readiness: checklist }).status, "review_checklist_incomplete");
+  assert.equal(reviewStatusForSnapshot([review], snapshot, {
+    readiness: buildAnalystReadinessChecklist({ rows: [], insights: {} })
+  }).status, "evidence_blocked");
+});
+
 test("never uses synthetic demo observations in competitor comparisons", () => {
   const rows = [
     { ...base, entity_name: "Client Brand", metric_value: 120, data_scope: "synthetic_demo_only" },
@@ -118,7 +219,13 @@ test("an analyst approval is valid only for the exact complete dataset snapshot"
   const approved = {
     action: "report.analyst.reviewed",
     occurred_at: "2026-12-22T12:00:00Z",
-    metadata: { decision: "approved", dataset_snapshot_sha256: "snapshot-a", partial: false }
+    metadata: { decision: "approved", dataset_snapshot_sha256: "snapshot-a", partial: false, readiness_checklist: {
+      schema: "sil/analyst-readiness/v1",
+      snapshot_sha256: "snapshot-a",
+      blocker_keys: [],
+      required_item_keys: ["client_sharing_authority"],
+      acknowledged_item_keys: ["client_sharing_authority"]
+    } }
   };
   assert.equal(reviewStatusForSnapshot([approved], "snapshot-a").status, "approved");
   assert.equal(reviewStatusForSnapshot([approved], "snapshot-a", { syntheticDemoRows: 1 }).status, "synthetic_data");
@@ -158,7 +265,14 @@ const pilotReview = {
   metadata: {
     decision: "approved",
     partial: false,
-    dataset_snapshot_sha256: pilotSnapshotHash
+    dataset_snapshot_sha256: pilotSnapshotHash,
+    readiness_checklist: {
+      schema: "sil/analyst-readiness/v1",
+      snapshot_sha256: pilotSnapshotHash,
+      blocker_keys: [],
+      required_item_keys: ["client_sharing_authority"],
+      acknowledged_item_keys: ["client_sharing_authority"]
+    }
   }
 };
 const pilotPassport = {
