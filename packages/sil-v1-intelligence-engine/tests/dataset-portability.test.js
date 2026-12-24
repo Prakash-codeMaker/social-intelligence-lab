@@ -155,7 +155,7 @@ test("neutralizes spreadsheet formula prefixes in exported text cells", () => {
   const csv = buildDatasetExportCsv([{
     record_id: "id-formula",
     entity_name: '=HYPERLINK("https://bad.example","click")',
-    topic_key: "  +IMPORTXML(1,2)",
+  assert.ok(csv.includes('"\\'  +IMPORTXML(1,2)"'));
     source_reference: "@SUM(1,2)"
   }]);
   assert.ok(csv.includes('"\'=HYPERLINK(""https://bad.example"",""click"")"'));
