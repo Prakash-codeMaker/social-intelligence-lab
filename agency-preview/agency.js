@@ -13,6 +13,7 @@ import {
   reviewStatusForSnapshot,
   buildAgencyOnboardingProgress,
   validateOutcomeRecord,
+  validateReportPeriod,
   runApprovedReportDelivery
 } from "./client-workflow.js";
 
@@ -432,7 +433,7 @@ function renderReports() {
   return `
     <div class="ag-view-head"><div><h3>Research reports</h3><p>Review the evidence behind each report, approve the current dataset snapshot, then deliver a client-ready report with its Evidence Passport.</p></div><span class="ag-pill">${reportRows.length} REPORTS</span></div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>
-      ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
+      ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field">Reporting window start<input name="report_period_start" type="date" required></label><label class="ag-field">Reporting window end<input name="report_period_end" type="date" required></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Saved report briefs</h4><small>Approval is bound to the current dataset snapshot</small></div>
       <p class="ag-help">A report can be delivered only after an analyst approves the exact dataset and brief. New imports or edits reset that approval, so the current version must be reviewed again.</p>
@@ -1427,13 +1428,22 @@ async function exportDataset(datasetId) {
   toast("Exported "+rows.length+" records with metric and source metadata.");
 }
 
-async function fetchReportRows(datasetId,cap=10000) {
+async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
   const fields="record_id,record_fingerprint,import_id,source_connection_id,platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,collected_at,sample_size,data_scope,collection_method,coverage_note,quality_score,quality_flags,rights_status,permitted_uses,license_reference,source_reference,raw_content_retained,expires_at,created_at";
+  const periodStart=String(reportConfig?.report_period_start||"").trim();
+  const periodEnd=String(reportConfig?.report_period_end||"").trim();
+  const period=periodStart||periodEnd?validateReportPeriod(periodStart,periodEnd):null;
   const rows=[];
   const pageSize=500;
   for(let offset=0;offset<cap;offset+=pageSize){
-    const page=await query(neon.from("dataset_records").select(fields)
-      .eq("dataset_id",datasetId)
+    let request=neon.from("dataset_records").select(fields)
+      .eq("dataset_id",datasetId);
+    if(period){
+      // Include only observations whose complete measurement period is inside
+      // the selected report window; boundary-spanning periods are not prorated.
+      request=request.gte("period_start",period.start).lte("period_end",period.end);
+    }
+    const page=await query(request
       .order("period_start",{ascending:false})
       .order("observed_at",{ascending:false})
       .range(offset,Math.min(offset+pageSize,cap)-1));
@@ -1649,7 +1659,11 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   const groupIndexes=new Map(groupRows.map((g,index)=>[[g.platform,g.metric,g.unit,g.scope,g.method].join("¦"),index]));
   const monthRows=Array.from(months.values()).sort((a,b)=>b.month.localeCompare(a.month)||a.platform.localeCompare(b.platform)||a.metric.localeCompare(b.metric)).slice(0,250);
   const h=reportHtmlEscape;
-  const insights=buildReportInsights({rows,monthBuckets:Array.from(months.values()),metricDefinitions:state.metrics,truncated});
+  const insights=buildReportInsights({
+    rows,monthBuckets:Array.from(months.values()),metricDefinitions:state.metrics,truncated,
+    expectedPeriodStart:report.report_config?.report_period_start||"",
+    expectedPeriodEnd:report.report_config?.report_period_end||""
+  });
   const coverageHtml=insights.fields.map(item=>{
     const width=item.percent===null?0:item.percent;
     const label=item.percent===null?"No rows":item.percent+"%";
@@ -1691,6 +1705,12 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   const rightRows=Array.from(rights.entries()).map(([k,v])=>'<li>'+h(k)+': <b>'+v.toLocaleString("en-IN")+'</b></li>').join("");
   const generated=new Date().toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
   const reportType=(report.report_type||"custom_research").replace(/_/g," ");
+  const requestedPeriodStart=String(report.report_config?.report_period_start||"");
+  const requestedPeriodEnd=String(report.report_config?.report_period_end||"");
+  const hasRequestedPeriod=Boolean(requestedPeriodStart&&requestedPeriodEnd);
+  const reportPeriodLabel=hasRequestedPeriod?"Requested report window":"Observed record span";
+  const reportPeriodStart=hasRequestedPeriod?requestedPeriodStart:(minDate||"—");
+  const reportPeriodEnd=hasRequestedPeriod?requestedPeriodEnd:(maxDate||"—");
   const evidencePassportSection=buildEvidencePassportSection(passport);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1704,7 +1724,7 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
 <div class="stat"><small>Observations included</small><b>${rows.length.toLocaleString("en-IN")}${truncated?"+":""}</b></div>
 <div class="stat"><small>Platforms observed</small><b>${platforms.size}</b></div>
 <div class="stat"><small>Distinct entities</small><b>${entities.size.toLocaleString("en-IN")}</b></div>
-<div class="stat"><small>Reporting period</small><b style="font-size:15px">${h(minDate||"—")}<br>to ${h(maxDate||"—")}</b></div>
+<div class="stat"><small>${h(reportPeriodLabel)}</small><b style="font-size:15px">${h(reportPeriodStart)}<br>to ${h(reportPeriodEnd)}</b></div>
 </div>
 ${evidenceReviewHtml}
 ${competitorHtml}
@@ -1745,7 +1765,7 @@ async function generateReport(reportId) {
   const delivery=await runApprovedReportDelivery({
     context,report,dataset,client,metricDefinitions:state.metrics,
     assertWorkspaceContext,
-    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000),
+    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000,report.report_config),
     loadReviewEvents:(targetReportId,workspaceContext)=>query(neon.from("audit_events")
       .select("audit_event_id,action,metadata,occurred_at")
       .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
@@ -1842,9 +1862,10 @@ async function createReport(form) {
   if(!ds) throw new Error("Select a dataset.");
   const type=String(fd.get("report_type")||"custom_research");
   const name=String(fd.get("report_name")||"").trim();
+  const reportingPeriod=validateReportPeriod(fd.get("report_period_start"),fd.get("report_period_end"));
   await query(neon.from("saved_reports").insert({
     org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,client_id:ds.client_id||null,
-    report_name:name,report_type:type,report_config:{dataset_id:ds.dataset_id,dataset_name:ds.name,created_from:"agency_desk",output:"data_export",narrative_generated:false,workflow_schema:"sil/client-workflow/v1",workflow_status:"draft",business_question:String(fd.get("business_question")||"").trim().slice(0,500),primary_entity:String(fd.get("primary_entity")||"").trim().slice(0,100),competitor_names:parseCompetitorNames(String(fd.get("competitor_names")||""))},
+    report_name:name,report_type:type,report_config:{dataset_id:ds.dataset_id,dataset_name:ds.name,created_from:"agency_desk",output:"data_export",narrative_generated:false,workflow_schema:"sil/client-workflow/v1",workflow_status:"draft",business_question:String(fd.get("business_question")||"").trim().slice(0,500),report_period_start:reportingPeriod.start,report_period_end:reportingPeriod.end,primary_entity:String(fd.get("primary_entity")||"").trim().slice(0,100),competitor_names:parseCompetitorNames(String(fd.get("competitor_names")||""))},
     report_status:"draft",created_by:state.user.id
   }).select("report_id"));
   await loadWorkspace();navTo("reports");toast("Report brief saved as draft.");
@@ -1859,7 +1880,10 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
   const latestReview=latestWorkflowReview(events);
-  const insights=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const insights=buildReportInsights({
+    rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated,
+    expectedPeriodStart:config.report_period_start||"",expectedPeriodEnd:config.report_period_end||""
+  });
   const readiness=buildAnalystReadinessChecklist({rows:records.rows,truncated:records.truncated,insights});
   const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
     truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows,readiness
@@ -1998,7 +2022,7 @@ async function openClientWorkflow(reportId) {
   panel.hidden=false;
   panel.innerHTML='<div class="ag-loading"><span class="ag-spinner"></span>Loading evidence, comparisons and review history…</div>';
   const [records,events]=await Promise.all([
-    fetchReportRows(dataset.dataset_id,10000),
+    fetchReportRows(dataset.dataset_id,10000,report.report_config),
     query(neon.from("audit_events").select("audit_event_id,action,metadata,occurred_at,actor_subject")
       .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
       .eq("target_type","saved_report").eq("target_id",reportId)
@@ -2028,7 +2052,7 @@ async function recordAnalystReview(form) {
   if(notes.length<10||notes.length>2000)throw new Error("Reviewer notes must be between 10 and 2,000 characters.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
-  const records=await fetchReportRows(dataset.dataset_id,10000);
+  const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
   assertWorkspaceContext(context);
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
   assertWorkspaceContext(context);
@@ -2037,7 +2061,11 @@ async function recordAnalystReview(form) {
     rows:records.rows,primaryEntityName:report.report_config?.primary_entity||client?.name||"",
     competitors:Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[]
   });
-  const evidence=buildReportInsights({rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated});
+  const evidence=buildReportInsights({
+    rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated,
+    expectedPeriodStart:report.report_config?.report_period_start||"",
+    expectedPeriodEnd:report.report_config?.report_period_end||""
+  });
   const readiness=buildAnalystReadinessChecklist({rows:records.rows,truncated:records.truncated,insights:evidence});
   let readinessReview=null;
   if(decision==="approved") {
