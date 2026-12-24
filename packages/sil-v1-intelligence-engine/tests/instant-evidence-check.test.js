@@ -198,3 +198,56 @@ test("flags unit conflicts instead of combining values with different units", ()
   assert.equal(result.comparableSeriesCount, 0);
   assert.ok(result.issues.some(issue => /Unit conflicts/.test(issue.label)));
 });
+
+
+test("provides value-free record diagnostics for rejected, duplicate and conflicting records", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,source_reference,permitted_uses,scope,method,sample_size",
+    "Meridian,views,12345,views,2026-11-02,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100",
+    "Meridian,views,12345,views,2026-11-02,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100",
+    "Meridian,likes,not-a-number,likes,2026-11-09,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100",
+    "Meridian,comments,5,comments,2026-11-02,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100",
+    "Meridian,comments,7,comments,2026-11-02,DO_NOT_EXPORT_REF,internal_analysis,account_total,platform_export,100"
+  ].join("\\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  const byRecord = new Map(result.rowDiagnostics.map(entry => [entry.recordNumber, entry]));
+
+  assert.equal(byRecord.get(3).status, "duplicate");
+  assert.equal(byRecord.get(4).status, "rejected");
+  assert.equal(byRecord.get(5).status, "conflicting_duplicate");
+  assert.equal(byRecord.get(6).status, "conflicting_duplicate");
+  assert.equal(result.rejectedRows, 3);
+  assert.equal(result.conflictingDuplicateRows, 2);
+  assert.ok(byRecord.get(4).issues.some(issue => issue.code === "VALUE_NOT_NUMERIC"));
+  assert.ok(byRecord.get(5).issues.some(issue => issue.code === "CONFLICTING_DUPLICATE"));
+});
+
+test("flags accepted observations with missing provenance metadata without rejecting them", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date",
+    "Meridian,views,10,views,2026-11-02"
+  ].join("\\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  const record = result.rowDiagnostics[0];
+
+  assert.equal(result.acceptedRows, 1);
+  assert.equal(record.status, "accepted_with_warnings");
+  assert.ok(record.issues.some(issue => issue.code === "SOURCE_REFERENCE_MISSING"));
+  assert.ok(record.issues.some(issue => issue.code === "PERMITTED_USE_MISSING"));
+  assert.ok(record.issues.some(issue => issue.code === "DATA_SCOPE_MISSING"));
+});
+
+test("exports row numbers and recommended fixes without original CSV values", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,source_reference,permitted_uses,scope,method",
+    "PrivateBrand,views,987654,views,2026-11-02,PRIVATE_SOURCE_TOKEN,internal_analysis,account_total,platform_export",
+    "PrivateBrand,views,not-a-number,views,2026-11-09,PRIVATE_SOURCE_TOKEN,internal_analysis,account_total,platform_export"
+  ].join("\\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  const csv = formatEvidenceDiagnosticsCsv(result);
+
+  assert.match(csv, /record_number/);
+  assert.match(csv, /VALUE_NOT_NUMERIC/);
+  assert.match(csv, /Use a numeric value/);
+  assert.doesNotMatch(csv, /PrivateBrand|987654|PRIVATE_SOURCE_TOKEN/);
+});
