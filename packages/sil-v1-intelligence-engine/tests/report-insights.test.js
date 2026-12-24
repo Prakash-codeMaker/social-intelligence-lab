@@ -156,3 +156,20 @@ test("monthly gap diagnostics do not extrapolate beyond supplied first and last 
   assert.equal(insights.periodGaps[0].firstMonth, "2026-01");
   assert.equal(insights.periodGaps[0].latestMonth, "2026-03");
 });
+
+
+test("monthly gap detection remains separate for each entity on the same platform and metric", () => {
+  const brandAJanuary = { ...months[0], entityType: "brand", entityKey: "brand-a", entityName: "Brand A" };
+  const brandAMarch = { ...months[2], entityType: "brand", entityKey: "brand-a", entityName: "Brand A" };
+  const brandBFebruary = { ...months[1], entityType: "brand", entityKey: "brand-b", entityName: "Brand B" };
+  const brandBMarch = { ...months[2], entityType: "brand", entityKey: "brand-b", entityName: "Brand B" };
+  const insights = buildReportInsights({
+    rows: [baseRow],
+    monthBuckets: [brandAJanuary, brandAMarch, brandBFebruary, brandBMarch],
+    metricDefinitions
+  });
+
+  assert.equal(insights.periodGaps.length, 1);
+  assert.equal(insights.periodGaps[0].entityName, "Brand A");
+  assert.deepEqual(insights.periodGaps[0].missingMonths, ["2026-02"]);
+});
