@@ -6,6 +6,8 @@ import { prepareCsvImport, buildDatasetExportCsv } from "./csv-preflight.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   assertWorkspaceContextMatches,
+  chunkUniqueIds,
+  findMissingIds,
   evaluateReportHistoryLinks,
   buildReportHistoryCursorFilter,
   verifyReportHistoryReceiptDigests,
@@ -1490,14 +1492,26 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated,delive
   const geographicCoverage=buildGeographicCoverage(rows,{purpose:"workspace_analysis",asOf:mapAsOf});
   const clientGeographicCoverage=buildGeographicCoverage(rows,{purpose:"client_reporting",asOf:mapAsOf});
   const manifestSha256=await sha256(JSON.stringify(recordManifest));
-  const allImports=await query(neon.from("dataset_imports")
-    .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
-    .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
-    .eq("dataset_id",dataset.dataset_id)
-    .order("created_at",{ascending:false}).limit(100));
-  assertWorkspaceContext(workspaceContext);
-  const referencedImportIds=new Set(rows.map(r=>r.import_id).filter(Boolean));
-  const imports=allImports.filter(batch=>referencedImportIds.has(batch.import_id));
+  const referencedImportIdChunks=chunkUniqueIds(rows.map(row=>row.import_id),100);
+  const allImports=[];
+  for(const importIdChunk of referencedImportIdChunks){
+    const importBatch=await query(neon.from("dataset_imports")
+      .select("import_id,file_name,file_sha256,file_format,import_status,total_rows,imported_rows,rejected_rows,validation_report,retention_expires_at,created_at,completed_at")
+      .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
+      .eq("dataset_id",dataset.dataset_id)
+      .in("import_id",importIdChunk));
+    assertWorkspaceContext(workspaceContext);
+    allImports.push(...importBatch);
+  }
+  const imports=allImports.sort((a,b)=>
+    String(b.created_at||"").localeCompare(String(a.created_at||""))||
+    String(a.import_id||"").localeCompare(String(b.import_id||""))
+  );
+  const missingImportIds=findMissingIds(referencedImportIdChunks.flat(),imports.map(batch=>batch.import_id));
+  if(missingImportIds.length){
+    throw new Error("Evidence Passport generation stopped because "+missingImportIds.length+
+      " referenced source import batch(es) could not be resolved in this workspace. Restore or reconcile the import history before generating the client report.");
+  }
   const referencedConnectionIds=new Set(rows.map(r=>r.source_connection_id).filter(Boolean));
   const sourceConnections=(state.sources||[]).filter(s=>
     String(s.org_id||"")===workspaceContext.orgId &&
@@ -1556,7 +1570,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated,delive
       rejected_rows:x.rejected_rows??null,validation_report:x.validation_report||null,
       retention_expires_at:x.retention_expires_at||null,created_at:x.created_at||null,completed_at:x.completed_at||null
     })),
-    import_summary:{batches:imports.length,imports_at_passport_limit:imports.length===100,imported_rows_recorded:importedRows,source_file_hashes_available:imports.filter(x=>!!x.file_sha256).length},
+    import_summary:{batches:imports.length,referenced_batches:referencedImportIdChunks.reduce((sum,chunk)=>sum+chunk.length,0),imports_at_passport_limit:false,imported_rows_recorded:importedRows,source_file_hashes_available:imports.filter(x=>!!x.file_sha256).length},
     metric_definitions:metricDefinitions,
     transformations:[
       {step:"CSV normalization",detail:"Headers are trimmed, lower-cased and a UTF-8 BOM is removed. Unsupported columns are not part of the normalized observation schema."},

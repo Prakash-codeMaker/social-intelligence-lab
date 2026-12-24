@@ -1,3 +1,28 @@
+export function findMissingIds(requestedIds, resolvedIds) {
+  if (!Array.isArray(requestedIds) || !Array.isArray(resolvedIds)) {
+    throw new TypeError("requestedIds and resolvedIds must be arrays");
+  }
+  const normalize = value => String(value ?? "").trim();
+  const requested = Array.from(new Set(requestedIds.map(normalize).filter(Boolean))).sort();
+  const resolved = new Set(resolvedIds.map(normalize).filter(Boolean));
+  return requested.filter(id => !resolved.has(id));
+}
+
+export function chunkUniqueIds(values, chunkSize = 100) {
+  if (!Array.isArray(values)) throw new TypeError("values must be an array");
+  if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 100) {
+    throw new TypeError("chunkSize must be an integer between 1 and 100");
+  }
+  const unique = Array.from(new Set(values
+    .map(value => String(value ?? "").trim())
+    .filter(Boolean))).sort();
+  const chunks = [];
+  for (let index = 0; index < unique.length; index += chunkSize) {
+    chunks.push(unique.slice(index, index + chunkSize));
+  }
+  return chunks;
+}
+
 const normalizeName = value => String(value ?? "").trim().toLocaleLowerCase("en");
 
 
