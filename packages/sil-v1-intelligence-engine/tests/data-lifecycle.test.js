@@ -163,3 +163,32 @@ test("retention policy and deletion history reads remain scoped to the active wo
   ]);
   assert.equal(helper, previewHelper);
 });
+
+
+test("pending deletion blocks import, report creation, review and generation in the aligned Agency Desk bundles", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /async function importCSV\([\\s\\S]*?assertDatasetNotPendingDeletion\(dataset,"import new observations into it"\)/);
+  assert.match(agency, /async function createReport\([\\s\\S]*?assertDatasetNotPendingDeletion\(ds,"create a report from it"\)/);
+  assert.match(agency, /async function openClientWorkflow\([\\s\\S]*?assertDatasetNotPendingDeletion\(dataset,"review this report"\)/);
+  assert.match(agency, /async function generateReport\([\\s\\S]*?assertDatasetNotPendingDeletion\(dataset,"generate a report from it"\)/);
+});
+
+test("deletion request cancellation is workspace-admin-only and leaves an audit event", async () => {
+  const agency = await read("src/agency.js");
+  assert.match(agency, /async function cancelDatasetDeletionRequest\([\\s\\S]*?state\.currentMemberRole!==\"workspace_admin\"/);
+  assert.match(agency, /action:\"data\.deletion\.cancelled\",target_type:\"dataset\"/);
+  assert.match(agency, /buildDatasetDeletionCancellationMetadata\([\\s\\S]*?priorRequestEventId:latest\.event\.audit_event_id/);
+  assert.match(agency, /cancel-dataset-deletion/);
+  assert.match(agency, /It cannot restore data already deleted by an operator/);
+});
+
+test("deletion-request state is cleared when organization/workspace context is lost", async () => {
+  const agency = await read("src/agency.js");
+  assert.match(agency, /async function switchOrganization\([\\s\\S]*?state\.lifecycleEvents=\[\]/);
+  assert.match(agency, /async function switchWorkspace\([\\s\\S]*?state\.lifecycleEvents=\[\]/);
+  assert.match(agency, /function renderWorkspaceLoadError\([\\s\\S]*?state\.lifecycleEvents=\[\]/);
+});
