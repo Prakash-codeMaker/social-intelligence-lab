@@ -10,6 +10,7 @@ import {
   verifyReportHistoryReceiptDigests,
   assertWorkspaceContextMatches,
   chunkUniqueIds,
+  findMissingIds,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildEligibleMonthlyBuckets,
@@ -51,6 +52,16 @@ test("chunks unique non-empty IDs into bounded, deterministic batches", () => {
   assert.deepEqual(chunkUniqueIds([], 100), []);
   assert.throws(() => chunkUniqueIds(ids, 0), /chunkSize must be an integer between 1 and 100/);
   assert.throws(() => chunkUniqueIds(ids, 101), /chunkSize must be an integer between 1 and 100/);
+});
+
+test("reports unresolved import IDs so Passport creation can fail closed", () => {
+  assert.deepEqual(
+    findMissingIds(["import-a", "import-b", "import-a", null, " "], ["import-a"]),
+    ["import-b"]
+  );
+  assert.deepEqual(findMissingIds(["import-a"], [" import-a "]), []);
+  assert.deepEqual(findMissingIds([], []), []);
+  assert.throws(() => findMissingIds("import-a", []), /must be arrays/);
 });
 
 test("parses competitors, removes duplicates case-insensitively and enforces limits", () => {
