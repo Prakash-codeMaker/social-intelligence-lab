@@ -104,7 +104,7 @@ export function buildDatasetExportCsv(rows) {
     else if (typeof normalized === "object") normalized = JSON.stringify(normalized);
     // Quoted CSV cells can still be interpreted as formulas by spreadsheet apps.
     // Prefix formula-like text values so exported customer strings remain inert.
-    if (typeof normalized === "string" && /^[\\s]*[=+\\-@]/.test(normalized)) {
+    if (typeof normalized === "string" && ["=", "+", "-", "@"].includes(normalized.trimStart()[0])) {
       normalized = "'" + normalized;
     }
     return '"' + String(normalized).replace(/"/g, '""') + '"';
