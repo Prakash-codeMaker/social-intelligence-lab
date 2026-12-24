@@ -372,3 +372,38 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(agency, /referenced_batches:referencedImportIdChunks\.reduce/);
   assert.doesNotMatch(agency, /dataset_id,dataset\.dataset_id\)\.order\("created_at",\{ascending:false\}\)\.limit\(100\)/);
 });
+
+test("first-run workspace setup is atomic, actor-scoped and safe to retry", async () => {
+  const [agency, preview, migration] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js"),
+    read("migrations/20261224_atomic_workspace_provisioning.sql")
+  ]);
+  assert.equal(agency, preview);
+
+  const setupStart = agency.indexOf("async function createOrganizationAndWorkspace(form)");
+  const setupEnd = agency.indexOf("\\nfunction navTo(", setupStart);
+  assert.ok(setupStart >= 0 && setupEnd > setupStart, "workspace setup handler must exist");
+  const setup = agency.slice(setupStart, setupEnd);
+  assert.match(setup, /neon\\.rpc\\("create_agency_workspace"/);
+  assert.match(setup, /p_org_id:orgId\\|\\|null/);
+  assert.match(setup, /p_organization_name:organizationName/);
+  assert.match(setup, /p_workspace_name:workspaceName/);
+  assert.match(setup, /created\\.organization_id/);
+  assert.match(setup, /created\\.workspace_id/);
+  assert.doesNotMatch(setup, /neon\\.from\\("(organizations|organization_members|workspaces|workspace_members)"\\)\\.insert/);
+
+  assert.match(migration, /CREATE OR REPLACE FUNCTION sil\\.create_agency_workspace/);
+  assert.match(migration, /LANGUAGE plpgsql SECURITY DEFINER/);
+  assert.match(migration, /SET search_path = pg_catalog/);
+  assert.match(migration, /sil\\.current_user_id\\(\\)/);
+  assert.match(migration, /sil\\.can_manage_org\\(v_org_id\\)/);
+  assert.match(migration, /pg_advisory_xact_lock/);
+  assert.match(migration, /owner_subject/);
+  assert.match(migration, /member_role,joined_at/);
+  assert.match(migration, /member_role,added_by/);
+  assert.match(migration, /ON CONFLICT \\(slug\\) DO NOTHING/);
+  assert.match(migration, /ON CONFLICT \\(org_id,slug\\) DO NOTHING/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION sil\\.create_agency_workspace/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION sil\\.create_agency_workspace[\\s\\S]*TO authenticated/);
+});
