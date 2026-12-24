@@ -172,3 +172,29 @@ test("rejects every row in a conflicting duplicate observation group", () => {
   assert.equal(result.duplicateRows, 0);
   assert.ok(result.issues.some(issue => /Conflicting duplicate/.test(issue.label)));
 });
+
+
+test("reports strong metadata coverage without implying verification or approval", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,platform,source_reference,permitted_uses,scope,method",
+    "Meridian,views,10,views,2026-11-02,Instagram,export-1,internal_analysis,account_total,platform_export",
+    "Meridian,views,12,views,2026-11-09,Instagram,export-2,internal_analysis,account_total,platform_export"
+  ].join("\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  assert.equal(result.acceptedRows, 2);
+  assert.equal(result.comparableSeriesCount, 1);
+  assert.equal(result.metadataComplete, true);
+  assert.match(result.readinessLabel, /analyst review still required/);
+});
+
+test("flags unit conflicts instead of combining values with different units", () => {
+  const parsed = parseEvidenceCsv([
+    "entity,metric,value,unit,date,platform",
+    "Meridian,engagement,10,percent,2026-11-02,Instagram",
+    "Meridian,engagement,12,ratio,2026-11-09,Instagram"
+  ].join("\n"));
+  const result = assessEvidenceCsv(parsed, suggestEvidenceMapping(parsed));
+  assert.equal(result.unitConflictCount, 1);
+  assert.equal(result.comparableSeriesCount, 0);
+  assert.ok(result.issues.some(issue => /Unit conflicts/.test(issue.label)));
+});
