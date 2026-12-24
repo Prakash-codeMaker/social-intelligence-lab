@@ -51,6 +51,51 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
     if (!series.has(key)) series.set(key, []);
     series.get(key).push(bucket);
   }
+  // Find missing months only inside each series' observed range. Do not infer
+  // missing data before the first or after the last supplied month.
+  const periodGaps = [];
+  for (const items of series.values()) {
+    const observedMonths = Array.from(new Set(items
+      .map(item => String(item.month || ""))
+      .filter(month => /^\\d{4}-(0[1-9]|1[0-2])$/.test(month))))
+      .sort();
+    if (observedMonths.length < 2) continue;
+    const toIndex = month => {
+      const [year, monthNumber] = month.split("-").map(Number);
+      return year * 12 + monthNumber - 1;
+    };
+    const firstIndex = toIndex(observedMonths[0]);
+    const lastIndex = toIndex(observedMonths[observedMonths.length - 1]);
+    const observedIndexes = new Set(observedMonths.map(toIndex));
+    const missingMonthCount = Math.max(0, lastIndex - firstIndex + 1 - observedIndexes.size);
+    if (!missingMonthCount) continue;
+    const missingMonths = [];
+    for (let index = firstIndex + 1; index < lastIndex && missingMonths.length < 12; index++) {
+      if (observedIndexes.has(index)) continue;
+      const year = Math.floor(index / 12);
+      const month = (index % 12) + 1;
+      missingMonths.push(String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0"));
+    }
+    const first = items[0];
+    periodGaps.push({
+      platform: String(first.platform || "Unspecified"),
+      metricKey: String(first.metric || "Unspecified"),
+      unit: String(first.unit || ""),
+      scope: String(first.scope || "Unspecified"),
+      method: String(first.method || "Unspecified"),
+      firstMonth: observedMonths[0],
+      latestMonth: observedMonths[observedMonths.length - 1],
+      observedMonthCount: observedMonths.length,
+      missingMonthCount,
+      missingMonths
+    });
+  }
+  periodGaps.sort((a, b) =>
+    b.missingMonthCount - a.missingMonthCount ||
+    a.platform.localeCompare(b.platform) ||
+    a.metricKey.localeCompare(b.metricKey)
+  );
+
   const movements = Array.from(series.values()).filter(items => items.length >= 2).map(items => {
     items.sort((a, b) => String(a.month).localeCompare(String(b.month)));
     const first = items[0], last = items[items.length - 1];
@@ -86,6 +131,21 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   const add = (severity, title, detail) => warnings.push({ severity, title, detail });
   if (syntheticDemoRows) add("hold", "Synthetic demo observations are included", "Remove fabricated demo rows before using this report as a client deliverable.");
   if (truncated) add("hold", "The report reached its observation review limit", "Only the first 10,000 matching observations are included in this report. Review the full dataset before drawing conclusions.");
+  if (periodGaps.length) {
+    const missingMonthCount = periodGaps.reduce((sum, item) => sum + item.missingMonthCount, 0);
+    const examples = periodGaps.slice(0, 4).map(item =>
+      item.metricKey + " / " + item.platform + ": " +
+      item.missingMonths.join(", ") +
+      (item.missingMonthCount > item.missingMonths.length ? " and additional gap(s)" : "")
+    ).join("; ");
+    add(
+      "review",
+      "Missing months inside observed reporting ranges",
+      periodGaps.length + " comparable monthly series contain " + missingMonthCount +
+      " unobserved month(s) between their first and last supplied month. " +
+      examples + ". Confirm whether each gap is an absent export, an out-of-scope period or a period with no supplied observation. A gap is not zero activity."
+    );
+  }
   const sourceField = fields.find(item => item.key === "source_reference");
   const sampleField = fields.find(item => item.key === "sample_size");
   const rightsField = fields.find(item => item.key === "rights_status");
@@ -102,6 +162,7 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   const nextSteps = {
     "Synthetic demo observations are included": "Remove fabricated demo rows from the selected dataset, then rerun the report review.",
     "The report reached its observation review limit": "Narrow the reporting slice or split the review into complete, clearly scoped datasets before approval.",
+    "Missing months inside observed reporting ranges": "Check each gap against the agreed reporting window and source export. Recover the missing export or document the limitation; never fill a gap with zero or interpolate it.",
     "Rights and permitted-use labels are incomplete": "Verify the source agreement and record a valid rights status plus the allowed uses for every affected row.",
     "Some records have no source reference": "Add an export ID, source URL or other durable reference so reviewers can trace the affected observations.",
     "Some metric keys lack a dictionary match": "Map each unmatched metric key to a documented definition and unit, or exclude it from comparison.",
@@ -130,6 +191,6 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   return {
     total, platformCount: platforms.size, entityCount: entities.size, metricGroupCount: metricGroups.size,
     minDate: starts[0] || "", maxDate: ends[ends.length - 1] || "",
-    syntheticDemoRows, rawContentRetainedRows, truncated, fields, warnings, movements, actions
+    syntheticDemoRows, rawContentRetainedRows, truncated, fields, warnings, movements, periodGaps, actions
   };
 }
