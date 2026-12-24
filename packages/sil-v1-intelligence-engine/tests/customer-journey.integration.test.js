@@ -271,14 +271,25 @@ test("switching workspace during Passport persistence prevents rendering and fil
 });
 
 test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped and source/preview code aligned", async () => {
-  const [agency, preview, workflow, previewWorkflow] = await Promise.all([
+  const [agency, preview, workflow, previewWorkflow, preflight, previewPreflight, handoff, previewHandoff] = await Promise.all([
     read("src/agency.js"),
     read("agency-preview/agency.js"),
     read("src/client-workflow.js"),
-    read("agency-preview/client-workflow.js")
+    read("agency-preview/client-workflow.js"),
+    read("src/csv-preflight.js"),
+    read("agency-preview/csv-preflight.js"),
+    read("src/evidence-review-pack.js"),
+    read("agency-preview/evidence-review-pack.js")
   ]);
   assert.equal(agency, preview);
   assert.equal(workflow, previewWorkflow);
+  assert.equal(preflight, previewPreflight);
+  assert.equal(handoff, previewHandoff);
+  assert.match(agency, /evidencePackForm/);
+  assert.match(agency, /verifyEvidenceReviewPack\\(originalJson\\)/);
+  assert.match(agency, /assertWorkspaceContext\\(activeEvidencePackPreflight\\.workspaceContext\\)/);
+  assert.match(agency, /permitted_use_note_is_authorization:false/);
+  assert.match(handoff, /integrity\\.algorithm !== "SHA-256"/);
 
   const importStart = agency.indexOf("async function importCSV(");
   const importEnd = agency.indexOf("\nasync function ", importStart + 1);
