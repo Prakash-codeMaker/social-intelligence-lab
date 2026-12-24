@@ -57,3 +57,8 @@ The engine is shared with `research-api/src/lib/decision-brief.js`, which adds V
 ## Authenticated staging handoff
 
 The Agency Desk includes a separate, synthetic-only staging handoff. Its bridge verifies the caller's Neon JWT against the existing workspace membership table through the RLS-protected Data API, permits only workspace admins and analysts, and writes only a fixed synthetic watch rule into the isolated staging schema. The bridge database role cannot read dataset records and cannot update or delete anything. The UI submit control stays disabled until the separate Vercel runner project is deployed. See [monitoring architecture and staging bridge](docs/monitoring.md).
+
+
+## Authenticated handoff import
+
+The Agency Desk has a separate Data Studio import control for the local `sil.evidence-review-pack/1.0` JSON file. The file checksum and schema are verified in the browser, then accepted observations are remapped into the current workspace's metric dictionary and rerun through the normal import preflight. The destination dataset is chosen by the signed-in user. Source usage notes remain unverified context; imports retain workspace-analysis permission only. A successful import creates no report or analyst approval.
