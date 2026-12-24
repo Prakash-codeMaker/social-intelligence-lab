@@ -47,7 +47,7 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   const series = new Map();
   for (const bucket of monthBuckets) {
     if (!/^\d{4}-\d{2}$/.test(String(bucket.month || ""))) continue;
-    const key = [bucket.platform, bucket.metric, bucket.unit, bucket.scope, bucket.method].map(v => String(v ?? "")).join("|");
+    const key = [bucket.platform, bucket.metric, bucket.unit, bucket.scope, bucket.method, bucket.entityType, bucket.entityKey].map(v => String(v ?? "")).join("|");
     if (!series.has(key)) series.set(key, []);
     series.get(key).push(bucket);
   }
@@ -83,6 +83,9 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
       unit: String(first.unit || ""),
       scope: String(first.scope || "Unspecified"),
       method: String(first.method || "Unspecified"),
+      entityType: String(first.entityType || "other"),
+      entityKey: String(first.entityKey || first.entityName || "unknown"),
+      entityName: String(first.entityName || first.entityKey || "Unknown entity"),
       firstMonth: observedMonths[0],
       latestMonth: observedMonths[observedMonths.length - 1],
       observedMonthCount: observedMonths.length,
@@ -113,6 +116,9 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
       unit: String(last.unit || ""),
       scope: String(last.scope || "Unspecified"),
       method: String(last.method || "Unspecified"),
+      entityType: String(last.entityType || "other"),
+      entityKey: String(last.entityKey || last.entityName || "unknown"),
+      entityName: String(last.entityName || last.entityKey || "Unknown entity"),
       firstMonth: String(first.month),
       latestMonth: String(last.month),
       startMean, latestMean, delta,
@@ -134,7 +140,7 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   if (periodGaps.length) {
     const missingMonthCount = periodGaps.reduce((sum, item) => sum + item.missingMonthCount, 0);
     const examples = periodGaps.slice(0, 4).map(item =>
-      item.metricKey + " / " + item.platform + ": " +
+      item.entityName + " / " + item.metricKey + " / " + item.platform + ": " +
       item.missingMonths.join(", ") +
       (item.missingMonthCount > item.missingMonths.length ? " and additional gap(s)" : "")
     ).join("; ");
