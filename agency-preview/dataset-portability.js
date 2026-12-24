@@ -102,6 +102,11 @@ export function buildDatasetExportCsv(rows) {
     let normalized = value;
     if (normalized === null || normalized === undefined) normalized = "";
     else if (typeof normalized === "object") normalized = JSON.stringify(normalized);
+    // Quoted CSV cells can still be interpreted as formulas by spreadsheet apps.
+    // Prefix formula-like text values so exported customer strings remain inert.
+    if (typeof normalized === "string" && /^[\\s]*[=+\\-@]/.test(normalized)) {
+      normalized = "'" + normalized;
+    }
     return '"' + String(normalized).replace(/"/g, '""') + '"';
   };
   const lines = [
@@ -121,7 +126,8 @@ export async function buildDatasetExportPackage({
   sourceConnections = [],
   metricDefinitions = [],
   exportedAt = new Date().toISOString(),
-  cryptoProvider = globalThis.crypto
+  cryptoProvider = globalThis.crypto,
+  maxPackageBytes = MAX_PACKAGE_BYTES
 } = {}) {
   if (!isObject(organization) || !organization.org_id) {
     throw new TypeError("An organization identity is required for a portable dataset export.");
@@ -137,6 +143,9 @@ export async function buildDatasetExportPackage({
   }
   if (!Array.isArray(importBatches) || !Array.isArray(sourceConnections) || !Array.isArray(metricDefinitions)) {
     throw new TypeError("Dataset provenance collections must be arrays.");
+  }
+  if (!Number.isSafeInteger(maxPackageBytes) || maxPackageBytes < 1 || maxPackageBytes > MAX_PACKAGE_BYTES) {
+    throw new RangeError("maxPackageBytes must be a whole number from 1 to 100 MB.");
   }
 
   const recordIds = new Set();
@@ -172,7 +181,7 @@ export async function buildDatasetExportPackage({
   };
 
   const digest = await sha256(JSON.stringify(body), cryptoProvider);
-  return {
+  const pack = {
     ...body,
     integrity: {
       algorithm: "SHA-256",
@@ -180,6 +189,10 @@ export async function buildDatasetExportPackage({
       digest_scope: "UTF-8 compact JSON of all package fields before the integrity object was appended"
     }
   };
+  if (new TextEncoder().encode(JSON.stringify(pack)).byteLength > maxPackageBytes) {
+    throw new RangeError("The portable dataset archive exceeds the 100 MB offline verification limit. Split the dataset into smaller datasets before exporting.");
+  }
+  return pack;
 }
 
 export async function verifyDatasetExportPackage(input, cryptoProvider = globalThis.crypto) {
