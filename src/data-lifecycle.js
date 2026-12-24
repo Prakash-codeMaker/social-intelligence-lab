@@ -116,3 +116,26 @@ export function buildDatasetDeletionRequestMetadata({
     note: "This request records intent only. It does not delete records, reports, imports, audit history or backups."
   };
 }
+
+export function excludeExpiredObservations(rows, now = new Date().toISOString()) {
+  if (!Array.isArray(rows)) throw new TypeError("Rows must be an array.");
+  const reference = new Date(now);
+  if (!Number.isFinite(reference.getTime())) throw new TypeError("A valid reference timestamp is required.");
+  const cutoff = reference.getTime();
+  const active = [];
+  let expiredCount = 0;
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      throw new TypeError("Every observation must be an object.");
+    }
+    if (row.expires_at) {
+      const expiry = new Date(row.expires_at);
+      if (Number.isFinite(expiry.getTime()) && expiry.getTime() <= cutoff) {
+        expiredCount++;
+        continue;
+      }
+    }
+    active.push(row);
+  }
+  return { rows: active, expiredRowsExcluded: expiredCount };
+}
