@@ -4,7 +4,7 @@
 
 Each customer-upload dataset must carry an explicit `sil/dataset-retention/v1` policy in `datasets.methodology.retention_policy`. The policy stores a whole number of days (30–3,650), configuration timestamp and workspace actor. The first implementation applies this policy to **future imports only**. It does not silently backdate or modify existing observations when a policy is added or changed.
 
-At import time, SIL computes one UTC expiry timestamp from the import completion start and the selected retention days. That timestamp is written to every new `dataset_records.expires_at` row and to `dataset_imports.retention_expires_at`. The expiry date is a review deadline, not an automatic deletion: there is no live purge scheduler, verified deletion worker or backup-retention integration. An expired row remains stored until a separately authorized, tested operator deletion process completes.
+At import time, SIL computes one UTC expiry timestamp from the import start and the selected retention days. That timestamp is written to every new `dataset_records.expires_at` row and to `dataset_imports.retention_expires_at`. Once an observation's expiry is reached, it is excluded from report evidence, analyst readiness and new approvals. This makes a prior approval stale when the active evidence snapshot changes. The expiry date is not an automatic deletion: there is no live purge scheduler, verified deletion worker or backup-retention integration. An expired row remains stored until a separately authorized, tested operator deletion process completes.
 
 ## Deletion requests
 
