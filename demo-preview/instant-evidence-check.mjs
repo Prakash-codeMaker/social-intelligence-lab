@@ -124,6 +124,11 @@ export function parseEvidenceCsv(input, options = {}) {
   if (new Set(normalizedHeaders).size !== normalizedHeaders.length) {
     throw new TypeError("The CSV contains duplicate column names after normalization. Rename the duplicate headers and try again.");
   }
+  matrix.slice(1).forEach((values, index) => {
+    if (values.length !== headers.length) {
+      throw new TypeError("Row " + (index + 2) + " has " + values.length + " columns but the header has " + headers.length + ". Check for unquoted commas or missing delimiters, then re-export the CSV.");
+    }
+  });
 
   const records = matrix.slice(1).map(values => {
     const record = {};
@@ -194,10 +199,12 @@ export function assessEvidenceCsv(parsed, mapping) {
     return { mappingErrors: missingMappings };
   }
 
-  const accepted = [];
-  const seen = new Set();
+  const acceptedByKey = new Map();
+  const conflictedKeys = new Set();
   let rejectedRows = 0;
   let duplicateRows = 0;
+  let conflictingDuplicateRows = 0;
+  let conflictingDuplicateGroups = 0;
   let invalidSampleSizeRows = 0;
 
   for (const record of parsed.records) {
@@ -258,14 +265,28 @@ export function assessEvidenceCsv(parsed, mapping) {
       normalized.dataScope.toLowerCase(),
       normalized.collectionMethod.toLowerCase()
     ].join("|");
-    if (seen.has(duplicateKey)) {
-      duplicateRows += 1;
+    if (conflictedKeys.has(duplicateKey)) {
+      rejectedRows += 1;
+      conflictingDuplicateRows += 1;
       continue;
     }
-    seen.add(duplicateKey);
-    accepted.push(normalized);
+    if (acceptedByKey.has(duplicateKey)) {
+      const previous = acceptedByKey.get(duplicateKey);
+      if (previous.value === normalized.value) {
+        duplicateRows += 1;
+      } else {
+        acceptedByKey.delete(duplicateKey);
+        conflictedKeys.add(duplicateKey);
+        rejectedRows += 2;
+        conflictingDuplicateRows += 2;
+        conflictingDuplicateGroups += 1;
+      }
+      continue;
+    }
+    acceptedByKey.set(duplicateKey, normalized);
   }
 
+  const accepted = [...acceptedByKey.values()];
   const rowCount = parsed.records.length;
   const sourceReferenceRows = accepted.filter(row => row.sourceReference).length;
   const permittedUseRows = accepted.filter(row => row.permittedUses).length;
@@ -300,7 +321,8 @@ export function assessEvidenceCsv(parsed, mapping) {
 
   const issues = [];
   if (rejectedRows) issues.push({ level: "warning", label: "Rows need correction", detail: rejectedRows + " rows have missing required values, non-numeric metrics or invalid reporting dates." });
-  if (duplicateRows) issues.push({ level: "info", label: "Duplicate observations excluded", detail: duplicateRows + " repeated rows were skipped; the first valid occurrence was retained." });
+  if (duplicateRows) issues.push({ level: "info", label: "Exact duplicate observations excluded", detail: duplicateRows + " identical repeated rows were skipped." });
+  if (conflictingDuplicateGroups) issues.push({ level: "warning", label: "Conflicting duplicate observations rejected", detail: conflictingDuplicateGroups + " observation keys have different values for the same entity, platform, metric, unit, period, scope and method. All rows in those conflicts were excluded instead of choosing a value." });
   if (accepted.length && sourceReferenceRows < accepted.length) issues.push({ level: "warning", label: "Source references incomplete", detail: (accepted.length - sourceReferenceRows) + " accepted rows have no source reference. Provenance needs follow-up." });
   if (accepted.length && permittedUseRows < accepted.length) issues.push({ level: "warning", label: "Usage rights need review", detail: (accepted.length - permittedUseRows) + " accepted rows have no permitted-use note. This check does not establish legal permission." });
   if (accepted.length && scopeRows < accepted.length) issues.push({ level: "warning", label: "Data scope unspecified", detail: (accepted.length - scopeRows) + " accepted rows do not identify whether the values represent totals, samples or another scope." });
@@ -328,6 +350,8 @@ export function assessEvidenceCsv(parsed, mapping) {
     acceptedRows: accepted.length,
     rejectedRows,
     duplicateRows,
+    conflictingDuplicateRows,
+    conflictingDuplicateGroups,
     invalidSampleSizeRows,
     sourceReferenceRows,
     permittedUseRows,
@@ -356,7 +380,8 @@ export function formatEvidenceCheckMarkdown(result, fileName = "Local CSV") {
     "- Rows read: " + result.rowCount,
     "- Accepted unique observations: " + result.acceptedRows,
     "- Rejected rows: " + result.rejectedRows,
-    "- Duplicate rows excluded: " + result.duplicateRows,
+    "- Exact duplicate rows excluded: " + result.duplicateRows,
+    "- Conflicting duplicate rows rejected: " + (result.conflictingDuplicateRows ?? 0),
     "- Potential comparable time series: " + result.comparableSeriesCount,
     "- Rows with source references: " + result.sourceReferenceRows + " / " + result.acceptedRows,
     "- Rows with permitted-use notes: " + result.permittedUseRows + " / " + result.acceptedRows,
