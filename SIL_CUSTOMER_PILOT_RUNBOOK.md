@@ -27,6 +27,7 @@ The pilot succeeds when a customer can complete this workflow with limited assis
 - Internal analyst review, approval, changes requested, Evidence Passport generation and private version history.
 - Manual report export and customer feedback.
 - Customer-controlled export of all normalized records as CSV plus a checksummed JSON archive, with local offline integrity verification.
+- Explicit dataset retention policies for future imports, expiry metadata on observations/import batches, expired-evidence exclusion from new reports, and metadata-only dataset deletion requests for manual operator review.
 
 ## Explicitly out of scope
 
@@ -142,6 +143,13 @@ See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) f
 - Confirm formula-like text values are neutralized in the spreadsheet CSV, while the JSON archive preserves the original normalized values.
 - Confirm an export at the 50,000-record or 100 MB boundary fails closed rather than silently producing a partial archive. Do not use customer data for cap-boundary tests.
 - Confirm the export action is restricted to the active organization, workspace and selected dataset; verify that switching workspace during export stops the action.
+- Create a dataset with a retention period agreed in the pilot terms. Confirm only a verified workspace administrator can change the policy for future imports.
+- Import a small authorized CSV and verify that the same calculated expiry timestamp is recorded on every inserted observation and its import batch.
+- Confirm the import history displays the retention deadline and labels a passed deadline as review due, not auto-deleted.
+- Confirm an expired observation is excluded from a new report snapshot and the analyst review screen displays the number excluded. The row remains stored pending the separate deletion process.
+- Confirm the Evidence Passport records the dataset retention policy and expired-observation exclusion count.
+- Submit a dataset deletion request as a workspace administrator. Confirm the audit event is metadata-only and the dataset and its rows remain present. A request is not proof of deletion.
+- Do not use customer data to test destructive deletion. One-click deletion and backup/log erasure are not enabled.
 
 ### 4. Report brief and evidence review
 
@@ -209,6 +217,10 @@ After each session:
 - [ ] Log product defects without copying customer rows or secrets into GitHub issues.
 - [ ] Ask the customer to remove their own local export from any shared workstation.
 - [ ] Follow the published retention and deletion process; do not promise deletion until it has been verified for the relevant data store and backups.
+
+## Data deletion operator boundary
+
+A deletion request remains pending until an authorized operator follows the documented manual process in [the data lifecycle contract](./packages/sil-v1-intelligence-engine/docs/data-lifecycle.md). Before calling a request complete, the operator must inspect dataset records, import metadata, linked reports, Evidence Passport/version events, source references, local report downloads, backups and any external copies within SIL's control. Keep only the audit evidence that the agreed retention schedule and applicable requirements permit. Do not use an unverified UI status or a database cascade alone as proof of complete erasure.
 
 ## Known blockers before a wider launch
 
