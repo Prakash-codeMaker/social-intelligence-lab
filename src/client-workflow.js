@@ -1,5 +1,23 @@
 const normalizeName = value => String(value ?? "").trim().toLocaleLowerCase("en");
 
+function isValidReportDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function validateReportPeriod(start, end) {
+  const normalizedStart = String(start ?? "").trim();
+  const normalizedEnd = String(end ?? "").trim();
+  if (!isValidReportDate(normalizedStart) || !isValidReportDate(normalizedEnd)) {
+    throw new TypeError("Choose a valid reporting start date and end date.");
+  }
+  if (normalizedStart > normalizedEnd) {
+    throw new RangeError("The reporting window end date cannot precede its start date.");
+  }
+  return { start: normalizedStart, end: normalizedEnd };
+}
+
 export function parseCompetitorNames(value, limit = 8) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
     throw new TypeError("competitor limit must be an integer between 1 and 20");
@@ -336,10 +354,15 @@ export async function runApprovedReportDelivery({
   const snapshotHash = await buildSnapshotHash(report, dataset, result.rows);
   checkpoint();
 
+  const reportingPeriod = report.report_config?.report_period_start || report.report_config?.report_period_end
+    ? validateReportPeriod(report.report_config.report_period_start, report.report_config.report_period_end)
+    : null;
   const insights = buildInsights({
     rows: result.rows,
     metricDefinitions,
-    truncated: result.truncated === true
+    truncated: result.truncated === true,
+    expectedPeriodStart: reportingPeriod?.start || "",
+    expectedPeriodEnd: reportingPeriod?.end || ""
   });
   const readiness = buildAnalystReadinessChecklist({
     rows: result.rows,
