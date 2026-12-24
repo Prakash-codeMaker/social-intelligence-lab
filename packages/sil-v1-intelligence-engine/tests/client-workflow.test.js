@@ -9,6 +9,7 @@ import {
   buildReportReceiptCanonicalText,
   verifyReportHistoryReceiptDigests,
   assertWorkspaceContextMatches,
+  chunkUniqueIds,
   buildCompetitorComparisons,
   buildEvidenceNetwork,
   buildEligibleMonthlyBuckets,
@@ -40,6 +41,17 @@ const base = {
   raw_content_retained: false,
   expires_at: null
 };
+
+test("chunks unique non-empty IDs into bounded, deterministic batches", () => {
+  const ids = Array.from({ length: 205 }, (_, index) => "import-" + String(index).padStart(3, "0"));
+  const chunks = chunkUniqueIds([...ids, ...ids.slice(0, 10), null, undefined, "  "], 100);
+  assert.deepEqual(chunks.map(chunk => chunk.length), [100, 100, 5]);
+  assert.deepEqual(chunks.flat(), ids);
+  assert.equal(new Set(chunks.flat()).size, 205);
+  assert.deepEqual(chunkUniqueIds([], 100), []);
+  assert.throws(() => chunkUniqueIds(ids, 0), /chunkSize must be an integer between 1 and 100/);
+  assert.throws(() => chunkUniqueIds(ids, 101), /chunkSize must be an integer between 1 and 100/);
+});
 
 test("parses competitors, removes duplicates case-insensitively and enforces limits", () => {
   assert.deepEqual(parseCompetitorNames("Northstar, Acme\n northstar ; Beta"), ["Northstar", "Acme", "Beta"]);
