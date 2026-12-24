@@ -2005,7 +2005,10 @@ async function generateReport(reportId) {
   const delivery=await runApprovedReportDelivery({
     context,report,dataset,client,metricDefinitions:state.metrics,
     assertWorkspaceContext,
-    loadRows:requestedDatasetId=>fetchReportRows(requestedDatasetId,10000,report.report_config),
+    loadRows:async requestedDatasetId=>{
+      await assertDatasetNotPendingDeletion(dataset,"generate a report from it",context);
+      return fetchReportRows(requestedDatasetId,10000,report.report_config);
+    },
     loadReviewEvents:(targetReportId,workspaceContext)=>query(neon.from("audit_events")
       .select("audit_event_id,action,metadata,occurred_at")
       .eq("org_id",workspaceContext.orgId).eq("workspace_id",workspaceContext.workspaceId)
@@ -2014,9 +2017,12 @@ async function generateReport(reportId) {
     buildSnapshotHash:buildWorkflowSnapshotHash,
     buildInsights:buildReportInsights,
     buildPassport:buildEvidencePassport,
-    persistPassport:(reportRecord,passport,rows,truncated,workspaceContext)=>
-      persistReportVersion(reportRecord,passport,rows,truncated,workspaceContext),
-    renderArtifact:({report:reportRecord,dataset:datasetRecord,client:clientRecord,rows,truncated,expiredRowsExcluded,passport})=>{
+    persistPassport:async (reportRecord,passport,rows,truncated,workspaceContext)=>{
+      await assertDatasetNotPendingDeletion(dataset,"save a report version for it",workspaceContext);
+      return persistReportVersion(reportRecord,passport,rows,truncated,workspaceContext);
+    },
+    renderArtifact:async ({report:reportRecord,dataset:datasetRecord,client:clientRecord,rows,truncated,expiredRowsExcluded,passport})=>{
+      await assertDatasetNotPendingDeletion(datasetRecord,"render a report for it",context);
       const workflowConfig=reportRecord.report_config||{};
       const competitorComparisons=buildCompetitorComparisons({
         rows,
@@ -2026,7 +2032,8 @@ async function generateReport(reportId) {
       assertWorkspaceContext(context);
       return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons,expiredRowsExcluded);
     },
-    deliverArtifact:(html)=>{
+    deliverArtifact:async (html)=>{
+      await assertDatasetNotPendingDeletion(dataset,"download a report for it",context);
       assertWorkspaceContext(context);
       downloadFile(slugify(report.report_name||"social-intelligence-report")+".html",html,"text/html;charset=utf-8");
     }
@@ -2298,6 +2305,7 @@ async function recordAnalystReview(form) {
   if(notes.length<10||notes.length>2000)throw new Error("Reviewer notes must be between 10 and 2,000 characters.");
   const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
   if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  await assertDatasetNotPendingDeletion(dataset,"record analyst review for it",context);
   const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
   assertWorkspaceContext(context);
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
@@ -2324,6 +2332,8 @@ async function recordAnalystReview(form) {
       snapshotHash
     );
   }
+  assertWorkspaceContext(context);
+  await assertDatasetNotPendingDeletion(dataset,"record analyst review for it",context);
   assertWorkspaceContext(context);
   const reviewEvent=await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
