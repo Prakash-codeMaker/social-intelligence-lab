@@ -832,6 +832,37 @@ function initializeInstantEvidenceCheck() {
     }
   });
   byId("clearEvidenceCheck").addEventListener("click", resetCheck);
+  byId("exportEvidencePack").addEventListener("click", async event => {
+    const button = event.currentTarget;
+    if (!latestAssessment) {
+      setStatus("Run the evidence check before preparing an analyst handoff.", "error");
+      return;
+    }
+    button.disabled = true;
+    const originalLabel = button.textContent;
+    button.textContent = "Preparing package…";
+    try {
+      const pack = await createEvidenceReviewPack(latestAssessment, {
+        decisionQuestion: byId("evidenceDecisionQuestion").value
+      });
+      const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "SIL-evidence-review-pack.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setStatus("Analyst handoff downloaded locally. Review the included aggregate observations and checksum before sharing; no data was uploaded or approved.", "success");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "The analyst handoff could not be prepared.", "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  });
+
   byId("exportEvidenceDiagnostics").addEventListener("click", () => {
     if (!latestAssessment) return;
     const csv = formatEvidenceDiagnosticsCsv(latestAssessment);
