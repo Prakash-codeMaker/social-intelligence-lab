@@ -36,3 +36,39 @@ Report approvals and generated-report audit events are separate from dataset rec
 - Legal hold, subject-access and formal erasure workflows: not implemented.
 
 Do not advertise automatic retention enforcement or certified erasure as a current SIL capability.
+
+## Database-enforcement hardening — 2026-12-25
+
+The database hardening is split into two migrations:
+
+- `migrations/20261225_database_enforced_dataset_lifecycle.sql` contains the first-generation retention and pending-request triggers. These four first-generation triggers are present on the long-lived isolated pilot Neon branch.
+- `migrations/20261225_database_lifecycle_enforcement_hardening.sql` is the second-stage hardening. It makes the database set the import creation/expiry timestamps, protects import linkage and expiry metadata, validates deletion-state transitions, restricts physical deletion to the isolated database operator, requires linked observations/import metadata to be removed before the dataset row, and adds only the browser workflow's required column-level UPDATE grants.
+
+### Disposable Neon verification
+
+The second-stage migration was applied to a disposable branch cloned from the isolated pilot branch: `sil-lifecycle-test-20261225`. No production or customer data was present. The following live PostgreSQL checks passed:
+
+- A caller-supplied future creation timestamp and long expiry were replaced by database time plus the configured retention period.
+- A record with an expiry that did not exactly match its import batch was rejected.
+- A dataset without a valid retention policy could not accept an import.
+- A non-admin could not configure retention or request dataset deletion.
+- A pending request blocked import and observation inserts.
+- A deletion cancellation had to reference the actual pending request and include the manual workflow metadata.
+- An authenticated user could not manufacture a completed event or directly delete observations.
+- A database operator could remove the rows/import metadata and then the dataset only while a request was pending; the completion event was accepted only after those objects were absent and the operator attested that backup/external-copy review was complete.
+- The ordinary import-status updates used by the Agency Desk continued to work under the new column-level grants.
+
+The browser now takes the exact expiry string returned by the database and applies it to every inserted observation. It deliberately does not round the timestamp through JavaScript's millisecond-precision `Date.toISOString()`.
+
+### Long-lived pilot branch status
+
+The hardening migration has **not** been applied to the long-lived `sil-agency-desk-pilot` branch. Its first-generation triggers remain in place, and its dataset, import and observation tables were verified empty during this review. The authenticated role currently lacks UPDATE privileges on the dataset `methodology` column and the import-status columns; the second-stage migration grants only those columns and retains the existing RLS policies. Apply the second-stage migration to the long-lived pilot branch only through the authorized deployment path, then repeat the live acceptance checks before inviting an agency.
+
+This verification does not constitute a production release, a customer pilot, or proof that all external copies/backups have been erased. The completion event is an operator attestation after a manual review; backup/object-storage deletion remains outside the automated database checks.
+
+### Remaining capability boundary
+
+- Automatic expiry purge: not enabled.
+- Automatic backup, log, object-storage or external-copy erasure: not implemented or verified.
+- Certified erasure or legal-compliance certification: not claimed.
+- The disposable test branch is temporary and must be removed after verification.
