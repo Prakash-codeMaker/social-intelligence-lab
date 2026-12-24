@@ -173,11 +173,11 @@ $("runPreflight").addEventListener("click", () => {
   if (open) showToast("Sample checks are illustrative. Your own CSV is checked locally before import.");
 });
 $("downloadCsv").addEventListener("click", downloadSampleCsv);
-$("openReport").addEventListener("click", () => {
+$("openReport").addEventListener("click", (event) => {
   openSampleReport(event.currentTarget);
   showToast("This sample report is fictional. Its review state is illustrative, not an approval.");
 });
-$("reviewSample").addEventListener("click", () => {
+$("reviewSample").addEventListener("click", (event) => {
   openSampleReport(event.currentTarget);
   showToast("The report preview shows the review context. No approval is recorded in this public demo.");
 });

@@ -57,3 +57,66 @@
 @media(max-width:1050px){.pricing-layout{grid-template-columns:1fr}.value-calculator{display:grid;grid-template-columns:1fr 1fr;column-gap:22px;align-items:start}.value-calculator h3,.value-calculator>p:not(.calculator-disclaimer){grid-column:1}.calculator-fields,.calculator-result{grid-column:2}.calculator-kicker{grid-column:1/-1}.calculator-fields{grid-row:2/4}.calculator-result{margin-top:0}.calculator-disclaimer{grid-column:1/-1}}
 @media(max-width:780px){.deliverables-grid{grid-template-columns:1fr 1fr}.deliverable-card:last-child{grid-column:1/-1}.pricing-heading{display:block}.pricing-heading>p{margin-top:15px}.pricing-layout{grid-template-columns:1fr}.plans-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.deliverables-grid{grid-template-columns:1fr}.deliverable-card:last-child{grid-column:auto}.deliverable-card{min-height:0;padding:18px}.deliverable-icon{margin:11px 0}.pricing-heading h2{font-size:42px}.plans-grid{grid-template-columns:1fr}.plan-card{padding:20px}.plan-summary{min-height:0}.value-calculator{display:flex}.pricing-honesty{align-items:flex-start;flex-wrap:wrap}.pricing-honesty>a{margin-left:37px}}
+
+/* 2026 public-site quality layer — clearer hierarchy and usable controls. */
+:root{
+  --sil-ink:#20372a;
+  --sil-body:#586b5d;
+  --sil-muted:#758477;
+  --sil-border:#dce4d8;
+  --sil-focus:#4d7048;
+}
+body{font-size:15px;line-height:1.65;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+.site-header{box-shadow:0 1px 0 #203b2b08}
+.site-header .nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 5px;font-size:12px}
+.header-cta{min-height:44px;align-items:center;justify-content:center}
+.hero-copy h1{line-height:1.02}
+.hero-lead{max-width:620px;font-size:16px;line-height:1.7;color:#5e7162}
+.hero-actions{gap:14px}
+.hero-actions .button,.hero-actions .text-link{min-height:48px;display:inline-flex;align-items:center}
+.hero-proof b{font-size:13px}
+.hero-proof small{font-size:11px;line-height:1.5}
+.trust-lead{font-size:9px}
+.trust-row>span:not(.trust-lead){font-size:11px}
+.section-heading p{font-size:14px;line-height:1.7;color:#617366;max-width:720px}
+.workspace-content h3{font-size:30px}
+.workspace-content>p:not(.workspace-kicker){font-size:14px;line-height:1.7}
+.workspace-content li{font-size:12px;line-height:1.6}
+.card-link{min-height:44px;display:inline-flex;align-items:center}
+.standard-copy>p:not(.eyebrow){font-size:14px;line-height:1.75}
+.principle-grid p{font-size:12px;line-height:1.65}
+.deliverable-card p{font-size:13px;line-height:1.7}
+.deliverable-meta{font-size:10px}
+.plan-label{font-size:9px}
+.plan-state{font-size:8px}
+.plan-summary{font-size:12px;line-height:1.65}
+.plan-card li{font-size:11px;line-height:1.6}
+.plan-button{min-height:46px;font-size:12px}
+.calculator-fields label{font-size:10px}
+.calculator-fields input{height:44px;font-size:14px}
+.calculator-result>span{font-size:10px}
+.calculator-result>strong{font-size:32px}
+.calculator-disclaimer{font-size:10px;line-height:1.6}
+.pricing-honesty strong{font-size:12px}
+.pricing-honesty p{font-size:11px;line-height:1.6}
+.pricing-honesty>a{min-height:40px;display:inline-flex;align-items:center;font-size:11px}
+.site-header a:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:3px solid var(--sil-focus);outline-offset:3px;box-shadow:0 0 0 5px #4d70481c
+}
+::selection{background:#dce8ba;color:#20372a}
+@media(max-width:780px){
+ .site-header .nav a{min-height:42px}
+ .hero-lead{font-size:15px}
+ .section-heading p{font-size:13px}
+ .workspace-content>p:not(.workspace-kicker){font-size:13px}
+ .deliverable-card p{font-size:12px}
+}
+@media(max-width:560px){
+ .hero-actions{align-items:stretch}
+ .hero-actions .button,.hero-actions .text-link{min-height:46px}
+ .plan-summary{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto!important}
+ .hero-photo img,.hero-scene,.scene-prism,.scene-orbit,.standard-image>img,.detail-photo-card{animation:none!important;transition:none!important;transform:none!important}
+}

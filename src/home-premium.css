@@ -44,4 +44,11 @@
 @media(max-width:780px){.hero-scene{width:180px;height:180px;top:22%;right:9%}.scene-prism{width:68px;height:88px}.hero-float-card{top:18px;right:15px;width:210px;padding:12px 13px}.detail-photo-card{width:160px;left:12px;bottom:13px}.detail-photo-card img{height:72px}}
 @media(max-width:520px){.hero-scene{width:135px;height:135px;top:18%;right:3%}.scene-prism{width:52px;height:69px}.orbit-b{inset:0 25px}.orbit-c{inset:26px -3px}.hero-float-card{top:13px;right:10px;width:182px;padding:10px 11px}.hero-float-card>strong{font-size:16px;margin:7px 0}.float-card-line{padding:4px 0;font-size:7px}.float-card-line b{font-size:7px}.float-card-foot{font-size:6px}.photo-credit{right:11px;bottom:11px;font-size:6px}.photo-label{left:12px;bottom:11px;font-size:7px}.detail-photo-card{width:130px;padding:5px 5px 7px;left:9px;bottom:9px}.detail-photo-card img{height:59px}.detail-photo-card>span{font-size:6px;padding-top:5px}}
 @media(prefers-reduced-motion:reduce){.hero-photo img{animation:none;transform:none}.scene-prism,.scene-orbit{animation:none}.hero-float-card{animation:none;opacity:1;transform:none}}
-Ci8qIENvbXBvc2l0aW9uIHR1bmluZzoga2VlcCB0aGUgY3J5c3RhbCBkaXN0aW5jdCBmcm9tIHRoZSBmbG9hdGluZyByZXBvcnQgY2FyZC4gKi8KLmhlcm8tc2NlbmV7dG9wOjI1JTtyaWdodDoyMiV9Ci5oZXJvLWZsb2F0LWNhcmR7dG9wOmF1dG87cmlnaHQ6MjBweDtib3R0b206NjJweH0KQG1lZGlhKG1heC13aWR0aDo3ODBweCl7Lmhlcm8tc2NlbmV7dG9wOjI4JTtyaWdodDoyMiV9Lmhlcm8tZmxvYXQtY2FyZHt0b3A6YXV0bztyaWdodDoxNHB4O2JvdHRvbTo1NHB4fX0KQG1lZGlhKG1heC13aWR0aDo1MjBweCl7Lmhlcm8tc2NlbmV7dG9wOjM1JTtyaWdodDo4JX0uaGVyby1mbG9hdC1jYXJke3RvcDoxMnB4O3JpZ2h0OjEwcHg7Ym90dG9tOmF1dG99fQo=
+/* Composition tuning: keep the crystal distinct from the floating report card. */
+.hero-scene{top:25%;right:22%}
+.hero-float-card{top:auto;right:20px;bottom:62px}
+@media(max-width:780px){.hero-scene{top:28%;right:22%}.hero-float-card{top:auto;right:14px;bottom:54px}}
+@media(max-width:520px){.hero-scene{top:35%;right:8%}.hero-float-card{top:12px;right:10px;bottom:auto}}
+
+/* 2026 homepage motion safety and visual cleanup */
+@media(prefers-reduced-motion:reduce){.hero-photo{transform:none!important}.standard-image>img{transform:none!important}.detail-photo-card{transform:none!important}}
