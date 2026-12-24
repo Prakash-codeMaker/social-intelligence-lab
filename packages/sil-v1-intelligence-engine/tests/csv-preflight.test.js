@@ -175,7 +175,7 @@ test("preserves source collection context from an analyst handoff without granti
   const input = [
     "platform,entity_type,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,source_reference,collection_method,source_record_number,source_permitted_uses_note",
     "instagram,other,Northstar,post_views,42,views,2026-12-01,2026-12-07,account_total,https://example.test/export/1,platform_export,7,client_report"
-  ].join("\\n");
+  ].join("\n");
   const result = await prepareCsvImport(input, dataset, {
     metrics,
     organization,
