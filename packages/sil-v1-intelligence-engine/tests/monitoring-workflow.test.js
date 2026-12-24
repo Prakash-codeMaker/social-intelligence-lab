@@ -255,7 +255,7 @@ test("workspace context changes never leave data from the previous workspace vis
   const agency = await read("src/agency.js");
   assert.match(agency, /function renderWorkspaceLoadError\(\)/);
   assert.match(agency, /state\.clients=\[\]; state\.datasets=\[\]; state\.metrics=\[\]/);
-  assert.match(agency, /state\.monitorEvents=\[\]; state\.monitorMembers=\[\]; state\.reportEvents=\[\]; state\.currentMemberRole=""/);
+  assert.match(agency, /state\\.monitorEvents=\\[\\]; state\\.monitorMembers=\\[\\]; state\\.reportEvents=\\[\\]; state\\.lifecycleEvents=\\[\\]; state\\.currentMemberRole=""/);
   assert.match(agency, /Nothing from another workspace will be shown here/);
   assert.match(agency, /data-action="retry-workspace-load"/);
   assert.match(agency, /if\(loadSequence===workspaceLoadSequence\) renderWorkspaceLoadError\(\)/);
