@@ -366,7 +366,9 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(persistenceBlock, /neon\.rpc\("append_report_passport_version"/);
   assert.match(persistenceBlock, /assertWorkspaceContext\(context\)[\s\S]*?state\.reportEvents\.unshift\(inserted\)/);
   assert.match(persistenceBlock, /metadata\.research_dossier_id!==passport\.passport_id/);
-  assert.match(agency, /for\(const importIdChunk of chunkUniqueIds\(rows\.map\(row=>row\.import_id\),100\)\)/);
+  assert.match(agency, /for\(const importIdChunk of referencedImportIdChunks\)/);
   assert.match(agency, /\.in\("import_id",importIdChunk\)/);
+  assert.match(agency, /findMissingIds\(referencedImportIdChunks\.flat\(\),imports\.map\(batch=>batch\.import_id\)\)/);
+  assert.match(agency, /referenced_batches:referencedImportIdChunks\.reduce/);
   assert.doesNotMatch(agency, /dataset_id,dataset\.dataset_id\)\.order\("created_at",\{ascending:false\}\)\.limit\(100\)/);
 });
