@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
+import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -31,6 +32,8 @@ const state = {
 };
 const $ = (id) => document.getElementById(id);
 let activeCsvPreflight = null;
+let activeEvidencePackPreflight = null;
+let evidencePackSequence = 0;
 let csvPreflightSequence = 0;
 let workspaceLoadSequence = 0;
 let workspaceSelectionSequence = 0;
@@ -279,6 +282,7 @@ async function createOrganizationAndWorkspace(form) {
 }
 function navTo(tab) {
   activeCsvPreflight=null;csvPreflightSequence++;
+  activeEvidencePackPreflight=null;evidencePackSequence++;
   state.tab=tab;
   document.querySelectorAll(".ag-nav-item").forEach(btn=>btn.classList.toggle("active",btn.dataset.tab===tab));
   renderWorkspace();
@@ -397,7 +401,7 @@ function renderDataStudio() {
         ${state.datasets.length?'<form id="importForm"><label class="ag-field">Target dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><div class="ag-field"><label for="csvImportFile">CSV file</label><div class="ag-drop"><input id="csvImportFile" type="file" name="file" accept=".csv,text/csv" required><div class="ag-help" style="margin-top:8px">Choose a file to run a local preflight. Nothing is imported until you review and confirm.</div></div></div><div id="csvPreflight" class="ag-csv-preflight" hidden aria-live="polite"></div><div class="ag-form-actions"><button class="ag-text-button" type="button" data-action="download-template">Download CSV template ↓</button><button class="ag-button ag-button-primary" id="importSubmitButton" type="submit" disabled>Review a CSV first</button></div></form>':empty("Create a dataset first","Once you create a dataset, this panel will let you import an aggregate CSV.")}
       </div>
     </div>
-    <div class="ag-section-card"><div class="ag-section-title"><h4>Datasets</h4><small>${state.datasets.length} collections</small></div>
+${packCard}    <div class="ag-section-card"><div class="ag-section-title"><h4>Datasets</h4><small>${state.datasets.length} collections</small></div>
       ${dsRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Dataset</th><th>Client</th><th>Created</th><th>Action</th></tr></thead><tbody>'+dsRows+'</tbody></table></div>':empty("No datasets yet","Create a customer-owned dataset before importing metrics.")}
     </div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Import history</h4><small>${state.imports.length} recent jobs</small></div>
@@ -1150,25 +1154,129 @@ document.addEventListener("click",event=>{
   });
 });
 document.addEventListener("change",event=>{
+  const packForm=event.target.closest("#evidencePackForm");
+  if(packForm){
+    if(event.target.matches('input[type="file"][name="file"]')||event.target.matches('select[name="dataset_id"]')){previewEvidencePackSelection(packForm);return;}
+    if(event.target.id==="evidencePackReviewConfirmed")updateEvidencePackReviewButton(packForm);
+    return;
+  }
   const form=event.target.closest("#importForm");if(!form)return;
   if(event.target.matches('input[type="file"][name="file"]')||event.target.matches('select[name="dataset_id"]')){previewCsvSelection(form);return;}
   if(event.target.id==="importReviewConfirmed")updateImportReviewButton(form);
 });
+function updateEvidencePackReviewButton(form) {
+  const button=form?.querySelector("#evidencePackSubmitButton");
+  const check=form?.querySelector("#evidencePackReviewConfirmed");
+  const ready=Boolean(activeEvidencePackPreflight&&activeEvidencePackPreflight.review.prepared.length>0);
+  if(button){
+    button.disabled=!(ready&&check?.checked);
+    button.textContent=ready?(check?.checked?"Import reviewed observations":"Confirm review to continue"):(activeEvidencePackPreflight?"No importable observations":"Verify the handoff first");
+  }
+}
+function renderEvidencePackPreflight(preflight) {
+  const review=preflight.review,pack=preflight.verified.pack;
+  const stats=review.stats||{};
+  const errors=review.errors||[];
+  const usable=review.prepared.length;
+  const tiles=[
+    ["PACK OBSERVATIONS",preflight.verified.observations.length],
+    ["WORKSPACE-VALID",usable],
+    ["DUPLICATES",review.duplicateRowsInFile],
+    ["REJECTED",errors.length]
+  ];
+  const tileHtml=tiles.map(([label,value])=>'<div class="ag-preflight-stat"><span>'+esc(label)+'</span><b>'+Number(value||0)+'</b></div>').join("");
+  const sample=(stats.previewRows||[]).slice(0,5).map(row=>
+    '<tr><td>'+esc(row.platform)+'</td><td>'+esc(row.entity)+'</td><td>'+esc(row.metric)+'</td><td>'+esc(row.value)+' '+esc(row.unit)+'</td><td>'+esc(row.period)+'</td></tr>'
+  ).join("");
+  const issueHtml=errors.length
+    ?'<div class="ag-preflight-alert hold"><b>'+errors.length+' record(s) need workspace-specific correction</b><span>'+errors.slice(0,8).map(esc).join("<br>")+'</span></div>'
+    :'<div class="ag-preflight-alert"><b>Workspace preflight passed</b><span>Every accepted handoff observation passed the current workspace metric dictionary and required import checks.</span></div>';
+  const sourceDiagnostics=preflight.verified.recordDiagnostics.length;
+  return '<div class="ag-preflight-summary"><div class="ag-preflight-heading"><div><b>Checksum verified · schema recognized</b><small>'+esc(pack.schema_version)+' · SHA-256 '+esc(preflight.verified.digest.slice(0,16))+'…</small></div><span class="ag-pill">LOCAL CHECK</span></div>'+
+    (preflight.verified.decisionQuestion?'<div class="ag-preflight-decision"><b>Decision question</b><p>'+esc(preflight.verified.decisionQuestion)+'</p></div>':'')+
+    '<div class="ag-preflight-stats">'+tileHtml+'</div>'+
+    '<p class="ag-preflight-note">Source handoff contains '+sourceDiagnostics+' value-free record diagnostic(s). Only accepted aggregate observations are mapped into the selected dataset. The package is not an approval, and this import does not create a report.</p>'+
+    (sample?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Period</th></tr></thead><tbody>'+sample+'</tbody></table></div>':'')+
+    issueHtml+
+    (usable?'<label class="ag-preflight-confirm"><input type="checkbox" id="evidencePackReviewConfirmed"><span><b>I reviewed the handoff, its target dataset and the workspace-specific preflight. I am authorized to import these aggregate observations.</b><small>Imported permissions remain limited to workspace analysis. An analyst must separately review evidence and approve any client report.</small></span></label>':'<div class="ag-preflight-alert hold"><b>No importable observations</b><span>Choose a compatible target dataset or resolve the source data before importing.</span></div>')+
+    '<div class="ag-form-actions"><span class="ag-help">No database write has occurred yet.</span><button class="ag-button ag-button-primary" id="evidencePackSubmitButton" type="submit" disabled>Verify the handoff first</button></div></div>';
+}
+async function previewEvidencePackSelection(form) {
+  const panel=form.querySelector("#evidencePackPreflight");
+  const button=form.querySelector("#evidencePackSubmitButton");
+  const file=form.querySelector('input[type="file"][name="file"]')?.files?.[0];
+  const datasetId=String(form.querySelector('select[name="dataset_id"]')?.value||"");
+  const requestId=++evidencePackSequence;
+  const context=captureWorkspaceContext();
+  activeEvidencePackPreflight=null;
+  if(button)button.disabled=true;
+  if(!panel)return;
+  if(!file){panel.hidden=true;panel.innerHTML="";return;}
+  panel.hidden=false;
+  panel.innerHTML='<div class="ag-preflight-loading">Reading and verifying the analyst handoff locally…</div>';
+  try {
+    if(!file.name.toLowerCase().endsWith(".json")&&file.type!=="application/json")throw new Error("Choose a SIL Evidence Review Pack .json file.");
+    if(file.size>5*1024*1024)throw new Error("Analyst handoff files are limited to 5 MB.");
+    const dataset=state.datasets.find(item=>item.dataset_id===datasetId);
+    if(!dataset)throw new Error("Choose a target dataset before reviewing the handoff.");
+    if(dataset.org_id&&dataset.org_id!==context.orgId)throw new Error("The target dataset is outside the active organization.");
+    if(dataset.workspace_id&&dataset.workspace_id!==context.workspaceId)throw new Error("The target dataset is outside the active workspace.");
+    const originalJson=await file.text();
+    const verified=await verifyEvidenceReviewPack(originalJson);
+    const csvText=evidenceReviewPackToCsv(verified);
+    const review=await prepareCsvImport(csvText,dataset,{
+      metrics:state.metrics,
+      organization:state.organization,
+      workspace:state.workspace
+    });
+    const fileHash=await sha256(originalJson);
+    if(requestId!==evidencePackSequence||!form.isConnected||
+       form.querySelector('input[type="file"][name="file"]')?.files?.[0]!==file||
+       String(form.querySelector('select[name="dataset_id"]')?.value||"")!==datasetId)return;
+    assertWorkspaceContext(context);
+    activeEvidencePackPreflight={
+      file,datasetId,originalCsvText:originalJson,csvText,review,verified,
+      fileHash,workspaceContext:context,fileFormat:"json",
+      sourceHandoff:{
+        schema_version:verified.pack.schema_version,
+        integrity_sha256:verified.digest,
+        generated_at:verified.pack.generated_at,
+        decision_question:verified.decisionQuestion||null,
+        source_observation_count:verified.observations.length,
+        source_record_diagnostic_count:verified.recordDiagnostics.length,
+        analyst_review_required:true,
+        source_authenticity:"not_verified",
+        legal_permission:"not_verified",
+        permitted_use_note_is_authorization:false
+      }
+    };
+    panel.innerHTML=renderEvidencePackPreflight(activeEvidencePackPreflight);
+    updateEvidencePackReviewButton(form);
+  } catch(error) {
+    if(requestId!==evidencePackSequence||!form.isConnected)return;
+    activeEvidencePackPreflight=null;
+    panel.innerHTML='<div class="ag-preflight-alert hold"><b>Handoff could not be verified</b><span>'+esc(error.message||"Check the JSON file and try again.")+'</span></div><p class="ag-preflight-note">Nothing has been uploaded or imported. Select a valid, unchanged SIL handoff and review it again.</p>';
+    if(button){button.disabled=true;button.textContent="Fix the handoff to continue";}
+  }
+}
 async function importCSV(form,preflight) {
   const fd=new FormData(form), datasetId=String(fd.get("dataset_id")||"");
   const file=fd.get("file");
-  if(!file||!file.name) throw new Error("Choose a CSV file.");
-  if(file.size>5*1024*1024) throw new Error("CSV files are limited to 5 MB in this beta.");
-  const originalCsvText=await file.text();
+  if(!file||!file.name) throw new Error("Choose a CSV or analyst handoff file.");
+  if(file.size>5*1024*1024) throw new Error("Import files are limited to 5 MB.");
+  const originalFileText=await file.text();
   const dataset=state.datasets.find(x=>x.dataset_id===datasetId);
   if(!dataset) throw new Error("Select a valid dataset.");
-  if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||preflight.originalCsvText!==originalCsvText)throw new Error("The selected file or dataset changed after review. Please run the preflight again.");
+  if(!preflight||preflight.file!==file||preflight.datasetId!==datasetId||preflight.originalCsvText!==originalFileText)throw new Error("The selected file or dataset changed after review. Please run the preflight again.");
+  if(preflight.workspaceContext)assertWorkspaceContext(preflight.workspaceContext);
   const csvText=preflight.csvText;
   const {rawRows,prepared,errors,duplicateRowsInFile}=preflight.review;
-  const importHash=await sha256(csvText);
+  const importHash=preflight.fileHash||await sha256(csvText);
   const validRowsBeforeDatabaseCheck=prepared.length+duplicateRowsInFile;
+  const importWorkspaceContext=preflight.workspaceContext||captureWorkspaceContext();
   const alreadyPresent=new Set();
   for(let i=0;i<prepared.length;i+=100){
+    assertWorkspaceContext(importWorkspaceContext);
     const fingerprints=prepared.slice(i,i+100).map(record=>record.record_fingerprint);
     const existing=await query(neon.from("dataset_records").select("record_fingerprint").eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
     for(const record of existing) alreadyPresent.add(record.record_fingerprint);
@@ -1180,7 +1288,7 @@ async function importCSV(form,preflight) {
   const importRow=await query(neon.from("dataset_imports").insert({
     org_id:state.organization.org_id,workspace_id:state.workspace.workspace_id,
     client_id:dataset.client_id||null,dataset_id:dataset.dataset_id,created_by:state.user.id,
-    file_name:file.name.slice(0,240),file_sha256:importHash,file_format:"csv",
+    file_name:file.name.slice(0,240),file_sha256:importHash,file_format:preflight.fileFormat||"csv",
     import_status:"queued",total_rows:rawRows.length,imported_rows:0,rejected_rows:errors.length,
     validation_report:{
       valid_rows:validRowsBeforeDatabaseCheck,
@@ -1190,7 +1298,8 @@ async function importCSV(form,preflight) {
       duplicate_rows_skipped:duplicateRowsSkipped,
       rejected_rows:errors.length,
       preview_errors:errors.slice(0,20),
-      raw_csv_not_stored:true
+      raw_csv_not_stored:true,
+      ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
     }
   }).select("*").single());
   if(!prepared.length){
@@ -1215,6 +1324,7 @@ async function importCSV(form,preflight) {
   let imported=0;
   try {
     for(let i=0;i<prepared.length;i+=100){
+      assertWorkspaceContext(importWorkspaceContext);
       const batch=prepared.slice(i,i+100).map(r=>({...r,import_id:importRow.import_id}));
       const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
       imported+=inserted.length;
@@ -1246,8 +1356,9 @@ async function importCSV(form,preflight) {
     }).eq("import_id",importRow.import_id);
     throw new Error("Import stopped after "+imported+" rows: "+error.message);
   }
+  assertWorkspaceContext(importWorkspaceContext);
   await loadWorkspace(); navTo("data");
-  toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows rejected.");
+  toast("Imported "+imported+" new records. "+duplicateRowsSkipped+" duplicates skipped; "+errors.length+" invalid rows rejected. Analyst review is still required before any client report.");
 }
 function downloadTemplate() {
   const header="platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference";
@@ -2031,7 +2142,7 @@ function handleClick(event) {
 document.addEventListener("click",handleClick);
 document.addEventListener("submit",async event=>{
   const form=event.target;
-  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
+  if(!["authForm","otpForm","setupForm","clientForm","datasetForm","importForm","evidencePackForm","reportForm","monitorRuleForm","monitorStagingBridgeForm","analystReviewForm","outcomeForm"].includes(form.id)&&!form.dataset.monitoringForm)return;
   event.preventDefault();
   try {
     if(form.id==="authForm") {
@@ -2072,6 +2183,17 @@ document.addEventListener("submit",async event=>{
       setBusy(btn,true,"Importing reviewed rows...");
       await importCSV(form,activeCsvPreflight);
       activeCsvPreflight=null;
+      setBusy(btn,false);
+    } else if(form.id==="evidencePackForm") {
+      const btn=form.querySelector("#evidencePackSubmitButton");
+      const file=form.querySelector('input[type="file"][name="file"]')?.files?.[0];
+      const datasetId=String(form.querySelector('select[name="dataset_id"]')?.value||"");
+      if(!activeEvidencePackPreflight||activeEvidencePackPreflight.file!==file||activeEvidencePackPreflight.datasetId!==datasetId)throw new Error("Select and verify an analyst handoff before importing.");
+      if(!form.querySelector("#evidencePackReviewConfirmed")?.checked)throw new Error("Confirm that you reviewed the handoff, target dataset and import permission.");
+      assertWorkspaceContext(activeEvidencePackPreflight.workspaceContext);
+      setBusy(btn,true,"Importing verified observations…");
+      await importCSV(form,activeEvidencePackPreflight);
+      activeEvidencePackPreflight=null;evidencePackSequence++;
       setBusy(btn,false);
     } else if(form.id==="reportForm") await createReport(form);
     else if(form.id==="monitorRuleForm") await createMonitoringRule(form);
