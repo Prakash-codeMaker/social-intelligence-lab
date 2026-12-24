@@ -247,8 +247,9 @@ test("Agency Desk uses the database-returned import expiry for every observation
   const end = agency.indexOf("function downloadTemplate()", start);
   assert.ok(start >= 0 && end > start);
   const block = agency.slice(start, end);
-  assert.match(block, /new Date\(importRow\.retention_expires_at\|\|""\)/);
-  assert.match(block, /persistedRetentionExpiresAt=persistedExpiry\.toISOString\(\)/);
+  assert.match(block, /String\(importRow\.retention_expires_at\|\|""\)/);
+  assert.match(block, /Date\.parse\(persistedRetentionExpiresAt\)/);
+  assert.doesNotMatch(block, /persistedExpiry\.toISOString\(\)/);
   assert.match(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),persistedRetentionExpiresAt\)/);
   assert.doesNotMatch(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),retentionExpiresAt\)/);
 });
