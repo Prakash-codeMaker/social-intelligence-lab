@@ -9,7 +9,7 @@ This record tracks the isolated technical environment for the invitation-only, m
 
 - Pilot source branch: `pilot/sil-agency-desk-isolated`
 - Pull request: [#11 — Isolated Agency Desk pilot preview](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/11)
-- Scope: pilot-only Auth/Data API endpoints; controlled-pilot presentation; explicit report-window dates; report-scoped observation queries; entity-specific monthly evidence coverage; report/Evidence Passport period metadata; and customer-controlled dataset portability (complete CSV plus checksummed JSON archive with local verification). The source and static preview application, portability helper and verifier copies are kept in parity.
+- Scope: pilot-only Auth/Data API endpoints; controlled-pilot presentation; explicit report-window dates; report-scoped observation queries; entity-specific monthly evidence coverage; report/Evidence Passport period metadata; customer-controlled dataset portability; dataset retention policy capture for future imports; expiry metadata on new observations/import batches; expired-observation exclusion from report snapshots; and metadata-only deletion requests for manual operator review. The source and static preview application, portability/lifecycle helpers and verifier copies are kept in parity.
 - The monitoring bridge remains disabled. No live social connectors, scheduler, notifications, billing or production rewrites were enabled.
 - The existing `feature/sil-v1-intelligence-engine` UI deployment must not be used for the customer pilot: its deployed `agency.js` still points to the separate Neon branch named `production`.
 
