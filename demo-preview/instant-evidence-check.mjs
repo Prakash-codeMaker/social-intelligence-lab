@@ -201,6 +201,7 @@ export function assessEvidenceCsv(parsed, mapping) {
 
   const acceptedByKey = new Map();
   const conflictedKeys = new Set();
+  const duplicateRecordsByKey = new Map();
   let rejectedRows = 0;
   let duplicateRows = 0;
   let conflictingDuplicateRows = 0;
@@ -308,8 +309,10 @@ export function assessEvidenceCsv(parsed, mapping) {
     }
     if (acceptedByKey.has(duplicateKey)) {
       const previous = acceptedByKey.get(duplicateKey);
+      const relatedRecordNumbers = duplicateRecordsByKey.get(duplicateKey) ?? [previous.recordNumber];
       if (previous.value === normalized.value) {
         duplicateRows += 1;
+        duplicateRecordsByKey.set(duplicateKey, [...relatedRecordNumbers, recordNumber]);
         addDiagnostic({
           recordNumber,
           status: "duplicate",
@@ -318,13 +321,19 @@ export function assessEvidenceCsv(parsed, mapping) {
       } else {
         acceptedByKey.delete(duplicateKey);
         conflictedKeys.add(duplicateKey);
-        rejectedRows += 2;
-        conflictingDuplicateRows += 2;
+        const conflictCount = relatedRecordNumbers.length + 1;
+        rejectedRows += conflictCount;
+        conflictingDuplicateRows += conflictCount;
+        duplicateRows -= Math.max(0, relatedRecordNumbers.length - 1);
         conflictingDuplicateGroups += 1;
-        const previousDiagnostic = diagnosticByRecord.get(previous.recordNumber);
-        if (previousDiagnostic) {
-          previousDiagnostic.status = "conflicting_duplicate";
-          previousDiagnostic.issues.push(conflictIssue);
+        for (const relatedRecordNumber of relatedRecordNumbers) {
+          const relatedDiagnostic = diagnosticByRecord.get(relatedRecordNumber);
+          if (relatedDiagnostic) {
+            relatedDiagnostic.status = "conflicting_duplicate";
+            if (!relatedDiagnostic.issues.some(issue => issue.code === "CONFLICTING_DUPLICATE")) {
+              relatedDiagnostic.issues.push(conflictIssue);
+            }
+          }
         }
         addDiagnostic({ recordNumber, status: "conflicting_duplicate", issues: [...rowIssues, conflictIssue] });
       }
