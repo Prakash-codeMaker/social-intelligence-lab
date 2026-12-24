@@ -196,9 +196,19 @@
                 <div class="evidence-result-section"><b>Potentially comparable time series</b><p>Counted only when entity, platform, metric, unit, scope and collection method match across at least two periods.</p><div id="evidenceSeriesList" class="evidence-series-list"></div></div>
                 <div class="evidence-result-section"><b>Checks requiring attention</b><div id="evidenceIssueList" class="evidence-issue-list"></div></div>
               </div>
+              <section class="evidence-row-diagnostics" aria-labelledby="evidenceRowDiagnosticsHeading">
+                <div class="evidence-row-diagnostics-heading">
+                  <b id="evidenceRowDiagnosticsHeading">Record-level corrections</b>
+                  <p>Shows record numbers and fixes only. Uploaded cell values are never included in this checklist.</p>
+                </div>
+                <div id="evidenceRowDiagnostics" class="evidence-row-diagnostics-list"></div>
+              </section>
               <div class="evidence-result-footer">
                 <p>This is a structural and metadata check, not source verification, legal approval, statistical validation or a client report. A real report still requires an authorized analyst to inspect the underlying evidence.</p>
-                <button class="secondary-button" id="exportEvidenceSummary" type="button">Download check summary (.md) ↓</button>
+                <div class="evidence-result-actions">
+                  <button class="secondary-button" id="exportEvidenceDiagnostics" type="button">Download correction checklist (.csv) ↓</button>
+                  <button class="secondary-button" id="exportEvidenceSummary" type="button">Download check summary (.md) ↓</button>
+                </div>
               </div>
             </section>
           </section>
