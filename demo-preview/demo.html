@@ -8,6 +8,7 @@
   <title>Explore SIL · Interactive Demo</title>
   <link rel="stylesheet" href="/demo.css">
   <script type="module" src="/demo.js"></script>
+  <script type="module" src="/instant-evidence-check.mjs"></script>
 </head>
 <body>
   <a class="skip-link" href="#demoMain">Skip to workspace</a>
@@ -143,6 +144,80 @@
           <div class="data-flow">
             <div><span>01</span><b>Upload</b><small>Customer-owned export</small></div><i>→</i><div><span>02</span><b>Validate</b><small>Dates, units, duplicates</small></div><i>→</i><div><span>03</span><b>Normalize</b><small>Metric dictionary</small></div><i>→</i><div><span>04</span><b>Trace</b><small>Source and rights context</small></div>
           </div>
+          <section class="surface instant-check-panel" aria-labelledby="instantEvidenceHeading">
+            <div class="surface-heading">
+              <div>
+                <span class="eyebrow">TRY SIL WITH YOUR OWN DATA</span>
+                <h3 id="instantEvidenceHeading">Instant Evidence Check</h3>
+                <p>Assess one authorized, anonymized aggregate CSV before building a report.</p>
+              </div>
+              <span class="tag tag-context">NO SIGN-UP · LOCAL ONLY</span>
+            </div>
+            <div class="evidence-intro-grid">
+              <div class="evidence-intro-copy">
+                <b>Get a useful answer before setting up a workspace.</b>
+                <p>Choose a focused export from a client reporting tool. SIL checks the selected columns, duplicate observations, periods, units and evidence metadata in this browser.</p>
+              </div>
+              <div class="evidence-privacy-note">
+                <span aria-hidden="true">⌑</span>
+                <div><b>Your file stays in this browser</b><small>No server upload, account creation or persistent storage. Reset the check to clear the preview from this page.</small></div>
+              </div>
+            </div>
+            <div class="evidence-question-card">
+              <label for="evidenceDecisionQuestion">What decision should this evidence help the analyst answer? <span>Optional</span></label>
+              <textarea id="evidenceDecisionQuestion" rows="2" maxlength="500" placeholder="Example: Which content format should the client test next month?"></textarea>
+              <small>Included only in the analyst handoff package downloaded to this device. Avoid personal or confidential details.</small>
+            </div>
+            <div class="evidence-upload-row">
+              <label class="evidence-file-picker" for="evidenceCsvFile">
+                <span class="evidence-upload-icon" aria-hidden="true">↑</span>
+                <span><b>Choose a CSV file</b><small>Up to 5 MB · up to 5,000 data rows</small></span>
+                <input id="evidenceCsvFile" type="file" accept=".csv,text/csv">
+              </label>
+              <div class="evidence-file-meta" id="evidenceFileMeta" aria-live="polite">No file selected yet.</div>
+              <button class="secondary-button" id="downloadEvidenceTemplate" type="button">Download CSV template ↓</button>
+            </div>
+            <div class="evidence-caution"><b>Before selecting:</b> use data you are authorized to analyze. Remove passwords, access tokens, personal identifiers, captions, comments and raw post text from the export. Only aggregate measurements and their metadata are assessed.</div>
+            <p class="evidence-status" id="evidenceUploadStatus" role="status" aria-live="polite">Select a CSV to begin. Nothing is imported into a workspace.</p>
+            <section class="evidence-mapping" id="evidenceMappingPanel" hidden aria-labelledby="evidenceMappingHeading">
+              <div class="surface-heading">
+                <div><span class="eyebrow">COLUMN MAPPING</span><h4 id="evidenceMappingHeading">Confirm what each column means</h4><p>We suggest mappings from the headers. Check them before running the assessment.</p></div>
+                <span class="tag tag-warning" id="evidenceMappingTag">REVIEW MAPPINGS</span>
+              </div>
+              <div class="evidence-mapping-grid" id="evidenceMappingGrid"></div>
+              <div class="evidence-action-row">
+                <button class="primary-button" id="runEvidenceCheck" type="button">Run evidence check →</button>
+                <button class="secondary-button" id="clearEvidenceCheck" type="button">Reset</button>
+                <small>Required: entity, metric, value, unit and period start. Period end defaults to the start date when absent.</small>
+              </div>
+            </section>
+            <section class="evidence-results" id="evidenceResults" hidden aria-labelledby="evidenceResultsHeading" aria-live="polite">
+              <div class="evidence-result-heading">
+                <div><span class="eyebrow">LOCAL ASSESSMENT</span><h4 id="evidenceResultsHeading">Evidence check results</h4><p id="evidenceReadinessLabel"></p></div>
+                <span class="tag tag-warning" id="evidenceStatusTag">ANALYST REVIEW REQUIRED</span>
+              </div>
+              <div class="evidence-result-stats" id="evidenceResultStats"></div>
+              <div class="evidence-result-columns">
+                <div class="evidence-result-section"><b>Potentially comparable time series</b><p>Counted only when entity, platform, metric, unit, scope and collection method match across at least two periods.</p><div id="evidenceSeriesList" class="evidence-series-list"></div></div>
+                <div class="evidence-result-section"><b>Checks requiring attention</b><div id="evidenceIssueList" class="evidence-issue-list"></div></div>
+              </div>
+              <section class="evidence-row-diagnostics" aria-labelledby="evidenceRowDiagnosticsHeading">
+                <div class="evidence-row-diagnostics-heading">
+                  <b id="evidenceRowDiagnosticsHeading">Record-level corrections</b>
+                  <p>Shows record numbers and fixes only. Uploaded cell values are never included in this checklist.</p>
+                </div>
+                <div id="evidenceRowDiagnostics" class="evidence-row-diagnostics-list"></div>
+              </section>
+              <div class="evidence-result-footer">
+                <p>The analyst handoff contains accepted normalized aggregate observations and mapped source metadata. Review it before sharing. Its checksum detects package changes; it does not verify source authenticity or legal rights. It is downloaded locally, not uploaded or approved.</p>
+                <div class="evidence-result-actions">
+                  <button class="primary-button" id="exportEvidencePack" type="button">Download analyst handoff (.json) ↓</button>
+                  <button class="secondary-button" id="exportEvidenceDiagnostics" type="button">Download correction checklist (.csv) ↓</button>
+                  <button class="secondary-button" id="exportEvidenceSummary" type="button">Download check summary (.md) ↓</button>
+                </div>
+              </div>
+            </section>
+          </section>
           <div class="surface">
             <div class="surface-heading"><div><span class="eyebrow">SAMPLE DATASET</span><h3>Meridian · Instagram weekly performance</h3><p>18 fabricated rows · 2 reporting periods · raw post text not included</p></div><span class="tag tag-context">SYNTHETIC ONLY</span></div>
             <div class="data-stats"><div><small>Rows reviewed</small><b>18</b></div><div><small>Valid unique rows</small><b>16</b></div><div><small>Duplicates skipped</small><b>2</b></div><div><small>Rejected rows</small><b>0</b></div></div>
