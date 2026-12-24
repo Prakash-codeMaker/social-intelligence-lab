@@ -178,7 +178,7 @@ BEGIN
   -- Repairs a workspace whose old browser flow stopped between its two writes.
   INSERT INTO sil.workspace_members (org_id, workspace_id, user_subject, member_role, added_by)
   VALUES (v_org_id, v_workspace_id, v_actor, 'workspace_admin', v_actor)
-  ON CONFLICT (workspace_id, user_subject) DO NOTHING;
+  ON CONFLICT ON CONSTRAINT workspace_members_pkey DO NOTHING;
 
   RETURN QUERY SELECT v_org_id, v_workspace_id;
 END
