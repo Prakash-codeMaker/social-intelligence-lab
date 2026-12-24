@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  DATASET_DELETION_REQUEST_SCHEMA,
+  DATASET_RETENTION_SCHEMA,
+  applyRetentionExpiry,
+  buildDatasetDeletionRequestMetadata,
+  buildDatasetRetentionPolicy,
+  calculateRetentionExpiry,
+  datasetRetentionDays,
+  latestDatasetDeletionRequest,
+  validateRetentionDays
+} from "../../../src/data-lifecycle.js";
+
+test("validates the supported retention window and rejects ambiguous values", () => {
+  assert.equal(validateRetentionDays("30"), 30);
+  assert.equal(validateRetentionDays(365), 365);
+  assert.equal(validateRetentionDays("3650"), 3650);
+  for (const value of ["", "30.5", "-1", "1e3", true, null, "abc"]) {
+    assert.throws(() => validateRetentionDays(value));
+  }
+  assert.throws(() => validateRetentionDays(29), /between 30 and 3,650/);
+  assert.throws(() => validateRetentionDays(3651), /between 30 and 3,650/);
+});
+
+test("stores an explicit future-import policy and does not imply a backfill", () => {
+  const policy = buildDatasetRetentionPolicy({
+    retentionDays: 180,
+    configuredAt: "2026-12-25T12:00:00.000Z",
+    configuredBy: "workspace-admin"
+  });
+  assert.deepEqual(policy, {
+    schema: DATASET_RETENTION_SCHEMA,
+    retention_days: 180,
+    effective_scope: "future_imports_only",
+    configured_at: "2026-12-25T12:00:00.000Z",
+    configured_by: "workspace-admin"
+  });
+  assert.equal(datasetRetentionDays({ methodology: { retention_policy: policy } }), 180);
+  assert.equal(datasetRetentionDays({ methodology: {} }), null);
+  assert.equal(datasetRetentionDays({ methodology: { retention_policy: { ...policy, retention_days: 5 } } }), null);
+  assert.throws(() => buildDatasetRetentionPolicy({ retentionDays: 90, scope: "all_existing_records" }), /future-import/);
+});
+
+test("calculates UTC expiry across month, year and leap-day boundaries", () => {
+  assert.equal(
+    calculateRetentionExpiry("2026-12-25T12:00:00.000Z", 30),
+    "2027-01-24T12:00:00.000Z"
+  );
+  assert.equal(
+    calculateRetentionExpiry("2028-02-28T12:00:00.000Z", 1),
+    "2028-02-29T12:00:00.000Z"
+  );
+  assert.throws(() => calculateRetentionExpiry("not-a-date", 90), /valid import timestamp/);
+});
+
+test("applies one consistent expiry timestamp to each newly imported observation", () => {
+  const expiry = "2027-12-25T12:00:00.000Z";
+  const result = applyRetentionExpiry([{ metric_value: 1 }, { metric_value: 2, expires_at: null }], expiry);
+  assert.deepEqual(result.map(row => row.expires_at), [expiry, expiry]);
+  assert.equal(applyRetentionExpiry([], expiry).length, 0);
+  assert.throws(() => applyRetentionExpiry("not-rows", expiry), /Rows must be an array/);
+});
+
+test("deletion requests are descriptive append-only intent, not a destructive command", () => {
+  const metadata = buildDatasetDeletionRequestMetadata({
+    dataset: { dataset_id: "dataset-a" },
+    requestedAt: "2026-12-25T12:00:00.000Z"
+  });
+  assert.equal(metadata.schema, DATASET_DELETION_REQUEST_SCHEMA);
+  assert.equal(metadata.status, "pending_operator_review");
+  assert.equal(metadata.execution_mode, "manual_operator_required");
+  assert.equal(metadata.customer_data_copied_into_request, false);
+  assert.match(metadata.note, /does not delete/);
+  assert.throws(() => buildDatasetDeletionRequestMetadata({ dataset: {} }), /saved dataset/);
+});
+
+test("reports the latest dataset deletion-request state without rewriting history", () => {
+  const events = [
+    { action: "data.deletion.requested", target_type: "dataset", target_id: "dataset-a", occurred_at: "2026-12-20T00:00:00Z" },
+    { action: "data.deletion.cancelled", target_type: "dataset", target_id: "dataset-a", occurred_at: "2026-12-21T00:00:00Z" },
+    { action: "data.deletion.requested", target_type: "dataset", target_id: "dataset-a", occurred_at: "2026-12-22T00:00:00Z" },
+    { action: "data.deletion.completed", target_type: "dataset", target_id: "dataset-b", occurred_at: "2026-12-23T00:00:00Z" }
+  ];
+  assert.equal(latestDatasetDeletionRequest(events, "dataset-a").status, "pending_operator_review");
+  assert.equal(latestDatasetDeletionRequest(events, "dataset-b").status, "completed");
+  assert.equal(latestDatasetDeletionRequest(events, "dataset-c").status, "none");
+});
