@@ -163,6 +163,11 @@
                 <div><b>Your file stays in this browser</b><small>No server upload, account creation or persistent storage. Reset the check to clear the preview from this page.</small></div>
               </div>
             </div>
+            <div class="evidence-question-card">
+              <label for="evidenceDecisionQuestion">What decision should this evidence help the analyst answer? <span>Optional</span></label>
+              <textarea id="evidenceDecisionQuestion" rows="2" maxlength="500" placeholder="Example: Which content format should the client test next month?"></textarea>
+              <small>Included only in the analyst handoff package downloaded to this device. Avoid personal or confidential details.</small>
+            </div>
             <div class="evidence-upload-row">
               <label class="evidence-file-picker" for="evidenceCsvFile">
                 <span class="evidence-upload-icon" aria-hidden="true">↑</span>
@@ -204,8 +209,9 @@
                 <div id="evidenceRowDiagnostics" class="evidence-row-diagnostics-list"></div>
               </section>
               <div class="evidence-result-footer">
-                <p>This is a structural and metadata check, not source verification, legal approval, statistical validation or a client report. A real report still requires an authorized analyst to inspect the underlying evidence.</p>
+                <p>The analyst handoff contains accepted normalized aggregate observations and mapped source metadata. Review it before sharing. Its checksum detects package changes; it does not verify source authenticity or legal rights. It is downloaded locally, not uploaded or approved.</p>
                 <div class="evidence-result-actions">
+                  <button class="primary-button" id="exportEvidencePack" type="button">Download analyst handoff (.json) ↓</button>
                   <button class="secondary-button" id="exportEvidenceDiagnostics" type="button">Download correction checklist (.csv) ↓</button>
                   <button class="secondary-button" id="exportEvidenceSummary" type="button">Download check summary (.md) ↓</button>
                 </div>
