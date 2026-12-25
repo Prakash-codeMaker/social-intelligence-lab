@@ -345,7 +345,7 @@ test("observation inserts are limited to the authenticated owner of a queued imp
   assert.match(migration, /v_import_created_by IS DISTINCT FROM sil\.current_user_id\(\)/);
   assert.match(migration, /completed and failed imports are closed/);
   assert.match(migration, /Only the authenticated creator of the queued import may add its observations/);
-  assert.match(migration, /BEFORE INSERT/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION sil\.enforce_dataset_record_lifecycle\(\)/);
   assert.match(migration, /SET search_path TO 'pg_catalog', 'sil'/);
 });
 
