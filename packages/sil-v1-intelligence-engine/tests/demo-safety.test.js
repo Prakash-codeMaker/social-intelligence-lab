@@ -167,12 +167,12 @@ test("authenticated report workflow initializes outcome history before building 
 
 test("growth-plan submit button renders the role-based disabled attribute as an expression", async () => {
   const agency = await read("src/agency.js");
-  assert.match(
-    agency,
-    /type=\\\"submit\\\" " \\+\\s*\\(canManageGrowthPlan \\? "" : "disabled"\\) \\+ ">Save growth plan/
+  assert.ok(
+    agency.includes("type=\\\"submit\\\" \" +\n    (canManageGrowthPlan ? \"\" : \"disabled\") + \">Save growth plan"),
+    "the role gate must concatenate a real disabled attribute"
   );
-  assert.doesNotMatch(
-    agency,
-    /type=\\\"submit\\\" \\"\\+\\(canManageGrowthPlan/
+  assert.ok(
+    !agency.includes("type=\\\"submit\\\" \\\"+(canManageGrowthPlan"),
+    "the role gate must not be emitted as literal text"
   );
 });
