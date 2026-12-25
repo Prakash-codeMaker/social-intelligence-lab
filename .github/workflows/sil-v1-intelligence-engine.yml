@@ -24,6 +24,7 @@ on:
       - "monitoring-runner/**"
       - "src/**"
       - "agency-preview/**"
+      - "scripts/public-preview-browser-smoke.cjs"
       - "research-api/**"
       - "demo-preview/**"
       - ".github/workflows/**"
@@ -65,11 +66,14 @@ jobs:
         working-directory: packages/sil-v1-intelligence-engine
         run: npm test
       - name: Install Playwright for local public-preview browser tests
-        run: npm install --prefix "$RUNNER_TEMP/sil-playwright" --no-save --no-package-lock playwright@1.63.0
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sil-playwright" --no-save --no-package-lock playwright@1.63.0
       - name: Install Chromium for browser regression tests
-        run: "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+        run: |
+          "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
       - name: Run secret-free public-preview browser regression tests
-        run: NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/public-preview-browser-smoke.cjs
+        run: |
+          NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/public-preview-browser-smoke.cjs
       - name: Check application and API JavaScript syntax
         run: |
           node --check src/app.js
