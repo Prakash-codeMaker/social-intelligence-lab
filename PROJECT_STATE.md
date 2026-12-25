@@ -251,3 +251,6 @@ A direct rollback-only Neon SQL probe is now in `scripts/sil-neon-rls-transactio
 - The test transaction rolled back; final probe organization/client counts were both zero.
 
 This is a useful alternative for database tenant-isolation assurance without Vercel bypass values, GitHub secrets, TinyFish credits or persistent test users. It uses transaction-local test JWT claim settings, not real signed Neon Auth sessions. It does not validate email verification, password login, browser sessions or app-driven organization creation. The full browser Auth workflow is still pending its five GitHub Actions secrets.
+
+
+**Scope note:** the exact committed SQL probe was executed through Neon; all 12 statements succeeded and the test organization/client counts were zero after rollback. It validates client-level authenticated RLS and cross-tenant denial. An organization insert attempted with a manually injected subject was rejected, so actual organization creation remains unverified pending a browser-issued Neon Auth session.
