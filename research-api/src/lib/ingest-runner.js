@@ -214,7 +214,19 @@ export function createNeonIngestStore(sql) {
           data_scope text, quality_flags_json jsonb, source_endpoint text, terms_url text,
           retention_expires_at timestamptz
         )
-        ON CONFLICT (source_id, segment_key, metric_key, period_start) DO NOTHING
+        ON CONFLICT (source_id, segment_key, metric_key, period_start)
+        DO UPDATE SET
+          segment_label = EXCLUDED.segment_label,
+          metric_value = EXCLUDED.metric_value,
+          period_end = EXCLUDED.period_end,
+          observed_at = EXCLUDED.observed_at,
+          sample_size = EXCLUDED.sample_size,
+          data_scope = EXCLUDED.data_scope,
+          quality_flags_json = EXCLUDED.quality_flags_json,
+          source_endpoint = EXCLUDED.source_endpoint,
+          terms_url = EXCLUDED.terms_url,
+          retention_expires_at = EXCLUDED.retention_expires_at
+        WHERE EXCLUDED.observed_at > public.feed_observations.observed_at
         RETURNING observation_id`;
 
       return inserted.length;
