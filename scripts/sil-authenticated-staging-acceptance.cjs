@@ -60,7 +60,7 @@ function jwtSubject(authorizationHeader) {
 }
 
 function attachDataApiCapture(page) {
-  const capture = { authorization: "", apiBase: "", apiKey: "" };
+  const capture = { authorization: "", apiBase: "", apiKey: "", acceptProfile: "sil", contentProfile: "sil" };
   page.on("request", request => {
     const url = request.url();
     if (!url.includes("/rest/v1/")) return;
@@ -68,6 +68,10 @@ function attachDataApiCapture(page) {
     if (headers.authorization && headers.authorization.startsWith("Bearer ")) {
       capture.authorization = headers.authorization;
       capture.apiKey = headers.apikey || "";
+      // Preserve the schema used by the live Neon client. The staging Data API
+      // exposes only the sil schema; keep that value if a request omits a profile.
+      capture.acceptProfile = headers["accept-profile"] || "sil";
+      capture.contentProfile = headers["content-profile"] || "sil";
       const parsed = new URL(url);
       const marker = "/rest/v1";
       const markerIndex = parsed.pathname.indexOf(marker);
@@ -293,7 +297,9 @@ function apiUrl(base, table, query) {
 function apiHeaders(capture, authorization) {
   const headers = {
     Authorization: authorization,
-    Accept: "application/json"
+    Accept: "application/json",
+    "Accept-Profile": capture.acceptProfile || "sil",
+    "Content-Profile": capture.contentProfile || "sil"
   };
   if (capture.apiKey) headers.apikey = capture.apiKey;
   return headers;
