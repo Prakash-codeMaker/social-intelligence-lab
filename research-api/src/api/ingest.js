@@ -40,6 +40,7 @@ export function createIngestHandler({
   env = process.env,
   collectReal = collectSource,
   now = () => new Date(),
+  trustedSchedule = false,
 } = {}) {
   return async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
@@ -52,7 +53,8 @@ export function createIngestHandler({
 
     const isPreview = env.VERCEL_ENV === "preview";
     const wantsScheduled = req.method === "GET" && req.query?.mode === "scheduled";
-    const stagingScheduleEnabled = wantsScheduled &&
+    const stagingScheduleEnabled = trustedSchedule === true &&
+      wantsScheduled &&
       isPreview &&
       env.SIL_ENABLE_STAGING_SCHEDULE === "true";
     const wantsMock = (
@@ -66,7 +68,7 @@ export function createIngestHandler({
       return res.status(204).json({ status: "skipped", reason: "Staging schedule is Preview-only." });
     }
     if (wantsScheduled && !stagingScheduleEnabled) {
-      return res.status(204).json({ status: "skipped", reason: "Staging scheduled ingestion is not enabled for this Preview branch." });
+      return res.status(204).json({ status: "skipped", reason: "Scheduled ingestion is callable only by the private staging schedule when its Preview gate is enabled." });
     }
     // Vercel's project-level SSO protects the Preview deployment. This GET path
     // exists only so an authenticated Vercel operator can trigger a synthetic run
@@ -77,10 +79,10 @@ export function createIngestHandler({
       env.INGEST_MOCK_MODE === "true";
 
     const secret = env.INGEST_CRON_SECRET || env.CRON_SECRET;
-    if (!secret) {
+    if (!secret && !stagingScheduleEnabled) {
       return res.status(503).json({ error: "Ingestion authentication is not configured" });
     }
-    if (!isAuthorizedIngestRequest(req, secret) && !ssoProtectedPreviewMock) {
+    if (!stagingScheduleEnabled && !isAuthorizedIngestRequest(req, secret) && !ssoProtectedPreviewMock) {
       return res.status(401).json({ error: "Unauthorized" });
     }
 
