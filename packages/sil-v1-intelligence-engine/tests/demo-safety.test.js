@@ -48,6 +48,12 @@ test("the marketing homepage routes visitors into the no-sign-up demo and Agency
   assert.match(homepage, /href="\/csv-preflight\.html"/);
   assert.match(homepage, /href="\/demo-report\.html"/);
   assert.match(homepage, /href="\/verify\.html"/);
+  assert.match(homepage, /id="first-session"/);
+  assert.match(homepage, /Run the CSV readiness audit/);
+  assert.match(homepage, /Inspect the sample report/);
+  assert.match(homepage, /Explore the evidence/);
+  assert.match(homepage, /Keep the data boundary clear/);
+  assert.match(homepage, /first-session\.css/);
 });
 
 
@@ -70,7 +76,7 @@ test("the first-visit journey guides visitors through the fictional demo before 
 });
 
 test("the first-visit source and preview files stay byte-identical", async () => {
-  const paths = ["index.html", "demo.html", "demo.js", "demo-report.html", "experience-overhaul.css"];
+  const paths = ["index.html", "demo.html", "demo.js", "demo-report.html", "experience-overhaul.css", "first-session.css", "workspace.html", "app.js", "research-onboarding.css"];
   for (const path of paths) {
     const [source, preview] = await Promise.all([
       read("src/" + path),
@@ -78,4 +84,23 @@ test("the first-visit source and preview files stay byte-identical", async () =>
     ]);
     assert.equal(preview, source, path + " must stay in sync with the isolated preview");
   }
+});
+
+test("the Research Workspace guides users into evidence review without inventing unavailable data", async () => {
+  const [app, appPreview, workspace, workspacePreview, styles, stylesPreview] = await Promise.all([
+    read("src/app.js"),
+    read("agency-preview/app.js"),
+    read("src/workspace.html"),
+    read("agency-preview/workspace.html"),
+    read("src/research-onboarding.css"),
+    read("agency-preview/research-onboarding.css")
+  ]);
+  assert.equal(appPreview, app);
+  assert.equal(workspacePreview, workspace);
+  assert.equal(stylesPreview, styles);
+  assert.match(app, /A useful next step/);
+  assert.match(app, /Historical snapshot not loaded/);
+  assert.match(app, /Decision Brief not loaded/);
+  assert.match(app, /local watch rule/);
+  assert.match(workspace, /research-onboarding\.css/);
 });
