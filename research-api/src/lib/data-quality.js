@@ -36,7 +36,11 @@ export function classifyFreshness(observedAt, now = new Date()) {
   if (!observed || !(now instanceof Date) || Number.isNaN(now.getTime())) {
     return { status: "unknown", age_hours: null };
   }
-  const ageHours = Math.max(0, (now.getTime() - observed.getTime()) / HOUR_MS);
+  const signedAgeHours = (now.getTime() - observed.getTime()) / HOUR_MS;
+  if (signedAgeHours < -(5 / 60)) {
+    return { status: "future", age_hours: Number(signedAgeHours.toFixed(2)) };
+  }
+  const ageHours = Math.max(0, signedAgeHours);
   const status = ageHours <= 6 ? "fresh"
     : ageHours <= 24 ? "recent"
       : ageHours <= 48 ? "stale"
@@ -62,6 +66,7 @@ export function assessObservationQuality(observation, source, now = new Date()) 
   if (!permitted) reasons.push("source_not_authorized_or_enabled");
   if (blocking.length) reasons.push(...blocking);
   if (freshness.status === "unknown") reasons.push("observation_time_unknown");
+  if (freshness.status === "future") reasons.push("observation_time_in_future");
   if (freshness.status === "stale" || freshness.status === "outdated") reasons.push("observation_is_not_fresh");
   if (sampleSize === null) reasons.push("sample_size_not_reported");
   else if (!Number.isSafeInteger(sampleSize) || sampleSize < 30) reasons.push("sample_below_review_floor");
@@ -71,7 +76,7 @@ export function assessObservationQuality(observation, source, now = new Date()) 
 
   const status = !permitted || blocking.length
     ? "blocked"
-    : freshness.status === "unknown" || freshness.status === "outdated" || sampleSize === null ||
+    : freshness.status === "unknown" || freshness.status === "future" || freshness.status === "outdated" || sampleSize === null ||
       !Number.isSafeInteger(sampleSize) || sampleSize < 30 || flags.length > 0
       ? "limited"
       : "usable";
@@ -95,6 +100,7 @@ export function assessSourceFreshness(source, latestObservationAt, observationCo
   if (!authorized) status = "policy_review_required";
   else if (!source?.enabled) status = "disabled";
   else if (!observationCount) status = latestRun?.status === "failed" ? "collection_failing" : "awaiting_first_observation";
+  else if (freshness.status === "future") status = "invalid_timestamp";
   else if (freshness.status === "outdated" || freshness.status === "unknown") status = "stale";
   else if (latestRun?.status === "failed") status = "degraded";
   else status = "healthy";
