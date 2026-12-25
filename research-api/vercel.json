@@ -28,8 +28,16 @@
     "staging-feed-refresh": {
       "schedule": "0 */6 * * *",
       "timezone": "Asia/Kolkata",
-      "path": "/api/ingest?mode=scheduled",
-      "requestMethod": "GET"
+      "function": "api/staging-feed-refresh"
+    }
+  },
+  "functions": {
+    "api/staging-feed-refresh.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   }
 }
