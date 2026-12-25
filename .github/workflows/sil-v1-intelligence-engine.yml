@@ -137,6 +137,7 @@ jobs:
         run: |
           node --check scripts/sil-authenticated-staging-acceptance.cjs
           node --check scripts/sil-local-authenticated-acceptance.cjs
+          node --check scripts/sil-neon-authenticated-api-acceptance.cjs
 
       - name: Run real Neon Auth and Data API acceptance
         run: node scripts/sil-neon-authenticated-api-acceptance.cjs
