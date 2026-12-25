@@ -204,7 +204,7 @@ test("protected dataset actions refresh current request state from the active te
   assert.ok(refresh.includes('data.deletion.requested","data.deletion.cancelled"'));
   assert.ok(refresh.includes("assertWorkspaceContext(context)"));
   const reviewStart = agency.indexOf("async function recordAnalystReview(");
-  const reviewEnd = agency.indexOf("async function recordOutcome(", reviewStart);
+  const reviewEnd = agency.indexOf("async function recordGrowthPlan(", reviewStart);
   const review = agency.slice(reviewStart, reviewEnd);
   assert.ok(review.includes('await assertDatasetNotPendingDeletion(dataset,"record analyst review for it",context)'));
   assert.ok(review.lastIndexOf("await assertDatasetNotPendingDeletion(dataset") < review.indexOf("const reviewEvent=await"));

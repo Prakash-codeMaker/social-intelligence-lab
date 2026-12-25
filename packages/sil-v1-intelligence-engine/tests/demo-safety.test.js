@@ -129,3 +129,24 @@ test("the Growth Decision Workspace is a browser-local decision workflow with ex
   assert.doesNotMatch(script, /neon\.from|neon\.auth|\.insert\s*\(/i);
   assert.match(styles, /@media\(max-width:620px\)/);
 });
+
+
+test("the authenticated Growth Decision workflow is tenant-scoped and snapshot-bound", async () => {
+  const [agency, agencyPreview, workflow, workflowPreview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js"),
+    read("src/client-workflow.js"),
+    read("agency-preview/client-workflow.js")
+  ]);
+  assert.equal(agencyPreview, agency);
+  assert.equal(workflowPreview, workflow);
+  assert.ok(agency.includes("report.growth.plan_saved"));
+  assert.match(agency, /dataset_snapshot_sha256:snapshotHash/);
+  assert.match(agency, /currentSnapshotHash/);
+  assert.ok(agency.includes("growth_plan_event_id:linkedPlanEvent.audit_event_id"));
+  assert.match(agency, /Only a workspace admin or analyst can save a growth plan/);
+  assert.match(agency, /Only a workspace admin or analyst can record a linked growth outcome/);
+  assert.ok(workflow.includes("sil/growth-plan/v1"));
+  assert.match(workflow, /assessGrowthOutcome/);
+  assert.match(agency, /does not establish that the report or action caused the change/);
+});

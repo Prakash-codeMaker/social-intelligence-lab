@@ -11,6 +11,8 @@ import {
   reportDeliveryStatus,
   buildAgencyOnboardingProgress,
   validateOutcomeRecord,
+  validateGrowthPlan,
+  assessGrowthOutcome,
   validateReportPeriod
 } from "../../../src/client-workflow.js";
 
@@ -430,4 +432,68 @@ test("reporting window requires real dates in chronological order", () => {
   assert.throws(() => validateReportPeriod("", "2026-12-31"), /valid reporting start date/i);
   assert.throws(() => validateReportPeriod("2026-02-30", "2026-03-01"), /valid reporting start date/i);
   assert.throws(() => validateReportPeriod("2026-12-31", "2026-12-01"), /cannot precede/i);
+});
+
+
+test("growth plans validate objective, KPI, baseline, action ownership and dates", () => {
+  const plan = validateGrowthPlan({
+    objective: "improve_conversion",
+    metric: "Conversion rate",
+    unit: "percent",
+    direction: "increase",
+    baseline: "4",
+    target: "5",
+    periodStart: "2026-11-01",
+    periodEnd: "2026-11-30",
+    evidenceObservation: "The supplied analytics export reports a 4% conversion rate.",
+    evidenceInterpretation: "The funnel may be losing qualified visitors.",
+    evidenceLimitations: "Tracking completeness has not been independently verified.",
+    action: "Test a clearer landing-page call to action.",
+    hypothesis: "A clearer call to action may improve conversion.",
+    owner: "Growth team",
+    status: "proposed",
+    dueDate: "2027-01-10",
+    reviewDate: "2027-01-20"
+  });
+  assert.equal(plan.schema, "sil/growth-plan/v1");
+  assert.equal(plan.baseline, 4);
+  assert.equal(plan.target, 5);
+  assert.equal(plan.periodStart, undefined);
+  assert.equal(plan.baselinePeriodStart, "2026-11-01");
+  assert.equal(plan.status, "proposed");
+});
+
+test("growth plans reject invalid objective, KPI direction, baseline and action dates", () => {
+  const base = {
+    objective: "improve_conversion", metric: "Conversion rate", unit: "percent",
+    direction: "increase", baseline: 4, target: 5,
+    action: "Test a clearer landing-page call to action.",
+    hypothesis: "A clearer call to action may improve conversion.",
+    owner: "Growth team", status: "proposed",
+    evidenceObservation: "The dataset shows the current KPI baseline.",
+    evidenceInterpretation: "The observation may indicate a funnel issue.",
+    evidenceLimitations: "The export does not establish source representativeness."
+  };
+  assert.throws(() => validateGrowthPlan({ ...base, objective: "make_money" }), /business objective/);
+  assert.throws(() => validateGrowthPlan({ ...base, direction: "unknown" }), /KPI should increase/);
+  assert.throws(() => validateGrowthPlan({ ...base, baseline: true }), /Baseline must/);
+  assert.throws(() => validateGrowthPlan({ ...base, periodStart: "2026-11-01" }), /valid reporting start date/);
+  assert.throws(() => validateGrowthPlan({ ...base, dueDate: "2027-02-30" }), /valid action due date/);
+  assert.throws(() => validateGrowthPlan({ ...base, dueDate: "2027-01-20", reviewDate: "2027-01-10" }), /cannot precede/);
+});
+
+test("growth outcome assessment distinguishes percentage points, relative change and target status", () => {
+  const result = assessGrowthOutcome({
+    baseline: 4, target: 5, direction: "increase"
+  }, 4.8);
+  assert.deepEqual(result, {
+    baseline: 4, current: 4.8, difference: 0.8, relativeChange: 20,
+    target: 5, targetReached: false, direction: "increase", movement: "desired"
+  });
+  const lower = assessGrowthOutcome({
+    baseline: 120, target: 90, direction: "decrease"
+  }, 85);
+  assert.equal(lower.targetReached, true);
+  assert.equal(lower.movement, "desired");
+  assert.equal(assessGrowthOutcome({ baseline: 0, target: null, direction: "monitor" }, 2).relativeChange, null);
 });
