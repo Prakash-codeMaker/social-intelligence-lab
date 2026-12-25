@@ -347,8 +347,11 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   const importEnd = agency.indexOf("\nasync function ", importStart + 1);
   const importBlock = agency.slice(importStart, importEnd);
   assert.match(importBlock, /org_id:state\.organization\.org_id,workspace_id:state\.workspace\.workspace_id/);
-  assert.match(importBlock, /neon\.from\("dataset_records"\)\.insert\(batch\)/);
-  assert.match(importBlock, /\.eq\("import_id",importRow\.import_id\)/);
+  assert.match(importBlock, /neon\.rpc\("complete_dataset_import"/);
+  assert.match(importBlock, /p_import_id:importRow\.import_id/);
+  assert.match(importBlock, /atomic_import_rolled_back:true/);
+  assert.doesNotMatch(importBlock, /neon\.from\("dataset_records"\)\.insert\(/);
+  assert.match(agency, /excludeUncompletedImportObservations\(rawRows,importBatches\)/);
 
   const reviewStart = agency.indexOf("async function recordAnalystReview(");
   const reviewEnd = agency.indexOf("\nasync function recordOutcome(", reviewStart);
@@ -371,6 +374,28 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(persistenceBlock, /assertWorkspaceContext\(context\);\s*state\.reportEvents\.unshift\(inserted\)/);
 });
 
+
+test("report delivery refuses pending, unknown and orphaned import evidence", async () => {
+  const fixture = await importedJourneyFixture();
+  const { adapters, downloads, renders } = makeDeliveryAdapters(fixture);
+  adapters.loadRows = async () => ({
+    rows: fixture.rows,
+    truncated: true,
+    importDiagnostics: {
+      pending_import_batches: 1,
+      unknown_import_batches: 0,
+      orphan_records_excluded: 0,
+      registry_truncated: false
+    }
+  });
+
+  await assert.rejects(
+    runApprovedReportDelivery(adapters),
+    /pending, unknown and unlinked import records are reconciled/
+  );
+  assert.equal(downloads.length, 0);
+  assert.equal(renders.length, 0);
+});
 
 test("approved report delivery evaluates evidence against the saved reporting window", async () => {
   const fixture = await importedJourneyFixture();
