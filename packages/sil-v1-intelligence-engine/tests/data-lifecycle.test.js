@@ -318,6 +318,25 @@ test("report and import surfaces fail closed on incomplete batches and use the a
   assert.match(migration, /GRANT EXECUTE ON FUNCTION sil\.complete_dataset_import\(uuid, jsonb\) TO authenticated/);
 });
 
+test("import completion is a terminal, database-reconciled state transition", async () => {
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_import_state_transition_guard.sql");
+  assert.match(migration, /OLD\.import_status IS DISTINCT FROM 'queued'/);
+  assert.match(migration, /NEW\.import_status NOT IN \('completed', 'failed'\)/);
+  assert.match(migration, /v_actual_rows <> v_expected_rows/);
+  assert.match(migration, /NEW\.imported_rows IS DISTINCT FROM v_expected_rows/);
+  assert.match(migration, /Completed and failed import manifests are immutable/);
+  assert.match(migration, /SECURITY INVOKER|RETURNS trigger/);
+  assert.match(migration, /search_path TO 'pg_catalog', 'sil'/);
+
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /new_rows:0/);
+  assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
+});
+
 test("database lifecycle hardening makes expiry and deletion controls authoritative", async () => {
   const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_database_lifecycle_enforcement_hardening.sql");
   assert.match(migration, /NEW\.created_at := clock_timestamp\(\)/);
