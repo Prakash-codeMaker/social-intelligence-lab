@@ -150,3 +150,41 @@ test("the authenticated Growth Decision workflow is tenant-scoped and snapshot-b
   assert.match(workflow, /assessGrowthOutcome/);
   assert.match(agency, /does not establish that the report or action caused the change/);
 });
+
+
+test("authenticated report workflow initializes outcome history before building its form", async () => {
+  const [agency, agencyPreview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agencyPreview, agency);
+  const historyDeclaration = agency.indexOf("  const outcomeHistory=outcomeEvents.map(event=>{");
+  const formDeclaration = agency.indexOf("  const outcomeFormHtml=");
+  assert.ok(historyDeclaration >= 0, "outcome history declaration must exist");
+  assert.ok(formDeclaration >= 0, "outcome form declaration must exist");
+  assert.ok(historyDeclaration < formDeclaration, "outcome history must be initialized before the outcome form reads it");
+});
+
+test("growth-plan submit button renders the role-based disabled attribute as an expression", async () => {
+  const agency = await read("src/agency.js");
+  assert.ok(
+    agency.includes("type=\\\"submit\\\" \" +\n    (canManageGrowthPlan ? \"\" : \"disabled\") + \">Save growth plan"),
+    "the role gate must concatenate a real disabled attribute"
+  );
+  assert.ok(
+    !agency.includes("type=\\\"submit\\\" \\\"+(canManageGrowthPlan"),
+    "the role gate must not be emitted as literal text"
+  );
+});
+
+
+test("the Research Workspace iterates DOM collections with querySelectorAll", async () => {
+  const [app, appPreview] = await Promise.all([
+    read("src/app.js"),
+    read("agency-preview/app.js")
+  ]);
+  assert.equal(appPreview, app);
+  assert.match(app, /const candidates=\$\$\("#pageContent/);
+  assert.match(app, /\$\$\("\.nav-item"\)\.forEach/);
+  assert.ok(!app.split("\n").some(line => line.trimStart().startsWith('$(".nav-item")')), "single-element querySelector must not be used to iterate nav items");
+});
