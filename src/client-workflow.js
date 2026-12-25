@@ -624,6 +624,9 @@ export function validateGrowthPlan(input = {}) {
   if (hypothesis.length < 10 || hypothesis.length > 1000) throw new TypeError("Describe the hypothesis in 10 to 1,000 characters.");
   if (!owner || owner.length > 120) throw new TypeError("Enter an owner role or team (up to 120 characters).");
   if (!GROWTH_ACTION_STATUSES.has(status)) throw new TypeError("Choose a valid action status.");
+  if (evidenceObservation.length < 10 || evidenceInterpretation.length < 10 || evidenceLimitations.length < 10) {
+    throw new TypeError("Record the evidence observation, interpretation and limitations (at least 10 characters each).");
+  }
   if (evidenceObservation.length > 1600 || evidenceInterpretation.length > 1200 || evidenceLimitations.length > 1200) {
     throw new TypeError("Evidence notes exceed the allowed length.");
   }
