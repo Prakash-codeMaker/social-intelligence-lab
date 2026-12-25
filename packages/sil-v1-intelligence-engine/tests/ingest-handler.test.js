@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createIngestHandler } from "../../../research-api/src/api/ingest.js";
+import { createScheduledRunId } from "../../../research-api/src/lib/ingest-runner.js";
 
 const SECRET = "staging-test-secret";
 const DATABASE_URL = "postgresql://staging.test.invalid/social_intelligence";
@@ -270,6 +271,7 @@ test("authorized staging Preview schedule can run only after the exact database 
   const calls = [];
   let databaseUrlUsed;
   let collected = 0;
+  const insertedRunIds = [];
   const source = {
     source_id: "youtube_public_search",
     platform: "YouTube",
@@ -290,12 +292,15 @@ test("authorized staging Preview schedule can run only after the exact database 
       },
     },
   };
-  const sql = async (strings) => {
+  const sql = async (strings, ...values) => {
     const query = strings.join(" ").replace(/\s+/g, " ");
     calls.push(query);
     if (query.includes("FROM public.feed_sources")) return [source];
     if (query.includes("COUNT(*)::int AS run_count")) return [{ run_count: 0 }];
-    if (query.includes("INSERT INTO public.feed_runs")) return [{ run_id: "run-1" }];
+    if (query.includes("INSERT INTO public.feed_runs")) {
+      insertedRunIds.push(values[0]);
+      return [{ run_id: values[0] }];
+    }
     if (query.includes("UPDATE public.feed_runs")) return [];
     if (query.includes("INSERT INTO public.feed_observations")) {
       return [{ observation_id: "scheduled-aggregate-observation" }];
@@ -304,6 +309,7 @@ test("authorized staging Preview schedule can run only after the exact database 
   };
   const handler = createIngestHandler({
     trustedSchedule: true,
+    scheduleExecutionId: "vercel-test-execution",
     neonClient: (url) => { databaseUrlUsed = url; return sql; },
     env: {
       VERCEL_ENV: "preview",
@@ -344,5 +350,6 @@ test("authorized staging Preview schedule can run only after the exact database 
   assert.equal(res.body.succeeded, 1);
   assert.equal(collected, 1);
   assert.equal(databaseUrlUsed, DATABASE_URL);
+  assert.deepEqual(insertedRunIds, [createScheduledRunId("vercel-test-execution", source.source_id)]);
   assert.ok(calls.some((query) => query.includes("WHERE enabled = TRUE")));
 });
