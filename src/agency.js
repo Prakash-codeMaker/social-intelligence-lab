@@ -433,6 +433,20 @@ function applyWorkspaceFilters() {
     const count=$("datasetFilterCount");if(count)count.textContent=visible+" of "+rows.length+" shown";
     const emptyState=$("datasetFilterEmpty");if(emptyState)emptyState.hidden=visible>0||rows.length===0;
   }
+  const reportSearch=$("reportSearch");
+  if(reportSearch){
+    const query=reportSearch.value.trim().toLowerCase(),clientId=$("reportClientFilter")?.value||"",type=$("reportTypeFilter")?.value||"",status=$("reportStatusFilter")?.value||"";
+    const rows=Array.from(document.querySelectorAll('[data-filter-row="report"]'));let visible=0;
+    rows.forEach(row=>{
+      const match=(!query||String(row.dataset.filterText||"").toLowerCase().includes(query))
+        &&(!clientId||row.dataset.filterClient===clientId)
+        &&(!type||row.dataset.filterType===type)
+        &&(!status||row.dataset.filterStatus===status);
+      row.hidden=!match;if(match)visible++;
+    });
+    const count=$("reportFilterCount");if(count)count.textContent=visible+" of "+rows.length+" shown";
+    const emptyState=$("reportFilterEmpty");if(emptyState)emptyState.hidden=visible>0||rows.length===0;
+  }
 }
 function renderClients() {
   const industries=[...new Set(state.clients.map(client=>String(client.industry||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -549,18 +563,47 @@ function getMonitoringRules() {
   return state.reports.filter(isMonitoringRule);
 }
 function renderReports() {
-  const reportRows=state.reports.filter(r=>!isMonitoringRule(r));
-  const rows=reportRows.map(r=>'<tr data-palette-record="report" data-palette-id="'+esc(r.report_id)+'" tabindex="-1"><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Review evidence</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate client report →</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
-  return `
-    <div class="ag-view-head"><div><h3>Research reports</h3><p>Review the evidence behind each report, approve the current dataset snapshot, then deliver a client-ready report with its Evidence Passport.</p></div><span class="ag-pill">${reportRows.length} REPORTS</span></div>
-    <div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>
-      ${state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field">Reporting window start<input name="report_period_start" type="date" required></label><label class="ag-field">Reporting window end<input name="report_period_end" type="date" required></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief.")}
-    </div>
-    <div class="ag-section-card"><div class="ag-section-title"><h4>Saved report briefs</h4><small>Approval is bound to the current dataset snapshot</small></div>
-      <p class="ag-help">A report can be delivered only after an analyst approves the exact dataset and brief. New imports or edits reset that approval, so the current version must be reviewed again.</p>
-      ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Report</th><th>Status</th><th>Created</th><th>Dataset</th><th>Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>':empty("No saved reports","Create a report brief to store the scope and dataset for future analysis.")}
-    </div>
-    <div class="ag-section-card" id="reportHistoryPanel" hidden aria-live="polite"></div>`;
+  const reportRows=state.reports.filter(report=>!isMonitoringRule(report));
+  const typeLabels={brand_performance:"Brand performance",competitor_intelligence:"Competitor intelligence",category_trends:"Category trends",creator_benchmark:"Creator benchmark",custom_research:"Custom research"};
+  const reportTypes=[...new Set(reportRows.map(report=>String(report.report_type||"custom_research")))].sort((a,b)=>a.localeCompare(b));
+  const reportStatuses=[...new Set(reportRows.map(report=>String(report.report_status||"draft")))].sort((a,b)=>a.localeCompare(b));
+  const linkedClients=new Set(reportRows.map(report=>{
+    const dataset=state.datasets.find(item=>String(item.dataset_id)===String(report.report_config?.dataset_id||""));
+    return dataset?.client_id||report.client_id||"";
+  }).filter(Boolean));
+  const draftCount=reportRows.filter(report=>String(report.report_status||"draft")==="draft").length;
+  const rows=reportRows.map(report=>{
+    const config=report.report_config||{};
+    const dataset=state.datasets.find(item=>String(item.dataset_id)===String(config.dataset_id||""));
+    const client=state.clients.find(item=>String(item.client_id)===String(dataset?.client_id||report.client_id||""));
+    const clientName=client?.name||"Workspace";
+    const datasetName=dataset?.name||config.dataset_name||"Dataset unavailable";
+    const type=String(report.report_type||"custom_research"),status=String(report.report_status||"draft");
+    const typeLabel=typeLabels[type]||type.replaceAll("_"," ");
+    const period=[config.report_period_start,config.report_period_end].filter(Boolean).join(" ");
+    const searchText=[report.report_name,typeLabel,status,clientName,datasetName,config.business_question,config.primary_entity,...(Array.isArray(config.competitor_names)?config.competitor_names:[]),config.report_period_start,config.report_period_end].filter(Boolean).join(" ");
+    return '<tr data-filter-row="report" data-filter-text="'+esc(searchText)+'" data-filter-client="'+esc(dataset?.client_id||report.client_id||"")+'" data-filter-type="'+esc(type)+'" data-filter-status="'+esc(status)+'" data-palette-record="report" data-palette-id="'+esc(report.report_id)+'" tabindex="-1">'
+      +'<td><b>'+esc(report.report_name)+'</b><small>'+esc(typeLabel)+' · '+esc(config.business_question||"Business question not recorded")+'</small></td>'
+      +'<td>'+esc(clientName)+'</td><td>'+esc(period||"Period not set")+'</td>'
+      +'<td><span class="ag-pill '+(status==="draft"?"muted":"")+'">'+esc(status.replaceAll("_"," "))+'</span></td>'
+      +'<td>'+formatDate(report.created_at)+'</td><td>'+esc(datasetName)+'</td>'
+      +'<td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(report.report_id)+'" type="button">Review evidence</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(report.report_id)+'" type="button">Generate client report →</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(report.report_id)+'" type="button">Version history</button></div></td></tr>';
+  }).join("");
+  const clientOptions=state.clients.map(client=>'<option value="'+esc(client.client_id)+'">'+esc(client.name)+'</option>').join("");
+  const typeOptions=reportTypes.map(type=>'<option value="'+esc(type)+'">'+esc(typeLabels[type]||type.replaceAll("_"," "))+'</option>').join("");
+  const statusOptions=reportStatuses.map(status=>'<option value="'+esc(status)+'">'+esc(status.replaceAll("_"," "))+'</option>').join("");
+  return '<div class="ag-view-head"><div><h3>Research reports</h3><p>Move from a clear client brief to comparable evidence, analyst review and a traceable delivery record.</p></div><span class="ag-pill">'+reportRows.length+' LOADED BRIEFS</span></div>'
+    +'<div class="ag-card-grid ag-report-stats">'+statCard("LOADED REPORT BRIEFS",reportRows.length,"Most recent 50 workspace records")+statCard("DRAFT BRIEFS",draftCount,"Saved scope awaiting review")+statCard("CLIENT ENGAGEMENTS",linkedClients.size,"Distinct linked client records")+statCard("REPORT TYPES",reportTypes.length,"Types represented in loaded briefs")+'</div>'
+    +'<div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>'
+    +(state.datasets.length?'<form id="reportForm" class="ag-inline-form"><label class="ag-field">Report name<input name="report_name" required placeholder="e.g. Monthly brand performance"></label><label class="ag-field">Report type<select name="report_type" class="ag-select"><option value="brand_performance">Brand performance</option><option value="competitor_intelligence">Competitor intelligence</option><option value="category_trends">Category trends</option><option value="creator_benchmark">Creator benchmark</option><option value="custom_research">Custom research</option></select></label><label class="ag-field span-two">Dataset<select name="dataset_id" class="ag-select" required>'+datasetOptions()+'</select></label><label class="ag-field">Reporting window start<input name="report_period_start" type="date" required></label><label class="ag-field">Reporting window end<input name="report_period_end" type="date" required></label><label class="ag-field span-two">Business question<input name="business_question" maxlength="500" placeholder="e.g. Which content themes are associated with stronger qualified enquiries?"></label><label class="ag-field">Primary brand/entity name<input name="primary_entity" maxlength="100" placeholder="Must match entity name in the dataset"></label><label class="ag-field">Competitor names<input name="competitor_names" maxlength="800" placeholder="Comma-separated; max 8"></label><div class="span-two ag-form-actions"><span class="ag-help">Competitor comparisons require exact metric, platform, unit, scope, method and period matches. Reviews and outcomes are stored as private audit events.</span><button class="ag-button ag-button-primary" type="submit">Save client brief →</button></div></form>':empty("No dataset available","Create a dataset in Data Studio before saving a report brief."))
+    +'</div><div class="ag-section-card"><div class="ag-section-title"><div><h4>Saved research briefs</h4><small>Find the right client scope, reporting period or workflow state</small></div><span class="ag-filter-count" id="reportFilterCount" aria-live="polite">'+reportRows.length+' shown</span></div>'
+    +'<p class="ag-help">A report can be delivered only after an analyst approves the exact dataset and brief. New imports or edits reset that approval, so the current version must be reviewed again.</p>'
+    +'<div class="ag-filter-bar ag-report-filter-bar"><label class="ag-filter-search"><span aria-hidden="true">⌕</span><input id="reportSearch" type="search" placeholder="Search brief, client, dataset, question or entity…" autocomplete="off"></label>'
+    +'<label class="ag-filter-select"><span>Client</span><select id="reportClientFilter" class="ag-select"><option value="">All clients</option>'+clientOptions+'</select></label>'
+    +'<label class="ag-filter-select"><span>Report type</span><select id="reportTypeFilter" class="ag-select"><option value="">All types</option>'+typeOptions+'</select></label>'
+    +'<label class="ag-filter-select"><span>Status</span><select id="reportStatusFilter" class="ag-select"><option value="">All statuses</option>'+statusOptions+'</select></label></div>'
+    +(rows?'<div class="ag-table-wrap"><table class="ag-table ag-report-table"><thead><tr><th>Research brief</th><th>Client</th><th>Reporting window</th><th>Status</th><th>Created</th><th>Dataset</th><th>Workflow</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-filter-empty" id="reportFilterEmpty" hidden>No report briefs match these filters. Try a broader search or another client, type or status.</p>':empty("No saved reports","Create a report brief to store the business question, reporting window and dataset scope for future analysis."))
+    +'</div><div class="ag-section-card" id="reportHistoryPanel" hidden aria-live="polite"></div>';
 }
 
 function latestMonitoringAlertEvents() {
@@ -1287,10 +1330,10 @@ document.addEventListener("click",event=>{
   });
 });
 document.addEventListener("input",event=>{
-  if(event.target.matches("#clientSearch,#datasetSearch"))applyWorkspaceFilters();
+  if(event.target.matches("#clientSearch,#datasetSearch,#reportSearch"))applyWorkspaceFilters();
 });
 document.addEventListener("change",event=>{
-  if(event.target.matches("#clientIndustryFilter,#datasetClientFilter,#datasetStatusFilter"))applyWorkspaceFilters();
+  if(event.target.matches("#clientIndustryFilter,#datasetClientFilter,#datasetStatusFilter,#reportClientFilter,#reportTypeFilter,#reportStatusFilter"))applyWorkspaceFilters();
   const packForm=event.target.closest("#evidencePackForm");
   if(packForm){
     if(event.target.matches('input[type="file"][name="file"]')||event.target.matches('select[name="dataset_id"]')){previewEvidencePackSelection(packForm);return;}
@@ -2291,6 +2334,16 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     const delta=item.percentDifference===null?"Not calculable":(item.percentDifference>0?"+":"")+workflowNumber(item.percentDifference)+"%";
     return '<tr><td>'+esc(item.competitor)+'</td><td>'+esc(item.platform)+' · '+esc(item.metricKey)+' ('+esc(item.unit)+')</td><td>'+esc(item.periodStart)+' → '+esc(item.periodEnd)+'</td><td>'+workflowNumber(item.primaryMean)+' <small>'+item.primaryRecordCount+' rows</small></td><td>'+workflowNumber(item.competitorMean)+' <small>'+item.competitorRecordCount+' rows</small></td><td><b>'+esc(delta)+'</b></td></tr>';
   }).join("");
+  const reportTypeLabels={brand_performance:"Brand performance",competitor_intelligence:"Competitor intelligence",category_trends:"Category trends",creator_benchmark:"Creator benchmark",custom_research:"Custom research"};
+  const reportTypeLabel=reportTypeLabels[report.report_type]||String(report.report_type||"custom_research").replaceAll("_"," ");
+  const reportingWindow=config.report_period_start&&config.report_period_end?formatDate(config.report_period_start)+" → "+formatDate(config.report_period_end):"Not specified in the brief";
+  const reportContextHtml='<div class="ag-report-context-strip">'
+    +'<div><small>REPORT TYPE</small><b>'+esc(reportTypeLabel)+'</b></div>'
+    +'<div><small>REPORTING WINDOW</small><b>'+esc(reportingWindow)+'</b></div>'
+    +'<div><small>CLIENT</small><b>'+esc(client?.name||"Workspace report")+'</b></div>'
+    +'<div><small>DATASET</small><b>'+esc(dataset.name)+'</b></div>'
+    +'<div><small>SNAPSHOT</small><b>'+records.rows.length+(records.truncated?"+":"")+' observations · '+(records.truncated?"partial":"complete within retrieval limit")+'</b></div>'
+    +'</div>';
   const reviewHistory=reviewEvents.map(event=>{
     const meta=event.metadata||{};
     return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(String(meta.decision||"review").replaceAll("_"," "))+'</strong><small>'+formatDate(event.occurred_at)+' · '+esc(meta.notes||"No reviewer note")+'</small></div><span class="ag-pill">'+esc(meta.reviewer_label||"Analyst")+'</span></div>';
@@ -2303,6 +2356,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   panel.hidden=false;
   panel.innerHTML=`
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
+    ${reportContextHtml}
     ${expiryNotice}
     <div class="ag-section-card ag-action-section"><div class="ag-section-title"><h4>Next actions</h4><span class="ag-pill">'+insights.actions.length+' evidence-led items</span></div>
       ${actionHtml?'<div class="ag-action-list">'+actionHtml+'</div>':empty("No immediate actions triggered","No metadata blockers or non-zero monthly movements were detected in the checks shown. Continue to validate source authenticity and usage rights independently.")}
