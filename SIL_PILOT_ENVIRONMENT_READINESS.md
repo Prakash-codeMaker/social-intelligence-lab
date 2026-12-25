@@ -145,13 +145,13 @@ This is supplemental database authorization evidence only. Gate 1 remains **pend
 
 A replacement for the metered third-party browser runner is implemented on the feature branch:
 
-- Browser runner: `scripts/sil-authenticated-staging-acceptance.cjs` (commit `ce826c42aa2616c487b7396d697fab124eeeca4a`).
-- Integrated CI workflow: `.github/workflows/sil-v1-intelligence-engine.yml` (current acceptance integration commit `62edcc89cfccd6f0225376124ca9f360db5e3254`; syntax-check step is unconditional in the follow-up CI workflow edit).
+- Browser runner: `scripts/sil-authenticated-staging-acceptance.cjs` (current runner includes explicit Neon Data API schema profile headers).
+- Integrated CI workflow: `.github/workflows/sil-v1-intelligence-engine.yml`, push and pull-request path filters include the runner so future edits are tested.
 - Setup/runbook: `docs/sil-authenticated-staging-acceptance.md`.
 
-The acceptance is embedded in the existing working SIL CI job, reuses its Playwright/Chromium installation, and is gated to push events on `feature/sil-v1-intelligence-engine`. It is skipped on pull requests and does not modify `main`. The Vercel automation bypass value is sent only to the protected Agency Desk UI origin; Vercel SSO protection remains enabled. Neon email verification, trusted origins, Data API CORS and RLS remain unchanged.
+The acceptance is embedded in the existing SIL CI job, reuses its Playwright/Chromium installation, and is gated to push events on `feature/sil-v1-intelligence-engine`. It is skipped on pull requests and does not modify `main`. The Vercel automation bypass value is sent only to the protected Agency Desk UI origin; Vercel SSO protection remains enabled. Neon email verification, trusted origins, Data API CORS and RLS remain unchanged.
 
-**Latest pipeline check:** GitHub Actions run [#51825143538](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825143538) completed successfully. It passed **266/266** engine tests, **27/27** standalone monitoring-runner integration tests, the secret-free public-preview Playwright regression, syntax checks and the synthetic demo. The authenticated-staging credential gate also executed successfully but found all five required Actions secrets absent, so the real browser acceptance steps were skipped.
+**Latest pipeline check:** push run [#51825798439](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825798439) and PR run [#51825805549](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825805549) both completed successfully. Each passed **266/266** engine tests, **27/27** standalone monitoring-runner integration tests, Chromium installation, the secret-free public-preview Playwright regression, JavaScript syntax checks, the synthetic demo and the unconditional syntax check for the authenticated acceptance runner. The push run also executed the credential gate; all five required Actions secrets were absent, so the real browser acceptance steps were skipped.
 
 Required secret names:
 
