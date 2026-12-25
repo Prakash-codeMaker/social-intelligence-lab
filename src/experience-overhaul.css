@@ -1097,3 +1097,75 @@ html body :where(.divider,.section-divider){border-color:var(--clarity-line)!imp
 /* Prevent delayed reveal animations from leaving business content blank on entry. */
 html body#top .section-heading,html body#top .workspace-card,html body#top .deliverable-card,html body#top .plan-card,
 html body.agency-body .ag-capability-card,html body.agency-body .ag-workflow-step,html body.agency-body .ag-trust-panel{opacity:1!important;transform:none!important}
+
+
+/* MOBILE DEMO NAV — brand mark + a real-width horizontal tab rail. */
+@media(max-width:640px){
+  html body:has(.demo-shell) .demo-sidebar{
+    display:grid!important;
+    grid-template-columns:40px minmax(0,1fr)!important;
+    grid-template-rows:40px!important;
+    grid-auto-flow:row!important;
+    align-items:center!important;
+    justify-items:stretch!important;
+    gap:0 10px!important;
+    width:100%!important;
+    min-width:0!important;
+    height:auto!important;
+    padding:8px 12px!important;
+    overflow:hidden!important;
+    position:sticky!important;
+    top:0!important;
+    flex-direction:initial!important;
+    flex-wrap:nowrap!important;
+  }
+  html body:has(.demo-shell) .demo-sidebar .demo-brand{
+    grid-column:1!important;
+    grid-row:1!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    width:40px!important;
+    min-width:40px!important;
+    max-width:40px!important;
+    height:40px!important;
+    padding:0!important;
+    margin:0!important;
+    overflow:hidden!important;
+  }
+  html body:has(.demo-shell) .demo-sidebar .demo-brand>span:not(.brand-mark){display:none!important}
+  html body:has(.demo-shell) .demo-sidebar .demo-brand .brand-mark{margin:0!important;flex:0 0 32px!important}
+  html body:has(.demo-shell) .demo-sidebar .demo-nav{
+    grid-column:2!important;
+    grid-row:1!important;
+    display:flex!important;
+    align-items:center!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:100%!important;
+    height:40px!important;
+    flex:0 1 auto!important;
+    flex-basis:auto!important;
+    overflow-x:auto!important;
+    overflow-y:hidden!important;
+    white-space:nowrap!important;
+    gap:5px!important;
+    padding:0 0 2px!important;
+    scrollbar-width:thin!important;
+    overscroll-behavior-x:contain!important;
+  }
+  html body:has(.demo-shell) .demo-sidebar .demo-nav .nav-item{
+    display:inline-flex!important;
+    align-items:center!important;
+    flex:0 0 auto!important;
+    width:auto!important;
+    min-width:max-content!important;
+    height:34px!important;
+    min-height:34px!important;
+    padding:7px 10px!important;
+    white-space:nowrap!important;
+    font-size:9px!important;
+  }
+  html body:has(.demo-shell) .demo-sidebar .demo-nav .nav-item .nav-icon{display:none!important}
+  html body:has(.demo-shell) .demo-sidebar :where(.demo-workspace-switch,.sidebar-note,.sidebar-create,.sidebar-foot,.nav-label,.sidebar-spacer){display:none!important}
+}
