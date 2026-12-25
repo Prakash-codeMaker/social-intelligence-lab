@@ -1158,7 +1158,7 @@ function canonicalSnapshotValue(value) {
 }
 async function buildWorkflowSnapshotHash(report,dataset,rows,importDiagnostics={}) {
   const payload={
-    schema:"sil/report-review-snapshot/v1",
+    schema:"sil/report-review-snapshot/v2",
     report:{report_id:report.report_id,report_name:report.report_name,report_type:report.report_type,report_config:report.report_config||{}},
     dataset:{dataset_id:dataset.dataset_id,name:dataset.name,description:dataset.description||null,dataset_kind:dataset.dataset_kind||null,status:dataset.status||null,access_scope:dataset.access_scope||null,license_reference:dataset.license_reference||null,methodology:dataset.methodology||{},updated_at:dataset.updated_at||null},
     import_registry:{
@@ -1816,6 +1816,7 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
     const batch=await query(neon.from("dataset_imports").select("import_id,import_status")
       .eq("dataset_id",datasetId)
       .order("created_at",{ascending:true})
+      .order("import_id",{ascending:true})
       .range(offset,Math.min(offset+importPageSize,5000)-1));
     importBatches.push(...batch);
     if(batch.length<importPageSize)break;
@@ -2697,7 +2698,7 @@ async function recordAnalystReview(form) {
       dataset_id:dataset.dataset_id,
       dataset_snapshot_sha256:snapshotHash,
       import_diagnostics:records.importDiagnostics||{},
-      snapshot_schema:"sil/report-review-snapshot/v1",
+      snapshot_schema:"sil/report-review-snapshot/v2",
       snapshot_record_count:records.rows.length,
       approval_acknowledged:decision==="approved",
       ...(readinessReview?{readiness_checklist:readinessReview}:{}),
