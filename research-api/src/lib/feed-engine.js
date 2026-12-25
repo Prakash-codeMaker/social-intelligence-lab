@@ -5,10 +5,12 @@ export const MAX_RETENTION_DAYS = 30;
 export const TERMS = Object.freeze({
   mastodon_trends: "https://docs.joinmastodon.org/methods/trends/",
   bluesky_search: "https://support.bsky.social/about/support/tos",
+  youtube_search: "https://developers.google.com/youtube/terms/api-services-terms-of-service",
 });
 const SOURCES = Object.freeze({
   mastodon_trends: { platform: "Mastodon", host: "mastodon.social" },
   bluesky_search: { platform: "Bluesky", host: "public.api.bsky.app" },
+  youtube_search: { platform: "YouTube", host: "youtube.googleapis.com" },
 });
 const MAX_RESPONSE_BYTES = 8_000_000;
 const MAX_PAGES_PER_RUN = 5;
@@ -105,7 +107,11 @@ async function getJson(url, options = {}) {
     try {
       const response = await (options.fetchImpl || fetch)(url, {
         method: "GET", redirect: "error", signal: controller.signal,
-        headers: { Accept: "application/json", "User-Agent": options.userAgent || "SocialIntelligenceLab/2.3 (aggregate research client)" },
+        headers: {
+          Accept: "application/json",
+          "User-Agent": options.userAgent || "SocialIntelligenceLab/2.3 (aggregate research client)",
+          ...(options.headers || {}),
+        },
       });
       if ((response.status === 429 || response.status >= 500) && attempt + 1 < attempts) {
         const retry = Math.min(2_000, Math.max(250, Number(response.headers.get("retry-after")) * 1000 || 750));
@@ -219,8 +225,126 @@ export async function collectBluesky(source, options = {}) {
   return { request_count: requests, records_scanned: scanned, observations };
 }
 
+export async function collectYouTube(source, options = {}) {
+  const { baseUrl } = validateSourceTarget(source);
+  const env = options.env || process.env;
+  const apiKey = env.YOUTUBE_API_KEY;
+  if (typeof apiKey !== "string" || !apiKey.trim()) {
+    throw new FeedError("credential_missing", "YouTube public API key is not configured.");
+  }
+
+  const queries = Array.isArray(source.config_json?.queries)
+    ? source.config_json.queries.filter((query) => query?.enabled === true)
+    : [];
+  if (!queries.length) {
+    return { request_count: 0, records_scanned: 0, observations: [], noEnabledQueries: true };
+  }
+  if (queries.length > 5 || queries.some((query) =>
+    typeof query.q !== "string" || !query.q.trim() || query.q.length > 200 ||
+    typeof query.label !== "string" || !query.label.trim() || query.label.length > 120
+  )) {
+    throw new FeedError("invalid_query_config", "Enabled YouTube queries are invalid or exceed the five-query limit.");
+  }
+
+  const now = options.now || new Date();
+  const windowEnd = new Date(now);
+  windowEnd.setUTCHours(0, 0, 0, 0);
+  const windowStart = new Date(windowEnd);
+  windowStart.setUTCDate(windowStart.getUTCDate() - 1);
+  const observations = [];
+  let requests = 0;
+  let scanned = 0;
+  const headers = { "X-Goog-Api-Key": apiKey.trim() };
+  const searchEndpoint = "https://youtube.googleapis.com/youtube/v3/search";
+  const videosEndpoint = "https://youtube.googleapis.com/youtube/v3/videos";
+
+  for (let index = 0; index < queries.length; index++) {
+    const query = queries[index];
+    if (index > 0) await (options.sleep || sleep)(250);
+
+    const searchUrl = new URL(searchEndpoint);
+    searchUrl.searchParams.set("part", "snippet");
+    searchUrl.searchParams.set("type", "video");
+    searchUrl.searchParams.set("order", "date");
+    searchUrl.searchParams.set("maxResults", "50");
+    searchUrl.searchParams.set("q", query.q.trim());
+    searchUrl.searchParams.set("publishedAfter", windowStart.toISOString());
+    searchUrl.searchParams.set("publishedBefore", windowEnd.toISOString());
+
+    const search = await getJson(searchUrl.toString(), { ...options, headers });
+    requests++;
+    if (!Array.isArray(search?.items)) {
+      throw new FeedError("unexpected_response_shape", "YouTube search response did not include an items array.");
+    }
+
+    const videoIds = [...new Set(search.items
+      .map((item) => item?.id?.videoId)
+      .filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{6,20}$/.test(id)))].slice(0, 50);
+    scanned += search.items.length;
+
+    let statistics = [];
+    if (videoIds.length) {
+      const videosUrl = new URL(videosEndpoint);
+      videosUrl.searchParams.set("part", "statistics");
+      videosUrl.searchParams.set("id", videoIds.join(","));
+      const videoPayload = await getJson(videosUrl.toString(), { ...options, headers });
+      requests++;
+      if (!Array.isArray(videoPayload?.items)) {
+        throw new FeedError("unexpected_response_shape", "YouTube videos response did not include an items array.");
+      }
+      statistics = videoPayload.items.map((item) => item?.statistics || {});
+    }
+
+    const totals = statistics.reduce((sum, item) => ({
+      views: sum.views + (safeInt(item.viewCount) || 0),
+      likes: sum.likes + (safeInt(item.likeCount) || 0),
+      comments: sum.comments + (safeInt(item.commentCount) || 0),
+    }), { views: 0, likes: 0, comments: 0 });
+    const day = windowStart.toISOString().slice(0, 10);
+    const segmentKey = `query:${hashKey(query.q)}`;
+    const commonFlags = {
+      search_page_truncated: Boolean(search.nextPageToken),
+      search_pages_read: 1,
+      video_ids_persisted: false,
+      video_metadata_persisted: false,
+      text_or_transcripts_persisted: false,
+      statistics_returned_for: statistics.length,
+      statistics_missing_for: Math.max(0, videoIds.length - statistics.length),
+      api_key_in_url: false,
+    };
+    const scope = "public_youtube_search_result_sample_not_platform_total";
+    const observedAt = now.toISOString();
+    const sampleSize = videoIds.length;
+    const metrics = [
+      ["youtube_search_video_sample_count", sampleSize, "videos"],
+      ["youtube_search_sample_views_sum", totals.views, "views"],
+      ["youtube_search_sample_likes_sum", totals.likes, "likes"],
+      ["youtube_search_sample_comments_sum", totals.comments, "comments"],
+    ];
+    for (const [metricKey, metricValue, unit] of metrics) {
+      observations.push({
+        segment_key: segmentKey,
+        segment_label: query.label.trim(),
+        metric_key: metricKey,
+        metric_value: metricValue,
+        unit,
+        period_start: day,
+        period_end: day,
+        observed_at: observedAt,
+        sample_size: sampleSize,
+        data_scope: scope,
+        quality_flags: commonFlags,
+        source_endpoint: metricKey === "youtube_search_video_sample_count" ? searchEndpoint : videosEndpoint,
+      });
+    }
+  }
+
+  return { request_count: requests, records_scanned: scanned, observations };
+}
+
 export async function collectSource(source, options = {}) {
   if (source.connector === "mastodon_trends") return collectMastodon(source, options);
   if (source.connector === "bluesky_search") return collectBluesky(source, options);
+  if (source.connector === "youtube_search") return collectYouTube(source, options);
   throw new FeedError("unsupported_connector", "Connector is not implemented.");
 }
