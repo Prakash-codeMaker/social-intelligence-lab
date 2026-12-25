@@ -176,3 +176,15 @@ test("growth-plan submit button renders the role-based disabled attribute as an 
     "the role gate must not be emitted as literal text"
   );
 });
+
+
+test("the Research Workspace iterates DOM collections with querySelectorAll", async () => {
+  const [app, appPreview] = await Promise.all([
+    read("src/app.js"),
+    read("agency-preview/app.js")
+  ]);
+  assert.equal(appPreview, app);
+  assert.match(app, /const candidates=\$\$\("#pageContent/);
+  assert.match(app, /\$\$\("\.nav-item"\)\.forEach/);
+  assert.doesNotMatch(app, /\$\([^\n]*\)\.forEach/);
+});
