@@ -54,15 +54,27 @@
     const el=$("#statusNotice"), text=$("#statusNoticeText");
     if(state.errors.length){el.className="notice-strip warning";text.textContent=state.errors.join(" · ");return;}
     const obs=n(state.brief?.observation_count), feeds=Array.isArray(state.feeds?.sources)?state.feeds.sources:[];
+    const held=feeds.filter(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
+    const enabled=feeds.filter(s=>s.enabled);
     if(obs>0){el.className="notice-strip success";text.textContent=obs.toLocaleString()+" live aggregate observations currently retained. Historical snapshot remains separate.";}
-    else{el.className="notice-strip";text.textContent="Historical research snapshot verified. Live Bluesky and Mastodon feeds are configured; no live observations have been recorded yet.";}
+    else if(held.length){
+      const names=held.map(s=>s.platform).filter(Boolean);
+      const subject=names.length>1?names.join(" and "):names[0]||"Live collection";
+      const verb=names.length>1?" are":" is";
+      el.className="notice-strip warning";text.textContent=subject+verb+" on hold under policy controls; no live observations have been recorded. The verified historical snapshot remains separate.";
+    }else if(enabled.length){el.className="notice-strip";text.textContent="Live feeds are configured, but no live observations have been recorded yet. The verified historical snapshot remains separate.";}
+    else{el.className="notice-strip warning";text.textContent="No live collectors are enabled. The verified historical snapshot remains available separately.";}
   }
   function updateHeader(){
     $("#breadcrumbCurrent").textContent=NAV_NAMES[state.view]||"Overview";
     $("#navSignalCount").textContent=fmt(state.brief?.signals?.length||0);
     const obs=n(state.brief?.observation_count), p=$("#livePill");
-    p.className="live-pill"+(state.errors.length?" offline":obs===0?" loading":"");
-    p.innerHTML=state.errors.length?'<span class="tiny-pulse"></span><span>DATA CHECK</span>':obs>0?'<span class="tiny-pulse"></span><span>LIVE DATA</span>':'<span class="tiny-pulse"></span><span>FEEDS READY</span>';
+    const feeds=Array.isArray(state.feeds?.sources)?state.feeds.sources:[];
+    const policyHold=feeds.some(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
+    const enabled=feeds.some(s=>s.enabled);
+    const label=state.errors.length?"DATA CHECK":obs>0?"LIVE DATA":policyHold?"COLLECTION ON HOLD":enabled?"NO LIVE DATA":"COLLECTORS OFF";
+    p.className="live-pill"+(state.errors.length||policyHold&&obs===0?" offline":obs===0?" loading":"");
+    p.innerHTML='<span class="tiny-pulse"></span><span>'+label+'</span>';
     $("#footerUpdated").textContent="Last refresh "+(state.lastRefresh?state.lastRefresh.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"—");
     setNotice();
   }
@@ -97,8 +109,11 @@
   function liveSourceBlock(){
     const sources=state.feeds?.sources||[];
     const enabled=sources.filter(s=>s.enabled).length;
+    const observationCount=n(state.brief?.observation_count);
+    const heldSources=sources.filter(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
+    const collectionLabel=observationCount>0?"OBSERVING":heldSources.length?"ON HOLD":enabled>0?"NO LIVE DATA":"DISABLED";
     const latest=state.brief?.latest_observation_at;
-    let html='<div class="live-summary"><div><strong>Live collection layer</strong><small>'+enabled+' enabled public aggregate connectors · max retention 30 days</small></div>'+statusTag(n(state.brief?.observation_count)>0,"ACTIVE") .replace("ACTIVE",n(state.brief?.observation_count)>0?"OBSERVING":"READY")+'</div>';
+    let html='<div class="live-summary"><div><strong>Live collection layer</strong><small>'+enabled+' enabled public aggregate connectors · '+(latest?"latest observation "+dateFmt(latest):"no live observations recorded")+' · max retention 30 days</small></div>'+statusTag(observationCount>0,collectionLabel)+'</div>';
     if(!sources.length) return html+'<div class="empty-card"><div class="empty-icon">⌁</div><h3>Feed status unavailable</h3><p>Refresh the data connection to inspect collector status.</p></div>';
     for(const s of sources){const run=s.latest_run;html+='<div class="source-mini"><strong>'+esc(s.platform)+'</strong><small>'+(s.enabled?"Enabled":"Disabled")+' · '+(s.policy_status||"policy unverified")+' · latest run: '+(run?.status||"none")+'</small>'+statusTag(Boolean(run&&run.status==="success"),run?.status?String(run.status).toUpperCase():"NO RUN")+'</div>';}
     return html;
@@ -120,7 +135,7 @@
     let html=pageHead("See what is changing. Understand why.","An evidence-led view across public social data, curated research snapshots and live aggregate collectors.","SOCIAL INTELLIGENCE WORKSPACE",actions);
     html+='<div class="grid metric-grid">'+
       metric("Curated observations",fmt(c.unified_observations||0),"Published historical benchmark · 3 platforms","◫")+
-      metric("Historical platforms",fmt(c.platforms||0),"Reddit · Instagram · TikTok","◎","accent-cyan")+
+      metric("Historical platforms",fmt(c.platforms||0),"Snapshot periods: Reddit Apr 2026 · Instagram Oct 2026 · TikTok 20 Jun 2026","◎","accent-cyan")+
       metric("Live observations",fmt(liveObs),"Bluesky + Mastodon aggregate feeds","⌁","accent-amber")+
       metric("Qualified live signals",fmt((brief.signals||[]).length),"Evidence gates applied · source-specific","✳","accent-purple")+
       '</div>';
@@ -133,7 +148,9 @@
     html+=platformSummary();
     const negatives=last?pct(last.pct_negative):"—";
     const trendSummary=last?"In "+last.month+", the Reddit aggregate represented "+fmt(last.item_count)+" analysis items. The monthly mean sentiment was "+n(last.mean_sentiment).toFixed(3)+" and the negative share was "+negatives+". This is a descriptive sample statistic, not a causal explanation or population estimate.":"The Reddit monthly aggregate series is not available.";
-    const liveSummary=liveObs>0?"The live collectors have retained "+fmt(liveObs)+" aggregate observations. The Decision Brief only promotes a movement when its baseline, magnitude, sample and freshness checks pass.":"Both live public-feed connectors are configured, but no retained live observations have been recorded yet. No live movement or card is being inferred from the historical snapshot.";
+    const heldPlatforms=(state.feeds?.sources||[]).filter(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold").map(s=>s.platform).filter(Boolean);
+    const holdCopy=heldPlatforms.length>1?heldPlatforms.join(" and ")+" are on hold under policy controls":heldPlatforms.length===1?heldPlatforms[0]+" collection is on hold under policy controls":"Live collection is on hold under policy controls";
+    const liveSummary=liveObs>0?"The live collectors have retained "+fmt(liveObs)+" aggregate observations. The Decision Brief only promotes a movement when its baseline, magnitude, sample and freshness checks pass.":heldPlatforms.length?holdCopy+"; no live observations have been recorded. No live movement or card is inferred from the historical snapshot.":"Live public-feed connectors are configured, but no retained live observations have been recorded yet. No live movement or card is being inferred from the historical snapshot.";
     html+='<div class="grid bottom-grid">'+
       panel("Research read-out","Descriptive context from the published snapshot",'<div class="insight-list"><div class="insight-item"><span class="insight-label">Community conversation</span><strong>Reddit · '+esc(last?.month||"No period")+'</strong><p>'+esc(trendSummary)+'</p></div><div class="insight-item"><span class="insight-label">Creator &amp; niche benchmarks</span><strong>Instagram and TikTok are separate samples</strong><p>Group-level view summaries and search-surfaced video engagement provide context, but their units and sampling frames are not directly comparable.</p></div></div>')+
       panel("Live intelligence status","What the live feed can and cannot say",'<div class="callout"><strong><span class="tiny-pulse"></span> Collection integrity is preserved</strong><p>'+esc(liveSummary)+'</p></div><div class="divider"></div><button class="btn ghost small" data-view="signals">Open intelligence cards ↗</button>')+
