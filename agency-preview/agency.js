@@ -2421,7 +2421,8 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     "\"></label><label class=\"ag-field\">Outcome review date<input name=\"review_date\" type=\"date\" value=\"" +
     (esc(growthPlan?.reviewDate||"")) +
     "\"></label></div>" +
-    "<div class=\"ag-form-actions\"><span class=\"ag-help\">Saving appends a workspace audit event bound to the current dataset snapshot. Saving does not approve or execute the action.</span><button class=\"ag-button ag-button-primary\" type=\"submit\" \"+(canManageGrowthPlan?\"\":\"disabled\")+\">Save growth plan →</button></div></form>" +
+    "<div class=\"ag-form-actions\"><span class=\"ag-help\">Saving appends a workspace audit event bound to the current dataset snapshot. Saving does not approve or execute the action.</span><button class=\"ag-button ag-button-primary\" type=\"submit\" " +
+    (canManageGrowthPlan ? "" : "disabled") + ">Save growth plan →</button></div></form>" +
     "<div class=\"ag-activity\">" +
     (growthPlanHistory||empty("No growth plan yet","Save the objective, evidence notes, recommended action, owner and review date to start an auditable decision loop.")) +
     "</div></div>";
@@ -2435,6 +2436,13 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const outcomeUnitField=growthPlan&&growthPlanCurrent
     ?'<input type="hidden" name="unit" value="'+esc(growthPlan.unit)+'"><input type="hidden" name="target" value="'+esc(growthPlan.target??"")+'"><input type="hidden" name="direction" value="'+esc(growthPlan.direction)+'"><p class="ag-help">KPI unit: '+esc(growthPlan.unit)+' · target: '+esc(growthPlan.target===null||growthPlan.target===undefined?"Not set":growthPlan.target)+'</p>'
     :'<label class="ag-field">KPI unit<select name="unit" class="ag-select"><option value="count">Count</option><option value="percent">Percent (%)</option><option value="currency">INR (₹)</option></select></label>';
+  const outcomeHistory=outcomeEvents.map(event=>{
+    const meta=event.metadata||{};
+    const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"% relative";
+    const unit=meta.metric_unit==="percent"?" · "+workflowNumber(meta.absolute_change)+" percentage points":meta.metric_unit==="currency"?" · INR":"";
+    const target=meta.target_reached===true?" · target reached":meta.target_reached===false?" · target not reached":"";
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+esc(unit)+esc(target)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small>'+(meta.confounders?'<small>Other changes: '+esc(meta.confounders)+'</small>':"")+'</div><span class="ag-pill muted">Client-reported</span></div>';
+  }).join("");
   const outcomeFormHtml='<div class="ag-section-card"><div class="ag-section-title"><h4>Track business outcome</h4><span class="ag-pill muted">'+(growthPlan&&growthPlanCurrent?"Linked to growth plan":"Post-delivery")+'</span></div>'
     +(growthPlan&&!growthPlanCurrent?'<div class="ag-preflight-alert review"><b>Outcome recording paused</b><span>Re-save the growth plan against the current evidence snapshot before recording a linked outcome.</span></div>':"")
     +'<form id="outcomeForm" class="ag-form">'
@@ -2460,13 +2468,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     const meta=event.metadata||{};
     return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(String(meta.decision||"review").replaceAll("_"," "))+'</strong><small>'+formatDate(event.occurred_at)+' · '+esc(meta.notes||"No reviewer note")+'</small></div><span class="ag-pill">'+esc(meta.reviewer_label||"Analyst")+'</span></div>';
   }).join("");
-  const outcomeHistory=outcomeEvents.map(event=>{
-    const meta=event.metadata||{};
-    const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"% relative";
-    const unit=meta.metric_unit==="percent"?" · "+workflowNumber(meta.absolute_change)+" percentage points":meta.metric_unit==="currency"?" · INR":"";
-    const target=meta.target_reached===true?" · target reached":meta.target_reached===false?" · target not reached":"";
-    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+esc(unit)+esc(target)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small>'+(meta.confounders?'<small>Other changes: '+esc(meta.confounders)+'</small>':"")+'</div><span class="ag-pill muted">Client-reported</span></div>';
-  }).join("");
+
   panel.hidden=false;
   panel.innerHTML=`
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
