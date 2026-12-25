@@ -67,3 +67,25 @@ test("rejects a key ID absent from the JWKS", async () => {
     /did not resolve/
   );
 });
+
+test("verifies an ES256 JWT using the matching EC JWK", async () => {
+  const ecPair = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const ecJwk = ecPair.publicKey.export({ format: "jwk" });
+  ecJwk.kid = "ec-test-key";
+  ecJwk.alg = "ES256";
+  ecJwk.use = "sig";
+  const header = encode({ alg: "ES256", typ: "JWT", kid: "ec-test-key" });
+  const payload = encode({ sub: "ec-user", iss: issuer, iat: now - 10, exp: now + 300 });
+  const input = `${header}.${payload}`;
+  const signature = crypto.sign("sha256", Buffer.from(input), {
+    key: ecPair.privateKey,
+    dsaEncoding: "ieee-p1363"
+  }).toString("base64url");
+  const result = await verifyNeonJwt(`${input}.${signature}`, {
+    jwksUrl,
+    nowSeconds: now,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ keys: [ecJwk] }) })
+  });
+  assert.equal(result.subject, "ec-user");
+  assert.equal(result.algorithm, "ES256");
+});
