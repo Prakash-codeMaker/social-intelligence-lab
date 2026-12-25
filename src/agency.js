@@ -2425,6 +2425,29 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     (growthPlanHistory||empty("No growth plan yet","Save the objective, evidence notes, recommended action, owner and review date to start an auditable decision loop.")) +
     "</div></div>";
 
+  const outcomeMetricField=growthPlan&&growthPlanCurrent
+    ?'<label class="ag-field">First-party KPI<input name="metric" value="'+esc(growthPlan.metric)+'" readonly><small>Locked to the saved growth plan.</small></label>'
+    :'<label class="ag-field">First-party KPI<input name="metric" required maxlength="120" placeholder="e.g. Qualified enquiries"></label>';
+  const outcomeBaselineField=growthPlan&&growthPlanCurrent
+    ?'<label class="ag-field">Baseline<input name="baseline" type="number" min="0" step="any" value="'+esc(growthPlan.baseline)+'" readonly><small>From the saved growth plan.</small></label>'
+    :'<label class="ag-field">Baseline<input name="baseline" type="number" min="0" step="any" required></label>';
+  const outcomeUnitField=growthPlan&&growthPlanCurrent
+    ?'<input type="hidden" name="unit" value="'+esc(growthPlan.unit)+'"><input type="hidden" name="target" value="'+esc(growthPlan.target??"")+'"><input type="hidden" name="direction" value="'+esc(growthPlan.direction)+'"><p class="ag-help">KPI unit: '+esc(growthPlan.unit)+' · target: '+esc(growthPlan.target===null||growthPlan.target===undefined?"Not set":growthPlan.target)+'</p>'
+    :'<label class="ag-field">KPI unit<select name="unit" class="ag-select"><option value="count">Count</option><option value="percent">Percent (%)</option><option value="currency">INR (₹)</option></select></label>';
+  const outcomeFormHtml='<div class="ag-section-card"><div class="ag-section-title"><h4>Track business outcome</h4><span class="ag-pill muted">'+(growthPlan&&growthPlanCurrent?"Linked to growth plan":"Post-delivery")+'</span></div>'
+    +(growthPlan&&!growthPlanCurrent?'<div class="ag-preflight-alert review"><b>Outcome recording paused</b><span>Re-save the growth plan against the current evidence snapshot before recording a linked outcome.</span></div>':"")
+    +'<form id="outcomeForm" class="ag-form">'
+    +'<input type="hidden" name="report_id" value="'+esc(report.report_id)+'">'
+    +'<input type="hidden" name="growth_plan_event_id" value="'+esc(growthPlan&&growthPlanCurrent?latestGrowthPlanEvent.audit_event_id:"")+'">'
+    +'<label class="ag-field">Outcome<select name="outcome" class="ag-select" required><option value="achieved">Achieved</option><option value="partially_achieved">Partially achieved</option><option value="not_achieved">Not achieved</option><option value="inconclusive">Inconclusive</option></select></label>'
+    +outcomeMetricField
+    +'<div class="ag-form-row">'+outcomeBaselineField+'<label class="ag-field">Current result<input name="current" type="number" min="0" step="any" required></label></div>'
+    +outcomeUnitField
+    +'<label class="ag-field">Measurement date<input name="measured_on" type="date" required value="'+new Date().toISOString().slice(0,10)+'"></label>'
+    +'<label class="ag-field">Other changes during the period<textarea name="confounders" rows="2" maxlength="1200" placeholder="Other campaigns, pricing, seasonality, product changes, tracking or external events."></textarea></label>'
+    +'<label class="ag-field">Outcome notes<textarea name="notes" maxlength="2000" placeholder="Source of measurement, what happened and what the team learned."></textarea></label>'
+    +'<div class="ag-form-actions"><span class="ag-help">Before/after movement is descriptive; it does not establish causation or incremental revenue.</span><button class="ag-button ag-button-primary" type="submit" '+(growthPlan&&!growthPlanCurrent?"disabled":"")+'>Record outcome →</button></div></form>'
+    +'<div class="ag-activity">'+(outcomeHistory||empty("No outcome tracked yet","Record a first-party KPI after the client acts on the report. Keep attribution claims conservative."))+'</div></div>';
   const reportContextHtml='<div class="ag-report-context-strip">'
     +'<div><small>REPORT TYPE</small><b>'+esc(reportTypeLabel)+'</b></div>'
     +'<div><small>REPORTING WINDOW</small><b>'+esc(reportingWindow)+'</b></div>'
@@ -2448,6 +2471,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     ${reportContextHtml}
     ${expiryNotice}
+    ${growthPlanHtml}
     <div class="ag-section-card ag-action-section"><div class="ag-section-title"><h4>Next actions</h4><span class="ag-pill">'+insights.actions.length+' evidence-led items</span></div>
       ${actionHtml?'<div class="ag-action-list">'+actionHtml+'</div>':empty("No immediate actions triggered","No metadata blockers or non-zero monthly movements were detected in the checks shown. Continue to validate source authenticity and usage rights independently.")}
     </div>
@@ -2485,20 +2509,9 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
         </form>
         <div class="ag-activity">${reviewHistory||empty("No review recorded","An analyst must review evidence limitations and comparison eligibility before client delivery.")}</div>
       </div>
-      <div class="ag-section-card"><div class="ag-section-title"><h4>Track business outcome</h4><span class="ag-pill muted">Post-delivery</span></div>
-        <form id="outcomeForm" class="ag-form">
-          <input type="hidden" name="report_id" value="${esc(report.report_id)}">
-          <label class="ag-field">Outcome<select name="outcome" class="ag-select" required><option value="achieved">Achieved</option><option value="partially_achieved">Partially achieved</option><option value="not_achieved">Not achieved</option><option value="inconclusive">Inconclusive</option></select></label>
-          <label class="ag-field">First-party KPI<input name="metric" required maxlength="120" placeholder="e.g. Qualified enquiries"></label>
-          <div class="ag-form-row"><label class="ag-field">Baseline<input name="baseline" type="number" min="0" step="any" required></label><label class="ag-field">Current result<input name="current" type="number" min="0" step="any" required></label></div>
-          <label class="ag-field">Measurement date<input name="measured_on" type="date" required value="${new Date().toISOString().slice(0,10)}"></label>
-          <label class="ag-field">Outcome notes<textarea name="notes" maxlength="2000" placeholder="Source of measurement, context and caveats."></textarea></label>
-          <div class="ag-form-actions"><span class="ag-help">Client-reported measurement; association does not prove causation.</span><button class="ag-button ag-button-primary" type="submit">Record outcome →</button></div>
-        </form>
-        <div class="ag-activity">${outcomeHistory||empty("No outcome tracked yet","Record a first-party KPI after the client acts on the report. Keep attribution claims conservative.")}</div>
-      </div>
+      ${outcomeFormHtml}
     </div>
-    <p class="ag-help">Reviews and outcome entries are appended to the private workspace audit log. This workflow does not send client communications or grant external sharing access.</p>
+    <p class="ag-help">Reviews, growth plans and outcome entries are appended to the private workspace audit log. This workflow does not execute campaign changes, send client communications or grant external sharing access.</p>
   `;
 }
 
