@@ -373,7 +373,7 @@ function renderOverview() {
     </div>`;
 }
 function renderClients() {
-  const rows=state.clients.map(c=>'<tr><td><b>'+esc(c.name)+'</b><small>'+esc(c.website||"No website added")+'</small></td><td>'+esc(c.industry||"—")+'</td><td>'+esc(c.market_region||"—")+'</td><td>'+formatDate(c.created_at)+'</td></tr>').join("");
+  const rows=state.clients.map(c=>'<tr data-palette-record="client" data-palette-id="'+esc(c.client_id)+'" tabindex="-1"><td><b>'+esc(c.name)+'</b><small>'+esc(c.website||"No website added")+'</small></td><td>'+esc(c.industry||"—")+'</td><td>'+esc(c.market_region||"—")+'</td><td>'+formatDate(c.created_at)+'</td></tr>').join("");
   return `
     <div class="ag-view-head"><div><h3>Client portfolio</h3><p>Keep each brand or customer organized inside your agency workspace.</p></div><span class="ag-pill">${state.clients.length} CLIENTS</span></div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Add a client</h4><small>Private to your organization</small></div>
@@ -409,7 +409,7 @@ function renderDataStudio() {
     const canRequest=state.currentMemberRole==="workspace_admin"&&
       !["pending_operator_review","completed"].includes(deletion.status);
     const canCancel=state.currentMemberRole==="workspace_admin"&&deletion.status==="pending_operator_review";
-    return '<tr><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+' · '+esc(deletionLabel)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td>'+ (retentionDays?retentionDays+' days · future imports': '<span class="ag-pill warn">Not configured</span>')+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records</button> '+(canRequest?'<button class="ag-button ag-button-quiet" data-action="request-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Request deletion</button>':deletion.status==="pending_operator_review"?(canCancel?'<button class="ag-button ag-button-quiet" data-action="cancel-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Cancel request</button>':'<button class="ag-button ag-button-quiet" type="button" disabled>Awaiting operator</button>'):state.currentMemberRole==="workspace_admin"&&deletion.status==="completed"?'<span class="ag-pill">Completed</span>':'<span class="ag-help">Admin request only</span>')+'</td></tr>';
+    return '<tr data-palette-record="dataset" data-palette-id="'+esc(d.dataset_id)+'" tabindex="-1"><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+' · '+esc(deletionLabel)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td>'+ (retentionDays?retentionDays+' days · future imports': '<span class="ag-pill warn">Not configured</span>')+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records</button> '+(canRequest?'<button class="ag-button ag-button-quiet" data-action="request-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Request deletion</button>':deletion.status==="pending_operator_review"?(canCancel?'<button class="ag-button ag-button-quiet" data-action="cancel-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Cancel request</button>':'<button class="ag-button ag-button-quiet" type="button" disabled>Awaiting operator</button>'):state.currentMemberRole==="workspace_admin"&&deletion.status==="completed"?'<span class="ag-pill">Completed</span>':'<span class="ag-help">Admin request only</span>')+'</td></tr>';
   }).join("");
   const retentionPolicyForms=state.datasets.map(d=>{
     const currentDays=datasetRetentionDays(d)||365;
@@ -470,7 +470,7 @@ function getMonitoringRules() {
 }
 function renderReports() {
   const reportRows=state.reports.filter(r=>!isMonitoringRule(r));
-  const rows=reportRows.map(r=>'<tr><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Review evidence</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate client report →</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
+  const rows=reportRows.map(r=>'<tr data-palette-record="report" data-palette-id="'+esc(r.report_id)+'" tabindex="-1"><td><b>'+esc(r.report_name)+'</b><small>'+esc(r.report_type)+'</small></td><td>'+esc(r.report_status)+'</td><td>'+formatDate(r.created_at)+'</td><td>'+esc(r.report_config?.dataset_name||"—")+'</td><td><div class="ag-report-actions"><button class="ag-button ag-button-secondary" data-action="open-client-workflow" data-id="'+esc(r.report_id)+'" type="button">Review evidence</button><button class="ag-button ag-button-primary" data-action="generate-report" data-id="'+esc(r.report_id)+'" type="button">Generate client report →</button><button class="ag-button ag-button-quiet" data-action="view-report-history" data-id="'+esc(r.report_id)+'" type="button">Version history</button></div></td></tr>').join("");
   return `
     <div class="ag-view-head"><div><h3>Research reports</h3><p>Review the evidence behind each report, approve the current dataset snapshot, then deliver a client-ready report with its Evidence Passport.</p></div><span class="ag-pill">${reportRows.length} REPORTS</span></div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Create a report brief</h4><small>Saved as a draft</small></div>
@@ -2462,6 +2462,139 @@ async function cancelAgencySubscription() {
   }catch(error){toast(error.message||"Could not cancel renewal.",true);}
   finally{setBusy(btn,false);}
 }
+
+const workspaceCommandDialog = $("workspaceCommandDialog");
+const workspaceCommandSearch = $("workspaceCommandSearch");
+const workspaceCommandList = $("workspaceCommandList");
+let workspaceCommandResults = [];
+let workspaceCommandSelection = 0;
+
+function buildWorkspaceCommandCatalog(queryText="") {
+  const queryTextLower=queryText.trim().toLowerCase();
+  const commands=[
+    {id:"overview",title:"Open overview",detail:"Portfolio summary and next steps",group:"NAVIGATE",icon:"◫",type:"navigate",tab:"overview",keywords:"home dashboard"},
+    {id:"clients",title:"Open clients",detail:"Browse brands and customer records",group:"NAVIGATE",icon:"▦",type:"navigate",tab:"clients",keywords:"customers accounts"},
+    {id:"data",title:"Open Data Studio",detail:"Datasets, imports, metric dictionary and retention",group:"NAVIGATE",icon:"⌘",type:"navigate",tab:"data",keywords:"csv upload evidence metrics"},
+    {id:"reports",title:"Open reports",detail:"Briefs, analyst review and client delivery",group:"NAVIGATE",icon:"▤",type:"navigate",tab:"reports",keywords:"intelligence passport"},
+    {id:"monitoring",title:"Open monitoring",detail:"Rules, alerts and review history",group:"NAVIGATE",icon:"⌁",type:"navigate",tab:"monitoring",keywords:"signals watch alerts"},
+    {id:"api",title:"Open API & billing",detail:"Platform access and account plan",group:"PLATFORM",icon:"↗",type:"navigate",tab:"api",keywords:"subscription payments"},
+    {id:"add-client",title:"Add a client",detail:"Create a client record in this workspace",group:"CREATE",icon:"＋",type:"focus",tab:"clients",target:'#clientForm input[name="name"]',keywords:"brand customer account"},
+    {id:"create-dataset",title:"Create a dataset",detail:"Set ownership, client scope and retention",group:"CREATE",icon:"＋",type:"focus",tab:"data",target:'#datasetForm input[name="name"]',keywords:"collection csv data"},
+    {id:"create-report",title:"Create a report brief",detail:state.datasets.length?"Start a saved research brief":"Create a dataset first",group:"CREATE",icon:"＋",type:"focus",tab:"reports",target:'#reportForm input[name="report_name"]',disabled:!state.datasets.length,keywords:"brief research report"}
+  ];
+  if(state.datasets.length){
+    commands.push({id:"import-csv",title:"Import aggregate CSV",detail:"Choose a dataset and review the local preflight",group:"DATA",icon:"↑",type:"focus",tab:"data",target:'#importForm input[type="file"][name="file"]',keywords:"upload csv spreadsheet"});
+  } else {
+    commands.push({id:"import-csv",title:"Import aggregate CSV",detail:"Create a dataset before importing",group:"DATA",icon:"↑",type:"navigate",tab:"data",disabled:true,keywords:"upload csv spreadsheet"});
+  }
+
+  if(queryTextLower.length>=2){
+    state.clients.filter(item=>String(item.name||"").toLowerCase().includes(queryTextLower))
+      .slice(0,8).forEach(item=>commands.push({
+        id:"record-client-"+item.client_id,title:item.name,detail:[item.industry,item.market_region].filter(Boolean).join(" · ")||"Client record",
+        group:"CLIENT",icon:"▦",type:"record",tab:"clients",recordType:"client",recordId:String(item.client_id)
+      }));
+    state.datasets.filter(item=>String(item.name||"").toLowerCase().includes(queryTextLower))
+      .slice(0,8).forEach(item=>commands.push({
+        id:"record-dataset-"+item.dataset_id,title:item.name,detail:"Dataset · "+String(item.dataset_kind||"customer-owned"),
+        group:"DATASET",icon:"⌘",type:"record",tab:"data",recordType:"dataset",recordId:String(item.dataset_id)
+      }));
+    state.reports.filter(item=>!isMonitoringRule(item)&&String(item.report_name||"").toLowerCase().includes(queryTextLower))
+      .slice(0,8).forEach(item=>commands.push({
+        id:"record-report-"+item.report_id,title:item.report_name,detail:"Report · "+String(item.report_status||"draft"),
+        group:"REPORT",icon:"▤",type:"record",tab:"reports",recordType:"report",recordId:String(item.report_id)
+      }));
+  }
+  return commands.filter(item=>{
+    if(!queryTextLower)return true;
+    return [item.title,item.detail,item.group,item.keywords||""].join(" ").toLowerCase().includes(queryTextLower)
+      || item.type==="record";
+  }).slice(0,30);
+}
+function setWorkspaceCommandSelection(index){
+  const options=Array.from(workspaceCommandList.querySelectorAll("[data-workspace-command-index]"));
+  if(!options.length){workspaceCommandSelection=0;workspaceCommandSearch.removeAttribute("aria-activedescendant");return;}
+  workspaceCommandSelection=(index+options.length)%options.length;
+  options.forEach((option,i)=>option.setAttribute("aria-selected",String(i===workspaceCommandSelection)));
+  workspaceCommandSearch.setAttribute("aria-activedescendant",options[workspaceCommandSelection].id);
+}
+function renderWorkspaceCommandList(queryText=""){
+  workspaceCommandResults=buildWorkspaceCommandCatalog(queryText);
+  workspaceCommandList.innerHTML=workspaceCommandResults.length
+    ?workspaceCommandResults.map((item,index)=>
+      '<button class="ag-command-option" id="ag-command-option-'+index+'" type="button" role="option" aria-selected="'+String(index===0)+'" data-workspace-command-index="'+index+'" '+(item.disabled?'disabled':'')+'>'+
+      '<span class="ag-command-option-icon" aria-hidden="true">'+esc(item.icon)+'</span>'+
+      '<span class="ag-command-option-copy"><b>'+esc(item.title)+'</b><small>'+esc(item.detail)+'</small></span>'+
+      '<span class="ag-command-option-group">'+esc(item.group)+'</span></button>'
+    ).join("")
+    :'<div class="ag-command-empty"><b>No matching workspace results</b><span>Try a client, dataset, report or “CSV”.</span></div>';
+  setWorkspaceCommandSelection(0);
+}
+function openWorkspaceCommandPalette(){
+  if(!state.user||!state.workspace||!workspaceCommandDialog||workspaceCommandDialog.open)return;
+  if(typeof workspaceCommandDialog.showModal!=="function"){toast("Quick actions are not supported in this browser.",true);return;}
+  workspaceCommandDialog.showModal();
+  workspaceCommandSearch.value="";
+  renderWorkspaceCommandList();
+  $("workspaceCommandTrigger").setAttribute("aria-expanded","true");
+  workspaceCommandSearch.focus();
+}
+function closeWorkspaceCommandPalette(){
+  if(workspaceCommandDialog?.open)workspaceCommandDialog.close();
+}
+function executeWorkspaceCommand(index){
+  const command=workspaceCommandResults[index];
+  if(!command||command.disabled)return;
+  closeWorkspaceCommandPalette();
+  navTo(command.tab);
+  requestAnimationFrame(()=>{
+    if(command.type==="focus"){
+      const target=document.querySelector(command.target);
+      if(target){target.focus({preventScroll:true});target.scrollIntoView({behavior:"smooth",block:"center"});}
+      else toast(command.id==="create-report"?"Create a dataset first to start a report brief.":"That action is not available in the current workspace.",true);
+      return;
+    }
+    if(command.type==="record"){
+      const row=Array.from(document.querySelectorAll("[data-palette-record]"))
+        .find(item=>item.dataset.paletteRecord===command.recordType&&item.dataset.paletteId===command.recordId);
+      if(row){
+        row.classList.remove("ag-command-match");
+        void row.offsetWidth;
+        row.classList.add("ag-command-match");
+        row.scrollIntoView({behavior:"smooth",block:"center"});
+        row.focus({preventScroll:true});
+      }else toast("That record is not available in the current workspace. Refresh and try again.",true);
+    }
+  });
+}
+$("workspaceCommandTrigger").addEventListener("click",openWorkspaceCommandPalette);
+$("workspaceCommandClose").addEventListener("click",closeWorkspaceCommandPalette);
+workspaceCommandSearch.addEventListener("input",()=>renderWorkspaceCommandList(workspaceCommandSearch.value));
+workspaceCommandSearch.addEventListener("keydown",event=>{
+  if(event.key==="ArrowDown"){event.preventDefault();setWorkspaceCommandSelection(workspaceCommandSelection+1);}
+  else if(event.key==="ArrowUp"){event.preventDefault();setWorkspaceCommandSelection(workspaceCommandSelection-1);}
+  else if(event.key==="Enter"){event.preventDefault();executeWorkspaceCommand(workspaceCommandSelection);}
+});
+workspaceCommandList.addEventListener("click",event=>{
+  const option=event.target.closest("[data-workspace-command-index]");
+  if(option&&!option.disabled)executeWorkspaceCommand(Number(option.dataset.workspaceCommandIndex));
+});
+workspaceCommandDialog.addEventListener("click",event=>{
+  if(event.target===workspaceCommandDialog)closeWorkspaceCommandPalette();
+});
+workspaceCommandDialog.addEventListener("close",()=>{
+  const trigger=$("workspaceCommandTrigger");
+  if(trigger){trigger.setAttribute("aria-expanded","false");if(!trigger.closest("[hidden]"))trigger.focus({preventScroll:true});}
+});
+const workspaceCommandPlatform=navigator.userAgentData?.platform||navigator.platform||"";
+if(/Mac|iPhone|iPad/i.test(workspaceCommandPlatform))$("workspaceCommandShortcut").textContent="⌘ K";
+document.addEventListener("keydown",event=>{
+  if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"&&!$("workspaceScreen").hidden){
+    event.preventDefault();
+    if(workspaceCommandDialog.open)closeWorkspaceCommandPalette();
+    else openWorkspaceCommandPalette();
+  }
+});
 
 function handleClick(event) {
   const mode=event.target.closest("[data-auth-mode]");

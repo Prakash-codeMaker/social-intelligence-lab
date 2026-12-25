@@ -207,6 +207,9 @@
             <select id="organizationSwitcher" class="ag-workspace-select" aria-label="Switch organization" hidden></select>
             <select id="workspaceSwitcher" class="ag-workspace-select" aria-label="Switch workspace" hidden></select>
           </div>
+          <button class="ag-workspace-command-trigger" id="workspaceCommandTrigger" type="button" aria-haspopup="dialog" aria-controls="workspaceCommandDialog" aria-expanded="false">
+            <span aria-hidden="true">⌕</span><b>Quick actions</b><kbd id="workspaceCommandShortcut">Ctrl K</kbd>
+          </button>
           <span class="ag-secure"><i></i> Tenant isolated</span>
           <span class="ag-access-chip" id="workspaceRoleChip">Checking access…</span>
           <span class="ag-user-chip" id="userEmailChip"></span>
@@ -230,6 +233,20 @@
         </section>
       </div>
     </section>
+
+    <dialog class="ag-command-dialog" id="workspaceCommandDialog" aria-labelledby="workspaceCommandTitle">
+      <div class="ag-command-palette">
+        <div class="ag-command-search-row">
+          <span class="ag-command-search-icon" aria-hidden="true">⌕</span>
+          <label class="ag-sr-only" for="workspaceCommandSearch">Search workspace actions and records</label>
+          <input id="workspaceCommandSearch" type="search" placeholder="Search pages, clients, datasets and reports…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="workspaceCommandList" aria-expanded="true">
+          <button class="ag-command-escape" id="workspaceCommandClose" type="button" aria-label="Close quick actions">ESC</button>
+        </div>
+        <div class="ag-command-heading"><span id="workspaceCommandTitle">QUICK ACTIONS</span><small>Search this workspace · results stay inside the active workspace</small></div>
+        <div class="ag-command-list" id="workspaceCommandList" role="listbox" aria-label="Workspace actions and records"></div>
+        <div class="ag-command-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>ESC</kbd> Close</span></div>
+      </div>
+    </dialog>
 
     <footer class="ag-footer"><span>Social Intelligence Lab <i>·</i> Agency Desk</span><span>Data rights and provenance travel with every dataset.</span></footer>
   </main>
