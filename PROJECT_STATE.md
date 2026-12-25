@@ -195,7 +195,7 @@ For the next engineering cycle, prefer **one end-to-end proof over several new f
 The public Render static Agency Desk now enters an explicit read-only mode on every origin except the exact Neon-trusted protected UI origin. The browser regression checks that the static origin hides sign-in and OTP forms and sends no requests to Neon Auth or the Data API. The source and static-preview JavaScript files remain byte-for-byte identical.
 
 - Current code head: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`.
-- GitHub Actions run [#51819173354](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51819173354) passed: 266/266 engine tests, 27/27 standalone runner integration tests, public-preview Playwright regression, syntax checks and synthetic demo.
+- Latest runtime/test-validated code commit: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`. GitHub Actions run [#51819173354](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51819173354) passed: 266/266 engine tests, 27/27 standalone runner integration tests, public-preview Playwright regression, syntax checks and synthetic demo. Subsequent branch commits update documentation only.
 - Render static preview deployment `dep-dcna4qm1egvs73a7oepg` is live on UI asset commit `a7b45f6be44a843c75ac4b2d4c0b00f3f07f3d36`. This remains a public static walkthrough, not the authenticated staging application.
 
 The Vercel UI/API preview pair is still not aligned to the current data-engine head; the daily deployment quota remains a hard blocker. Real browser-issued Neon JWT acceptance and the first customer pilot remain not passed.
