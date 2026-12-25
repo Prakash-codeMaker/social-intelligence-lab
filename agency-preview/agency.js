@@ -3,7 +3,7 @@ import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
-import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, applyRetentionExpiry, excludeExpiredObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata, buildDatasetDeletionCancellationMetadata } from "./data-lifecycle.js";
+import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, applyRetentionExpiry, excludeExpiredObservations, excludeUncompletedImportObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata, buildDatasetDeletionCancellationMetadata } from "./data-lifecycle.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -1786,10 +1786,23 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
   const periodStart=String(reportConfig?.report_period_start||"").trim();
   const periodEnd=String(reportConfig?.report_period_end||"").trim();
   const period=periodStart||periodEnd?validateReportPeriod(periodStart,periodEnd):null;
-  const rows=[];
+  const importBatches=[];
+  const importPageSize=500;
+  let importRegistryTruncated=false;
+  for(let offset=0;offset<5000;offset+=importPageSize){
+    const batch=await query(neon.from("dataset_imports").select("import_id,import_status")
+      .eq("dataset_id",datasetId)
+      .order("created_at",{ascending:true})
+      .range(offset,Math.min(offset+importPageSize,5000)-1));
+    importBatches.push(...batch);
+    if(batch.length<importPageSize)break;
+    if(offset+importPageSize>=5000)importRegistryTruncated=true;
+  }
+
+  const rawRows=[];
   const pageSize=500;
   const reportReadAt=new Date().toISOString();
-  let expiredRowsExcluded=0;
+  let rawRowsTruncated=false;
   for(let offset=0;offset<cap;offset+=pageSize){
     let request=neon.from("dataset_records").select(fields)
       .eq("dataset_id",datasetId);
@@ -1798,16 +1811,40 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
       // the selected report window; boundary-spanning periods are not prorated.
       request=request.gte("period_start",period.start).lte("period_end",period.end);
     }
+    const requestedRows=Math.min(pageSize,cap-offset);
     const page=await query(request
       .order("period_start",{ascending:false})
       .order("observed_at",{ascending:false})
-      .range(offset,Math.min(offset+pageSize,cap)-1));
-    const activePage=excludeExpiredObservations(page,reportReadAt);
-    rows.push(...activePage.rows);
-    expiredRowsExcluded+=activePage.expiredRowsExcluded;
-    if(page.length<pageSize) return {rows,truncated:false,expiredRowsExcluded,reportReadAt};
+      .range(offset,offset+requestedRows-1));
+    rawRows.push(...page);
+    if(page.length<requestedRows)break;
+    if(offset+requestedRows>=cap)rawRowsTruncated=true;
   }
-  return {rows,truncated:true,expiredRowsExcluded,reportReadAt};
+
+  const importGate=excludeUncompletedImportObservations(rawRows,importBatches);
+  const activeRows=excludeExpiredObservations(importGate.rows,reportReadAt);
+  const importDiagnostics={
+    total_import_batches:importBatches.length,
+    completed_import_batches:importGate.completedImportBatches,
+    failed_import_batches:importGate.failedImportBatches,
+    pending_import_batches:importGate.pendingImportBatches,
+    unknown_import_batches:importGate.unknownImportBatches,
+    uncompleted_import_rows_excluded:importGate.excludedRows,
+    orphan_records_excluded:importGate.orphanRecordsExcluded,
+    excluded_rows_by_status:importGate.excludedRowsByStatus,
+    registry_truncated:importRegistryTruncated
+  };
+  const importGateUnresolved=importDiagnostics.pending_import_batches>0
+    ||importDiagnostics.unknown_import_batches>0
+    ||importDiagnostics.orphan_records_excluded>0
+    ||importDiagnostics.registry_truncated;
+  return {
+    rows:activeRows.rows,
+    truncated:rawRowsTruncated||importGateUnresolved,
+    expiredRowsExcluded:activeRows.expiredRowsExcluded,
+    reportReadAt,
+    importDiagnostics
+  };
 }
 
 function uniqueValues(values) {
@@ -1831,7 +1868,7 @@ function passportCoverage(rows) {
     raw_content_retained_records:count(r=>r.raw_content_retained===true)
   };
 }
-async function buildEvidencePassport(report,dataset,client,rows,truncated,expiredRowsExcluded=0) {
+async function buildEvidencePassport(report,dataset,client,rows,truncated,expiredRowsExcluded=0,importDiagnostics={}) {
   const generatedAt=new Date().toISOString();
   const recordManifest=rows.map(r=>({
     record_id:r.record_id||null,record_fingerprint:r.record_fingerprint||null,
@@ -1895,6 +1932,17 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated,expire
       expiry_scope:dataset.methodology?.retention_policy?.effective_scope||"not_configured",
       expired_observations_excluded_from_this_report:Number(expiredRowsExcluded)||0,
       automatic_purge_enabled:false
+    },
+    import_diagnostics:{
+      total_import_batches:Number(importDiagnostics.total_import_batches)||0,
+      completed_import_batches:Number(importDiagnostics.completed_import_batches)||0,
+      failed_import_batches:Number(importDiagnostics.failed_import_batches)||0,
+      pending_import_batches:Number(importDiagnostics.pending_import_batches)||0,
+      unknown_import_batches:Number(importDiagnostics.unknown_import_batches)||0,
+      uncompleted_import_rows_excluded:Number(importDiagnostics.uncompleted_import_rows_excluded)||0,
+      orphan_records_excluded:Number(importDiagnostics.orphan_records_excluded)||0,
+      excluded_rows_by_status:importDiagnostics.excluded_rows_by_status||{},
+      registry_truncated:importDiagnostics.registry_truncated===true
     },
     reporting_period:{
       start:report.report_config?.report_period_start||periods[0]||null,
@@ -2001,7 +2049,7 @@ function reportNumber(n) {
 function reportHtmlEscape(value) {
   return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 }
-function buildReportHtml(report,dataset,client,rows,truncated,passport,competitorComparisons=[],expiredRowsExcluded=0) {
+function buildReportHtml(report,dataset,client,rows,truncated,passport,competitorComparisons=[],expiredRowsExcluded=0,importDiagnostics={}) {
   const groups=new Map(),months=new Map(),platforms=new Set(),entities=new Set(),scopes=new Set(),methods=new Set(),rights=new Map();
   let sampleRows=0,sourceRows=0,syntheticDemoRows=0;
   let minDate="",maxDate="";
@@ -2043,6 +2091,11 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   const expiryReviewHtml=expiredRowsExcluded>0
     ? '<div class="review-warning review"><b>Expired observations excluded</b><span>'+Number(expiredRowsExcluded).toLocaleString("en-IN")+' observation(s) were excluded because their recorded retention deadline had passed. They remain stored and require separate operator review; no automatic purge has run.</span></div>'
     : "";
+  const failedImportRows=Number(importDiagnostics.uncompleted_import_rows_excluded||0);
+  const failedImportBatches=Number(importDiagnostics.failed_import_batches||0);
+  const importReviewHtml=failedImportRows>0||failedImportBatches>0
+    ? '<div class="review-warning review"><b>Incomplete import evidence excluded</b><span>'+failedImportRows.toLocaleString("en-IN")+' observation(s) from '+failedImportBatches.toLocaleString("en-IN")+' failed import batch(es) were excluded. Only records linked to completed import batches are used for findings and comparisons.</span></div>'
+    : "";
   const coverageHtml=insights.fields.map(item=>{
     const width=item.percent===null?0:item.percent;
     const label=item.percent===null?"No rows":item.percent+"%";
@@ -2071,7 +2124,7 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
     const sparkline='<div class="movement-sparkline" role="img" aria-label="Monthly means for '+h(item.entityName)+' on '+h(item.platform)+' from '+h(item.firstMonth)+' to '+h(item.latestMonth)+'">'+bars+'</div>';
     return '<tr><td><b>'+h(metricNames.get(item.metricKey)||item.metricKey)+'</b><small>'+h(item.entityName)+' / '+h(item.platform)+' / '+h(item.scope)+'</small></td><td>'+h(item.firstMonth)+' to '+h(item.latestMonth)+'</td><td>'+sparkline+'</td><td>'+reportNumber(item.startMean)+' '+h(item.unit)+' to '+reportNumber(item.latestMean)+' '+h(item.unit)+'</td><td><b>'+h(delta)+'</b><small>'+h(change)+' relative change</small></td><td>'+item.startCount+' to '+item.latestCount+'</td></tr>';
   }).join("");
-  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div>'+expiryReviewHtml+'<div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
+  const evidenceReviewHtml='<section class="section evidence-review"><div class="brief-intro"><div><div class="eyebrow">QUALITY CONTROL / REPORT INTERPRETATION</div><h2>Evidence review</h2><p>Start here before interpreting or sharing this report. These checks describe the metadata supplied with the observations; they do not certify source truth.</p></div><div class="brief-stamp"><b>Customer-supplied data</b><span>Source authenticity not independently verified</span></div></div>'+expiryReviewHtml+importReviewHtml+'<div class="brief-columns"><div class="brief-panel"><h3>Evidence metadata coverage</h3><p>Presence checks across the '+insights.total.toLocaleString("en-IN")+' included observation records.</p><div class="coverage-list">'+coverageHtml+'</div></div><div class="brief-panel"><h3>Review before sharing</h3><div class="review-list">'+warningsHtml+'</div><p class="brief-footnote">A complete metadata record can still contain inaccurate or unrepresentative data. Confirm source rights and client-sharing permission independently.</p></div></div><div class="brief-panel plan-panel"><h3>Recommended review actions</h3><p>These are investigation steps tied to metadata gaps and observed group movement, not automated strategy recommendations.</p><div class="plan-list">'+(actionPlanHtml||'<div class="plan-item"><b>No immediate action triggered</b><small>Continue independent source, rights and representativeness checks.</small></div>')+'</div></div><div class="brief-panel movement-panel"><h3>Observed movement within comparable groups</h3><p>Earliest and latest available monthly means are compared only within the same platform, metric, unit, data scope and collection method. Change is descriptive, not a performance verdict.</p><div class="table-wrap"><table><thead><tr><th>Metric group</th><th>Periods</th><th>Monthly shape</th><th>Observed mean</th><th>Difference</th><th>Rows in first to last month</th></tr></thead><tbody>'+(movementRows||'<tr><td colspan="6">No metric group has two or more distinct monthly observations. A single period is not treated as a trend.</td></tr>')+'</tbody></table></div></div></section>';
   const aggregateHtml=groupRows.map((g,index)=>'<tr><td>'+h(g.platform)+'</td><td>'+h(metricNames.get(g.metric)||g.metric)+'</td><td>'+h(g.scope)+'</td><td>'+h(g.method)+'</td><td>'+g.count.toLocaleString("en-IN")+'</td><td>'+reportNumber(g.sum/g.count)+' '+h(g.unit)+'</td><td>'+reportNumber(g.min)+'–'+reportNumber(g.max)+' '+h(g.unit)+'</td><td>'+g.entities.size.toLocaleString("en-IN")+'</td><td><button class="trace-action" type="button" data-trace-group="'+index+'">Trace '+g.count+' rows ↓</button></td></tr>').join("");
   const monthlyHtml=monthRows.map(m=>'<tr><td>'+h(m.month)+'</td><td>'+h(m.entityName||m.entityKey||"Unknown entity")+'</td><td>'+h(m.platform)+'</td><td>'+h(metricNames.get(m.metric)||m.metric)+'</td><td>'+h(m.unit)+'</td><td>'+h(m.scope)+'</td><td>'+h(m.method)+'</td><td>'+m.count+'</td><td>'+reportNumber(m.sum/m.count)+'</td></tr>').join("");
   const detailRows=rows.map(r=>{
@@ -2162,7 +2215,7 @@ async function generateReport(reportId) {
       await assertDatasetNotPendingDeletion(dataset,"save a report version for it",workspaceContext);
       return persistReportVersion(reportRecord,passport,rows,truncated,workspaceContext);
     },
-    renderArtifact:async ({report:reportRecord,dataset:datasetRecord,client:clientRecord,rows,truncated,expiredRowsExcluded,passport})=>{
+    renderArtifact:async ({report:reportRecord,dataset:datasetRecord,client:clientRecord,rows,truncated,expiredRowsExcluded,importDiagnostics,passport})=>{
       await assertDatasetNotPendingDeletion(datasetRecord,"render a report for it",context);
       const workflowConfig=reportRecord.report_config||{};
       const competitorComparisons=buildCompetitorComparisons({
@@ -2171,7 +2224,7 @@ async function generateReport(reportId) {
         competitors:Array.isArray(workflowConfig.competitor_names)?workflowConfig.competitor_names:[]
       });
       assertWorkspaceContext(context);
-      return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons,expiredRowsExcluded);
+      return buildReportHtml(reportRecord,datasetRecord,clientRecord,rows,truncated,passport,competitorComparisons,expiredRowsExcluded,importDiagnostics);
     },
     deliverArtifact:async (html)=>{
       await assertDatasetNotPendingDeletion(dataset,"download a report for it",context);
@@ -2203,6 +2256,7 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
     record_count:rows.length,partial:truncated===true,
     review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
     review_event_id:passport.analyst_review?.review_event_id||null,
+    import_diagnostics:passport.import_diagnostics||{},
     history_schema:"social-intelligence-lab/report-version/v1"};
   assertWorkspaceContext(context);
   const inserted=await query(neon.from("audit_events").insert({
@@ -2298,6 +2352,12 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const workflowLabel=reviewLabels[workflowStatus]||"review required";
   const expiryNotice=Number(records.expiredRowsExcluded||0)>0
     ? '<div class="ag-preflight-alert review"><b>Expired observations excluded from this review</b><span>'+Number(records.expiredRowsExcluded).toLocaleString("en-IN")+' expired observation(s) were not used in the current evidence snapshot. The rows remain stored; a separate operator process is required to delete them.</span></div>'
+    : "";
+  const importDiagnostics=records.importDiagnostics||{};
+  const failedImportRows=Number(importDiagnostics.uncompleted_import_rows_excluded||0);
+  const failedImportBatches=Number(importDiagnostics.failed_import_batches||0);
+  const importNotice=failedImportRows>0||failedImportBatches>0
+    ? '<div class="ag-preflight-alert review"><b>Incomplete import rows excluded</b><span>'+failedImportRows.toLocaleString("en-IN")+' observation(s) from '+failedImportBatches.toLocaleString("en-IN")+' failed import batch(es) were excluded. Reports and comparisons use only completed imports.</span></div>'
     : "";
   const reviewGuidance=workflowStatus==="approved"
     ?"This approval matches the current report brief and complete dataset snapshot."
@@ -2474,6 +2534,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     ${reportContextHtml}
     ${expiryNotice}
+    ${importNotice}
     ${growthPlanHtml}
     <div class="ag-section-card ag-action-section"><div class="ag-section-title"><h4>Next actions</h4><span class="ag-pill">'+insights.actions.length+' evidence-led items</span></div>
       ${actionHtml?'<div class="ag-action-list">'+actionHtml+'</div>':empty("No immediate actions triggered","No metadata blockers or non-zero monthly movements were detected in the checks shown. Continue to validate source authenticity and usage rights independently.")}
@@ -2564,6 +2625,9 @@ async function recordAnalystReview(form) {
   await assertDatasetNotPendingDeletion(dataset,"record analyst review for it",context);
   const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
   assertWorkspaceContext(context);
+  if(decision==="approved"&&records.truncated) {
+    throw new Error("Approval is blocked because the evidence snapshot is incomplete. Finish pending imports and reconcile unknown or unlinked records before approving this report.");
+  }
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
   assertWorkspaceContext(context);
   const client=state.clients.find(item=>item.client_id===dataset?.client_id)||null;
