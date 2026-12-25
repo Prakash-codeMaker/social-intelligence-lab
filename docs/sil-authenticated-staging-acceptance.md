@@ -1,6 +1,6 @@
 # SIL authenticated staging acceptance
 
-Updated: 2026-12-25
+Updated: 2026-12-25 · implementation integrated into the validated SIL CI workflow
 
 This workflow replaces the paid browser-agent requirement with repository-native GitHub Actions and Playwright. It targets only the protected non-production Agency Desk URL:
 
@@ -8,7 +8,7 @@ This workflow replaces the paid browser-agent requirement with repository-native
 - Neon branch: `sil-data-engine-v1`
 - Repository branch: `feature/sil-v1-intelligence-engine`
 
-It does not run on `main`, change Vercel protection, modify Neon Auth configuration, or use a database-owner credential.
+It does not change Vercel protection, modify Neon Auth configuration, or use a database-owner credential. The acceptance steps are embedded at the end of the existing `.github/workflows/sil-v1-intelligence-engine.yml` test job, reusing the Playwright/Chromium installation already performed by that workflow. The accepted path is gated to a `push` event on `feature/sil-v1-intelligence-engine`; it is skipped on pull requests and does not run on `main`.
 
 ## One-time account setup
 
@@ -41,7 +41,7 @@ In GitHub, open **Settings → Secrets and variables → Actions → New reposit
 | `SIL_STAGING_TEST_USER_B_EMAIL` | Email of the different, email-verified identity B |
 | `SIL_STAGING_TEST_USER_B_PASSWORD` | Password for identity B |
 
-The workflow is push-triggered on `feature/sil-v1-intelligence-engine`. Adding GitHub secrets alone does not create a workflow event. After the secrets are configured, a new push that touches one of the workflow's watched paths will run the acceptance job. The first run without all five secrets will report a skip and will not open the application.
+The existing SIL CI workflow runs on the feature branch and pull requests. The authenticated acceptance step is gated to feature-branch pushes only. Adding GitHub secrets alone does not create a workflow event. After the secrets are configured, a new push that matches the existing SIL workflow's path filters will run the acceptance step. When any required secret is absent, the credential-check step lists only the missing secret names in the Actions job summary, records `configured=false`, and skips browser sign-in; the rest of CI continues. The acceptance script syntax check runs on every CI job even when credentials are absent. No separate authenticated-workflow YAML file is used.
 
 ## What the Playwright job verifies
 
@@ -64,3 +64,16 @@ A successful Passport/version-receipt acceptance test requires an actual custome
 The A identity is a dedicated CI tenant, not a customer tenant. Its organization, workspace, client, dataset, one explicitly synthetic normalized record, report brief, import manifests and review audit events are persistent staging test fixtures. Stable names are reused on later runs; repeated CSV imports are deduplicated by the import pipeline. This keeps the test repeatable without granting CI database-owner credentials or adding destructive cleanup privileges.
 
 Do not invite customers to this test tenant, use its report output as marketing evidence, or treat its synthetic metric as a product result.
+
+
+## Latest pipeline verification — 2026-12-25
+
+GitHub Actions run [#51825143538](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825143538) completed successfully on the integrated feature-branch workflow:
+
+- 266/266 engine tests passed.
+- 27/27 standalone monitoring-runner integration tests passed.
+- Chromium installation and the secret-free public-preview Playwright regression passed.
+- Application/API syntax checks and the synthetic demo passed.
+- The authenticated-staging credential check executed; all five required repository secrets were absent, so the real account browser test was intentionally skipped.
+
+The next code push on the feature branch will run the script syntax check unconditionally, then execute the real sign-in, import, safety-block and two-user tenant-isolation journey only after the five secrets are present. This successful CI result validates the pipeline and its skip behavior; it does not mean real Neon Auth sign-in or two-user browser acceptance has passed.
