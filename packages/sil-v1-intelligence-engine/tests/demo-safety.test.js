@@ -150,3 +150,29 @@ test("the authenticated Growth Decision workflow is tenant-scoped and snapshot-b
   assert.match(workflow, /assessGrowthOutcome/);
   assert.match(agency, /does not establish that the report or action caused the change/);
 });
+
+
+test("authenticated report workflow initializes outcome history before building its form", async () => {
+  const [agency, agencyPreview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agencyPreview, agency);
+  const historyDeclaration = agency.indexOf("  const outcomeHistory=outcomeEvents.map(event=>{");
+  const formDeclaration = agency.indexOf("  const outcomeFormHtml=");
+  assert.ok(historyDeclaration >= 0, "outcome history declaration must exist");
+  assert.ok(formDeclaration >= 0, "outcome form declaration must exist");
+  assert.ok(historyDeclaration < formDeclaration, "outcome history must be initialized before the outcome form reads it");
+});
+
+test("growth-plan submit button renders the role-based disabled attribute as an expression", async () => {
+  const agency = await read("src/agency.js");
+  assert.match(
+    agency,
+    /type=\\\"submit\\\" " \\+\\s*\\(canManageGrowthPlan \\? "" : "disabled"\\) \\+ ">Save growth plan/
+  );
+  assert.doesNotMatch(
+    agency,
+    /type=\\\"submit\\\" \\"\\+\\(canManageGrowthPlan/
+  );
+});
