@@ -469,7 +469,10 @@ test("growth plans reject invalid objective, KPI direction, baseline and action 
     direction: "increase", baseline: 4, target: 5,
     action: "Test a clearer landing-page call to action.",
     hypothesis: "A clearer call to action may improve conversion.",
-    owner: "Growth team", status: "proposed"
+    owner: "Growth team", status: "proposed",
+    evidenceObservation: "The dataset shows the current KPI baseline.",
+    evidenceInterpretation: "The observation may indicate a funnel issue.",
+    evidenceLimitations: "The export does not establish source representativeness."
   };
   assert.throws(() => validateGrowthPlan({ ...base, objective: "make_money" }), /business objective/);
   assert.throws(() => validateGrowthPlan({ ...base, direction: "unknown" }), /KPI should increase/);
