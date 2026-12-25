@@ -63,7 +63,7 @@ The public demo at `https://sil-public-demo-preview.onrender.com` is fictional, 
 ## Environment and release gates
 
 - Current pilot source branch: `pilot/sil-agency-desk-isolated`.
-- Current pull request: [PR #11 — Isolated Agency Desk pilot preview](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/11).
+- Pilot integration PRs #12 and #11 are merged into the isolated feature branches. PR #1 remains a draft to `main`; Production is unchanged.
 - Target Agency Desk UI Preview project: `sil-agency-ui-preview`.
 - Dedicated pilot Neon branch: `sil-agency-desk-pilot` in the isolated staging project.
 - Dedicated monitoring runner: `sil-monitoring-staging-runner` (a separate gate; not required for the manual-first pilot).
@@ -112,8 +112,9 @@ The documentation package being available does not mean a customer pilot has run
 
 ## Current code and release status — 2026-12-24
 
-- Current PR: [#11 — Isolated Agency Desk pilot preview](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/11), still open and unmerged.
-- Latest tested branch head: `d725f45c7d5b33bb0099b11ee3ccd120769cee27`.
+- PR #12 merged Data Engine V1 into `pilot/sil-agency-desk-isolated` as `564b956d9378aa7e83aba9050e85c7ba3415ccac`.
+- PR #11 merged the integrated pilot into `feature/sil-v1-intelligence-engine` as `dc682fd8769db989e43ebd59e5a92b7d36491e25`.
+- Latest merged-head CI runs #51820933142 and #51820923261 passed: 266/266 engine tests, 27/27 runner tests, public-preview Playwright regression, syntax checks and synthetic demo.
 - GitHub Actions run [#51644429383](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51644429383) passed: **209/209 engine and workflow tests**, **27/27 standalone runner integration tests**, application/API JavaScript syntax checks and synthetic demo.
 - The source Agency Desk, static preview Agency Desk, dataset portability helper and offline verifier are byte-for-byte aligned.
 - Data Studio now exports all normalized observations as CSV plus a checksummed JSON archive (maximum 50,000 records and 100 MB). The archive includes safe dataset/workspace, import-batch, source-connection and metric-definition metadata. The offline verifier checks the archive locally.
@@ -154,7 +155,7 @@ The operator must use the current CSV template in the running application; the c
 
 ## Isolated pilot environment status
 
-See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) for the verified pilot database branch, Auth/Data API restrictions, source branch and latest Preview deployment blocker. The previously deployed Agency Desk Preview is still production-linked and must not be used for customer data. The isolated pilot is **not customer-ready** until a Preview built from `pilot/sil-agency-desk-isolated` is verified and the live workflow acceptance checks pass.
+See [SIL_PILOT_ENVIRONMENT_READINESS.md](./SIL_PILOT_ENVIRONMENT_READINESS.md) for current Neon isolation, stable Vercel alias mappings and the remaining authenticated browser gates. The stable staging UI/API aliases now serve the intended preview deployments. The pilot remains **not customer-ready** until a real Neon-authenticated browser journey and two-user tenant-isolation check pass.
 
 ## Customer journey and acceptance checks
 
@@ -287,14 +288,14 @@ Before the first customer dataset is created in the isolated pilot:
 - [ ] Confirm that the normal Agency Desk import-status updates still work with the narrow column-level grants.
 - [ ] Remove the disposable test branch and retain only synthetic test evidence; no customer data is to be used for destructive lifecycle tests.
 
-The second-stage migration has passed on a disposable Neon copy, but has not yet been applied to the long-lived pilot branch. The long-lived pilot still has first-generation lifecycle triggers and no customer rows. Do not open the pilot until these database acceptance checks, the isolated Preview deployment and the remaining live workflow checks all pass.
+The database lifecycle and atomic-import migrations have now been applied and directly verified on both isolated Neon branches (`sil-agency-desk-pilot` and `sil-data-engine-v1`). Both retain RLS on all 14 application tables. Read-only verification confirmed the invoker-security atomic import RPC, the queued-to-terminal import-state guard, the queued-owner-only observation-write guard and zero customer/test organizations, workspaces, clients, datasets, imports, records, reports and audit events. These catalog checks do not replace acceptance through real browser-issued user JWTs.
 
 ## Known blockers before a wider launch
 
-- Current UI and API Preview deployments need to be aligned to the reviewed feature-branch commit and manually smoke-tested together.
-- Workspace signup/email verification needs a reliable dedicated delivery configuration before broad self-serve access.
-- Live source ingestion remains policy-gated and has not been revalidated end-to-end after recovery.
-- The dedicated monitoring runner has not completed its Preview deployment and scheduler smoke test.
+- The stable staging UI/API aliases are now mapped to verified deployments; current Agency Desk and API route assets/configs match the reviewed merged feature branch. Real authenticated browser acceptance has not yet passed.
+- Workspace signup/email verification still needs a controlled, dedicated non-production mailbox for the pilot; broad self-serve email delivery is not ready.
+- Bluesky and Mastodon collectors remain disabled or policy-held; no live source collection is claimed.
+- The dedicated monitoring runner has not completed its Preview deployment and scheduler smoke test; it is not required for the manual-first pilot.
 - Notifications, public API keys, billing lifecycle, support operations and customer legal documents are not launch-ready.
 
 A limited manual-first pilot can validate the reporting workflow without pretending those capabilities are already available.
