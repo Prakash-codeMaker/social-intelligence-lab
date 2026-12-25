@@ -222,18 +222,20 @@ The stable Vercel staging aliases now point to verified UI/API deployments. The 
 A real browser user must still complete Neon email verification and sign in, then verify organization/workspace creation, a controlled aggregate import, report generation, Evidence Passport consistency and two-user tenant isolation. The database branches are empty and RLS remains enabled/forced; synthetic tests and static preview checks do not substitute for that real JWT-backed workflow. Do not accept customer data or call SIL customer-ready until the browser checks pass.
 
 
-## Repository-native authenticated staging acceptance added — 2026-12-25
+## Repository-native authenticated staging acceptance implemented — 2026-12-25
 
-To avoid dependence on the paid browser-agent wallet, a GitHub Actions + Playwright route is now implemented on this feature branch:
+To avoid dependence on the paid browser-agent wallet, the repository now contains a Playwright acceptance runner integrated into the existing SIL GitHub Actions job:
 
 - `scripts/sil-authenticated-staging-acceptance.cjs`
-- `.github/workflows/sil-authenticated-staging-acceptance.yml`
-- `docs/sil-authenticated-staging-acceptance.md`
+- Existing workflow: `.github/workflows/sil-v1-intelligence-engine.yml`
+- Setup/runbook: `docs/sil-authenticated-staging-acceptance.md`
 
-The workflow is scoped to pushes on `feature/sil-v1-intelligence-engine`, with read-only repository permissions. It uses a dedicated Vercel Protection Bypass for Automation secret only for the protected Agency Desk UI host, and signs in as two separate pre-verified non-production Neon Auth accounts. It does not weaken Vercel SSO, Neon email verification, trusted origins, Data API CORS or RLS, and it does not require a database-owner connection string.
+The acceptance step reuses the Playwright and Chromium installation already performed by SIL CI. It runs only for pushes to `feature/sil-v1-intelligence-engine`, not on pull requests or `main`. It uses a dedicated Vercel Protection Bypass for Automation secret only for the protected Agency Desk UI host, and signs in as two separate pre-verified non-production Neon Auth accounts. It does not weaken Vercel SSO, Neon email verification, trusted origins, Data API CORS or RLS, and it does not require a database-owner connection string.
 
-The controlled CI fixture is explicitly labelled `synthetic_demo_only` / `SYNTHETIC-DEMO-NOT-REAL`. The test is intentionally designed to prove that the product identifies synthetic evidence, disables analyst approval, blocks report generation and writes no Evidence Passport/version receipt for that fixture. It also verifies authenticated import persistence and that the second signed-in identity cannot read or write into the first identity's tenant. This is a safety/negative-path acceptance test, not a successful client-report test.
+The controlled CI fixture is explicitly labelled `synthetic_demo_only` / `SYNTHETIC-DEMO-NOT-REAL`. The test proves that the product identifies synthetic evidence, disables analyst approval, blocks report generation and writes no Evidence Passport/version receipt for that fixture. It also verifies authenticated import persistence and that the second signed-in identity cannot read or write into the first identity's tenant. This is a safety/negative-path acceptance test, not a successful client-report test.
 
-**Execution status: implemented, not yet executed with real credentials.** The workflow requires five repository Actions secrets (documented in `docs/sil-authenticated-staging-acceptance.md`). When those values are missing, it reports a skip instead of attempting a partial test. After the two dedicated accounts are manually email-verified and the five secrets are stored, another push to a watched path will trigger the authenticated run.
+**Pipeline verification:** GitHub Actions run [#51825143538](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825143538) passed: 266/266 engine tests, 27/27 runner tests, secret-free Playwright preview regression, syntax checks and synthetic demo. The credential-check step also ran, found all five required repository Actions secrets absent, and skipped the real authenticated browser steps. A subsequent workflow edit makes the new acceptance script's `node --check` run on every CI job, even without credentials; that exact syntax-check step is awaiting its next CI result.
+
+Required secrets (documented in `docs/sil-authenticated-staging-acceptance.md`): `VERCEL_AUTOMATION_BYPASS_SECRET`, `SIL_STAGING_TEST_USER_A_EMAIL`, `SIL_STAGING_TEST_USER_A_PASSWORD`, `SIL_STAGING_TEST_USER_B_EMAIL`, and `SIL_STAGING_TEST_USER_B_PASSWORD`. Two dedicated identities must be manually email-verified first; CI does not bypass OTP.
 
 The successful Passport/version-receipt path remains a separate gate requiring an actual customer-authorized aggregate export and verified client-sharing authority. Do not mark the pilot customer-ready based on synthetic fixture tests, SQL claim simulations or CI results alone.
