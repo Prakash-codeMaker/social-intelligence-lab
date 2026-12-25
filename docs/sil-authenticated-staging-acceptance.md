@@ -111,3 +111,8 @@ The script creates a temporary organization, workspace, membership and client un
 **Observed result on 2026-12-25:** the transaction probe passed all assertions through the connected Neon SQL runner; persisted organization and client fixture counts were both zero after rollback.
 
 This validates PostgreSQL RLS policy enforcement under the authenticated role. It is not a replacement for Neon Auth: the JWT claim values are set directly for the SQL test and are not cryptographically minted or verified by Neon Auth. It does not test email OTP, password sign-in, browser sessions, or application-driven organization creation. Do not describe it as end-to-end Auth acceptance.
+
+
+**Checked-in script execution:** the exact committed SQL file was executed through the connected Neon transaction runner on 2026-12-25. All 12 statements succeeded, including the RLS assertion block; the final persisted-organization and persisted-client counts were both zero.
+
+**Remaining caveat:** an additional attempt to create the initial organization row directly under the simulated authenticated subject was rejected by the organization-insert policy. Because the subject was injected for this SQL simulation rather than issued by a real Neon Auth sign-in, this does not establish whether the application’s real sign-up flow is broken. Organization creation under a browser-issued Neon Auth session remains unverified and is a specific item for the future credentialed browser acceptance.
