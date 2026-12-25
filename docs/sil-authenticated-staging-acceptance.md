@@ -1,0 +1,66 @@
+# SIL authenticated staging acceptance
+
+Updated: 2026-12-25
+
+This workflow replaces the paid browser-agent requirement with repository-native GitHub Actions and Playwright. It targets only the protected non-production Agency Desk URL:
+
+- `https://sil-agency-ui-preview.vercel.app/agency.html`
+- Neon branch: `sil-data-engine-v1`
+- Repository branch: `feature/sil-v1-intelligence-engine`
+
+It does not run on `main`, change Vercel protection, modify Neon Auth configuration, or use a database-owner credential.
+
+## One-time account setup
+
+Create two dedicated, non-production Neon Auth accounts at the protected Agency Desk sign-in page:
+
+1. Sign up with test identity A and complete the email OTP verification delivered by Neon.
+2. Sign up with a different test identity B and complete its email OTP verification.
+3. Do not create an organization or workspace for either identity before the first CI run. The workflow creates the dedicated organization/workspace for identity A; identity B is used only to test denied cross-tenant access.
+4. Do not use customer accounts, customer mailboxes, or identities that already have real workspace data.
+
+Email verification remains enabled. The workflow signs in to already verified users; it does not automate, bypass or weaken the OTP process. Passwords and OTPs must never be placed in source code, issues, pull-request comments, artifacts or chat.
+
+## One-time Vercel access for CI
+
+The Agency Desk deployment is protected by Vercel Authentication. In the Vercel project settings for the Agency Desk UI preview, create a dedicated **Protection Bypass for Automation** secret for GitHub Actions. Add the generated value to this repository as the Actions secret:
+
+- `VERCEL_AUTOMATION_BYPASS_SECRET`
+
+The workflow sends this value only as the Vercel protection header to the exact Agency Desk UI origin, and asks Vercel to set the bypass cookie for subsequent browser navigations. It does not send the bypass secret to Neon Auth or the Data API. Keep the bypass secret private and revoke it in Vercel when this CI integration is no longer needed. Vercel documents this mechanism at https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation.
+
+## GitHub Actions secrets
+
+In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**, and add these exact names:
+
+| Secret | Value |
+|---|---|
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | Dedicated Vercel automation bypass value for the Agency Desk UI project |
+| `SIL_STAGING_TEST_USER_A_EMAIL` | Email of the dedicated, email-verified identity A |
+| `SIL_STAGING_TEST_USER_A_PASSWORD` | Password for identity A |
+| `SIL_STAGING_TEST_USER_B_EMAIL` | Email of the different, email-verified identity B |
+| `SIL_STAGING_TEST_USER_B_PASSWORD` | Password for identity B |
+
+The workflow is push-triggered on `feature/sil-v1-intelligence-engine`. Adding GitHub secrets alone does not create a workflow event. After the secrets are configured, a new push that touches one of the workflow's watched paths will run the acceptance job. The first run without all five secrets will report a skip and will not open the application.
+
+## What the Playwright job verifies
+
+- The protected Agency Desk page is reached with the project-scoped Vercel automation bypass; Vercel protection remains enabled for everyone else.
+- Identity A signs in through the real Neon Auth UI with its pre-verified email/password account. The browser then uses the session issued by Neon.
+- A creates or reuses only the explicitly named CI organization/workspace, client, dataset and report brief. If the account is attached to a different organization/workspace, the test stops instead of writing into it.
+- A imports a one-row, explicitly marked synthetic CSV, reviews its local preflight and confirms the import. The job reads back the normalized record and completed import manifest through the Neon Data API with A's session token.
+- The report review must identify the synthetic-evidence blocker, disable the approval option, and allow only a changes-requested review. The job then checks that report generation is blocked and that no Evidence Passport/version receipt event is written for synthetic data.
+- Identity B signs in with a different Neon Auth identity. Its JWT is used to verify that B cannot read A's client or dataset and cannot insert a client into A's workspace. The job also verifies the rejected write left no row.
+- The script checks for uncaught browser JavaScript errors and writes a short, sanitized result artifact. It does not print email addresses, passwords, JWTs or the Vercel bypass value.
+
+## Why Passport generation is intentionally not claimed as passed
+
+The product deliberately blocks client-report generation when a dataset contains synthetic demonstration observations. The CI fixture is explicitly marked `synthetic_demo_only` and its source reference begins `SYNTHETIC-DEMO-NOT-REAL`. This workflow therefore tests the correct negative path: synthetic data cannot be approved or delivered, and no Passport/version receipt is recorded.
+
+A successful Passport/version-receipt acceptance test requires an actual customer-authorized aggregate export with documented client-sharing permission. Do not relabel synthetic CI values as real evidence merely to make the positive path pass. The existing engine tests continue to exercise the deterministic successful report-delivery path with test adapters; the live staging acceptance of a real authorized report remains a separate gate.
+
+## Test data lifecycle
+
+The A identity is a dedicated CI tenant, not a customer tenant. Its organization, workspace, client, dataset, one explicitly synthetic normalized record, report brief, import manifests and review audit events are persistent staging test fixtures. Stable names are reused on later runs; repeated CSV imports are deduplicated by the import pipeline. This keeps the test repeatable without granting CI database-owner credentials or adding destructive cleanup privileges.
+
+Do not invite customers to this test tenant, use its report output as marketing evidence, or treat its synthetic metric as a product result.
