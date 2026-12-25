@@ -4,7 +4,6 @@
 **Repository:** `Prakash-codeMaker/social-intelligence-lab`  
 **Working branch:** `feature/sil-data-engine-v1`  
 **Feature branch code-merge baseline:** `90079d9235bd1d99faa0c2f479e2744614fd2f12`  
-**Current feature branch HEAD after this documentation update:** `a7b513a1e60289d4948fb14d3aca2f32ceebd152`  
 **Production/main HEAD checked:** `1a42e458a5cea9995d3ae0414c69469e5484bdff`
 
 This file is the current execution guide. Historical product assessments remain useful, but deployment and release facts in older documents must not be treated as current without rechecking them.
@@ -80,7 +79,7 @@ These are implementation capabilities, not proof that every path is live in a cu
 
 - PR #17 (Neon JWT identity helper) merged into `feature/sil-data-engine-v1` as `75379e4ce5b8a42d829294a5693fbbdcec23f53f`.
 - PR #16 (Agency Desk feature-branch endpoint routing) merged into `feature/sil-data-engine-v1` as `90079d9235bd1d99faa0c2f479e2744614fd2f12`.
-- The two code merges left the branch at `90079d9235bd1d99faa0c2f479e2744614fd2f12`; subsequent commits `9450a1d192657316689f9c0d32113e8f3a1a5b16` and `a7b513a1e60289d4948fb14d3aca2f32ceebd152` add this execution-state document and its README link. The current branch HEAD is `a7b513a1e60289d4948fb14d3aca2f32ceebd152`.
+- The two code merges left the branch at `90079d9235bd1d99faa0c2f479e2744614fd2f12`. Subsequent commits added this execution-state document and a README link; those follow-up commits are documentation-only and do not change runtime code.
 - `src/agency.js` and `agency-preview/agency.js` were verified byte-for-byte identical and use the isolated feature-branch Neon Auth and Data API endpoints.
 - Post-merge GitHub Actions runs #51810903705 and #51810898814 completed successfully, including unit/integration tests, secret-free Playwright preview regression, syntax checks and the synthetic demo.
 - Protected staging browser run #51810898874 completed with a successful workflow result, but its credential-dependent Playwright steps were **skipped** because `STAGING_USER` and `STAGING_PASSWORD` were not configured. This is not an authenticated staging acceptance pass.
