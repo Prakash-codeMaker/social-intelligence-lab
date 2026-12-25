@@ -15,6 +15,8 @@ import {
   reviewStatusForSnapshot,
   buildAgencyOnboardingProgress,
   validateOutcomeRecord,
+  validateGrowthPlan,
+  assessGrowthOutcome,
   validateReportPeriod,
   runApprovedReportDelivery
 } from "./client-workflow.js";
@@ -2266,6 +2268,13 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const config=report.report_config||{};
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
+  const growthPlanEvents=events.filter(event=>event.action==="report.growth.plan_saved")
+    .sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  const latestGrowthPlanEvent=growthPlanEvents[0]||null;
+  const growthPlan=latestGrowthPlanEvent?.metadata?.plan?.schema==="sil/growth-plan/v1"
+    ?latestGrowthPlanEvent.metadata.plan:null;
+  const growthPlanCurrent=Boolean(growthPlan&&latestGrowthPlanEvent.metadata.dataset_id===dataset.dataset_id
+    &&latestGrowthPlanEvent.metadata.dataset_snapshot_sha256===snapshotHash);
   const latestReview=latestWorkflowReview(events);
   const insights=buildReportInsights({
     rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated,
@@ -2337,6 +2346,108 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const reportTypeLabels={brand_performance:"Brand performance",competitor_intelligence:"Competitor intelligence",category_trends:"Category trends",creator_benchmark:"Creator benchmark",custom_research:"Custom research"};
   const reportTypeLabel=reportTypeLabels[report.report_type]||String(report.report_type||"custom_research").replaceAll("_"," ");
   const reportingWindow=config.report_period_start&&config.report_period_end?formatDate(config.report_period_start)+" → "+formatDate(config.report_period_end):"Not specified in the brief";
+  const growthObjectiveOptions=[
+    ["increase_qualified_leads","Increase qualified leads"],["improve_conversion","Improve conversion rate"],
+    ["increase_orders","Increase orders or purchases"],["reduce_acquisition_cost","Reduce acquisition cost"],
+    ["improve_retention","Improve customer retention"],["improve_discovery","Improve relevant brand discovery"],
+    ["other","Other / exploratory"]
+  ].map(([value,label])=>'<option value="'+value+'" '+(growthPlan?.objective===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthUnitOptions=[["count","Count"],["percent","Percent (%)"],["currency","INR (₹)"]]
+    .map(([value,label])=>'<option value="'+value+'" '+((growthPlan?.unit||"count")===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthDirectionOptions=[["increase","Increase is better"],["decrease","Decrease is better"],["monitor","Monitor without a better/worse judgement"]]
+    .map(([value,label])=>'<option value="'+value+'" '+((growthPlan?.direction||"increase")===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthStatusOptions=[["proposed","Proposed"],["in_progress","In progress"],["completed","Completed"],["not_run","Not run"]]
+    .map(([value,label])=>'<option value="'+value+'" '+((growthPlan?.status||"proposed")===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthPlanHistory=growthPlanEvents.slice(0,4).map((event,index)=>{
+    const meta=event.metadata||{},plan=meta.plan||{};
+    const current=meta.dataset_snapshot_sha256===snapshotHash&&meta.dataset_id===dataset.dataset_id;
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(plan.metric||"Growth plan")+' · '+esc(String(plan.status||"saved").replaceAll("_"," "))+'</strong><small>'+formatDate(event.occurred_at)+' · '+esc(plan.action||"No action description")+'</small><small>Evidence snapshot '+(current?"matches current dataset":"differs from current dataset")+'</small></div><span class="ag-pill '+(index===0&&current?"":"warn")+'">'+(index===0&&current?"CURRENT":"HISTORY")+'</span></div>';
+  }).join("");
+  const growthPlanHtml = 
+    "<div class=\"ag-section-card ag-growth-plan-section\">" +
+    "<div class=\"ag-section-title\"><div><h4>Growth brief & owned action</h4><small>Connect the client objective to this report's exact evidence snapshot.</small></div><span class=\"ag-pill " +
+    (growthPlanCurrent?"":"warn") +
+    "\">" +
+    (growthPlanCurrent?"CURRENT PLAN":growthPlan?"REVIEW PLAN":"PLAN NEEDED") +
+    "</span></div>" +
+    (growthPlan&&!growthPlanCurrent?'<div class="ag-preflight-alert review"><b>Evidence changed since this plan was saved.</b><span>Recheck the finding and save a new plan against the current report and dataset snapshot before recording a linked outcome.</span></div>':"") +
+    "<p class=\"ag-help\">The analyst supplies the interpretation and proposed action. SIL records the plan and its evidence snapshot; it does not independently prove permissions, source authenticity, causality or expected revenue impact.</p>" +
+    "<form id=\"growthPlanForm\" class=\"ag-form\"><input type=\"hidden\" name=\"report_id\" value=\"" +
+    (esc(report.report_id)) +
+    "\">" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Business objective<select name=\"objective\" class=\"ag-select\" required>" +
+    (growthObjectiveOptions) +
+    "</select></label><label class=\"ag-field\">Primary KPI<input name=\"metric\" required maxlength=\"120\" value=\"" +
+    (esc(growthPlan?.metric||"")) +
+    "\" placeholder=\"e.g. Qualified enquiries\"></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">KPI unit<select name=\"unit\" class=\"ag-select\" required>" +
+    (growthUnitOptions) +
+    "</select></label><label class=\"ag-field\">Desired direction<select name=\"direction\" class=\"ag-select\" required>" +
+    (growthDirectionOptions) +
+    "</select></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Baseline value<input name=\"baseline\" type=\"number\" min=\"0\" step=\"any\" required value=\"" +
+    (esc(growthPlan?.baseline??"")) +
+    "\" placeholder=\"Measured baseline\"></label><label class=\"ag-field\">Target value<input name=\"target\" type=\"number\" min=\"0\" step=\"any\" value=\"" +
+    (esc(growthPlan?.target??"")) +
+    "\" placeholder=\"Optional target\"></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Baseline period start<input name=\"period_start\" type=\"date\" value=\"" +
+    (esc(growthPlan?.baselinePeriodStart||config.report_period_start||"")) +
+    "\"></label><label class=\"ag-field\">Baseline period end<input name=\"period_end\" type=\"date\" value=\"" +
+    (esc(growthPlan?.baselinePeriodEnd||config.report_period_end||"")) +
+    "\"></label></div>" +
+    "<label class=\"ag-field\">What does the dataset show?<textarea name=\"evidence_observation\" rows=\"2\" required minlength=\"10\" maxlength=\"1600\" placeholder=\"Describe the measured observation from this report's dataset.\">" +
+    (esc(growthPlan?.evidenceObservation||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Why might it matter?<textarea name=\"evidence_interpretation\" rows=\"2\" required minlength=\"10\" maxlength=\"1200\" placeholder=\"Separate the analyst's interpretation from the measured observation.\">" +
+    (esc(growthPlan?.evidenceInterpretation||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Limitations and alternative explanations<textarea name=\"evidence_limitations\" rows=\"2\" required minlength=\"10\" maxlength=\"1200\" placeholder=\"Record source, sampling, seasonality, tracking or other limitations.\">" +
+    (esc(growthPlan?.evidenceLimitations||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Recommended next action<textarea name=\"action\" rows=\"2\" required minlength=\"10\" maxlength=\"1200\" placeholder=\"What exactly should the team change or test?\">" +
+    (esc(growthPlan?.action||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Hypothesis<textarea name=\"hypothesis\" rows=\"2\" required minlength=\"10\" maxlength=\"1000\" placeholder=\"We believe this action may move the KPI because…\">" +
+    (esc(growthPlan?.hypothesis||"")) +
+    "</textarea></label>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Owner role or team<input name=\"owner\" required maxlength=\"120\" value=\"" +
+    (esc(growthPlan?.owner||"")) +
+    "\" placeholder=\"e.g. Growth team\"></label><label class=\"ag-field\">Action status<select name=\"status\" class=\"ag-select\" required>" +
+    (growthStatusOptions) +
+    "</select></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Action due date<input name=\"due_date\" type=\"date\" value=\"" +
+    (esc(growthPlan?.dueDate||"")) +
+    "\"></label><label class=\"ag-field\">Outcome review date<input name=\"review_date\" type=\"date\" value=\"" +
+    (esc(growthPlan?.reviewDate||"")) +
+    "\"></label></div>" +
+    "<div class=\"ag-form-actions\"><span class=\"ag-help\">Saving appends a workspace audit event bound to the current dataset snapshot. Saving does not approve or execute the action.</span><button class=\"ag-button ag-button-primary\" type=\"submit\">Save growth plan →</button></div></form>" +
+    "<div class=\"ag-activity\">" +
+    (growthPlanHistory||empty("No growth plan yet","Save the objective, evidence notes, recommended action, owner and review date to start an auditable decision loop.")) +
+    "</div></div>";
+
+  const outcomeMetricField=growthPlan&&growthPlanCurrent
+    ?'<label class="ag-field">First-party KPI<input name="metric" value="'+esc(growthPlan.metric)+'" readonly><small>Locked to the saved growth plan.</small></label>'
+    :'<label class="ag-field">First-party KPI<input name="metric" required maxlength="120" placeholder="e.g. Qualified enquiries"></label>';
+  const outcomeBaselineField=growthPlan&&growthPlanCurrent
+    ?'<label class="ag-field">Baseline<input name="baseline" type="number" min="0" step="any" value="'+esc(growthPlan.baseline)+'" readonly><small>From the saved growth plan.</small></label>'
+    :'<label class="ag-field">Baseline<input name="baseline" type="number" min="0" step="any" required></label>';
+  const outcomeUnitField=growthPlan&&growthPlanCurrent
+    ?'<input type="hidden" name="unit" value="'+esc(growthPlan.unit)+'"><input type="hidden" name="target" value="'+esc(growthPlan.target??"")+'"><input type="hidden" name="direction" value="'+esc(growthPlan.direction)+'"><p class="ag-help">KPI unit: '+esc(growthPlan.unit)+' · target: '+esc(growthPlan.target===null||growthPlan.target===undefined?"Not set":growthPlan.target)+'</p>'
+    :'<label class="ag-field">KPI unit<select name="unit" class="ag-select"><option value="count">Count</option><option value="percent">Percent (%)</option><option value="currency">INR (₹)</option></select></label>';
+  const outcomeFormHtml='<div class="ag-section-card"><div class="ag-section-title"><h4>Track business outcome</h4><span class="ag-pill muted">'+(growthPlan&&growthPlanCurrent?"Linked to growth plan":"Post-delivery")+'</span></div>'
+    +(growthPlan&&!growthPlanCurrent?'<div class="ag-preflight-alert review"><b>Outcome recording paused</b><span>Re-save the growth plan against the current evidence snapshot before recording a linked outcome.</span></div>':"")
+    +'<form id="outcomeForm" class="ag-form">'
+    +'<input type="hidden" name="report_id" value="'+esc(report.report_id)+'">'
+    +'<input type="hidden" name="growth_plan_event_id" value="'+esc(growthPlan&&growthPlanCurrent?latestGrowthPlanEvent.audit_event_id:"")+'">'
+    +'<label class="ag-field">Outcome<select name="outcome" class="ag-select" required><option value="achieved">Achieved</option><option value="partially_achieved">Partially achieved</option><option value="not_achieved">Not achieved</option><option value="inconclusive">Inconclusive</option></select></label>'
+    +outcomeMetricField
+    +'<div class="ag-form-row">'+outcomeBaselineField+'<label class="ag-field">Current result<input name="current" type="number" min="0" step="any" required></label></div>'
+    +outcomeUnitField
+    +'<label class="ag-field">Measurement date<input name="measured_on" type="date" required value="'+new Date().toISOString().slice(0,10)+'"></label>'
+    +'<label class="ag-field">Other changes during the period<textarea name="confounders" rows="2" maxlength="1200" placeholder="Other campaigns, pricing, seasonality, product changes, tracking or external events."></textarea></label>'
+    +'<label class="ag-field">Outcome notes<textarea name="notes" maxlength="2000" placeholder="Source of measurement, what happened and what the team learned."></textarea></label>'
+    +'<div class="ag-form-actions"><span class="ag-help">Before/after movement is descriptive; it does not establish causation or incremental revenue.</span><button class="ag-button ag-button-primary" type="submit" '+(growthPlan&&!growthPlanCurrent?"disabled":"")+'>Record outcome →</button></div></form>'
+    +'<div class="ag-activity">'+(outcomeHistory||empty("No outcome tracked yet","Record a first-party KPI after the client acts on the report. Keep attribution claims conservative."))+'</div></div>';
   const reportContextHtml='<div class="ag-report-context-strip">'
     +'<div><small>REPORT TYPE</small><b>'+esc(reportTypeLabel)+'</b></div>'
     +'<div><small>REPORTING WINDOW</small><b>'+esc(reportingWindow)+'</b></div>'
@@ -2350,14 +2461,17 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   }).join("");
   const outcomeHistory=outcomeEvents.map(event=>{
     const meta=event.metadata||{};
-    const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"%";
-    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small></div><span class="ag-pill muted">Client-reported</span></div>';
+    const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"% relative";
+    const unit=meta.metric_unit==="percent"?" · "+workflowNumber(meta.absolute_change)+" percentage points":meta.metric_unit==="currency"?" · INR":"";
+    const target=meta.target_reached===true?" · target reached":meta.target_reached===false?" · target not reached":"";
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+esc(unit)+esc(target)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small>'+(meta.confounders?'<small>Other changes: '+esc(meta.confounders)+'</small>':"")+'</div><span class="ag-pill muted">Client-reported</span></div>';
   }).join("");
   panel.hidden=false;
   panel.innerHTML=`
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     ${reportContextHtml}
     ${expiryNotice}
+    ${growthPlanHtml}
     <div class="ag-section-card ag-action-section"><div class="ag-section-title"><h4>Next actions</h4><span class="ag-pill">'+insights.actions.length+' evidence-led items</span></div>
       ${actionHtml?'<div class="ag-action-list">'+actionHtml+'</div>':empty("No immediate actions triggered","No metadata blockers or non-zero monthly movements were detected in the checks shown. Continue to validate source authenticity and usage rights independently.")}
     </div>
@@ -2395,20 +2509,9 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
         </form>
         <div class="ag-activity">${reviewHistory||empty("No review recorded","An analyst must review evidence limitations and comparison eligibility before client delivery.")}</div>
       </div>
-      <div class="ag-section-card"><div class="ag-section-title"><h4>Track business outcome</h4><span class="ag-pill muted">Post-delivery</span></div>
-        <form id="outcomeForm" class="ag-form">
-          <input type="hidden" name="report_id" value="${esc(report.report_id)}">
-          <label class="ag-field">Outcome<select name="outcome" class="ag-select" required><option value="achieved">Achieved</option><option value="partially_achieved">Partially achieved</option><option value="not_achieved">Not achieved</option><option value="inconclusive">Inconclusive</option></select></label>
-          <label class="ag-field">First-party KPI<input name="metric" required maxlength="120" placeholder="e.g. Qualified enquiries"></label>
-          <div class="ag-form-row"><label class="ag-field">Baseline<input name="baseline" type="number" min="0" step="any" required></label><label class="ag-field">Current result<input name="current" type="number" min="0" step="any" required></label></div>
-          <label class="ag-field">Measurement date<input name="measured_on" type="date" required value="${new Date().toISOString().slice(0,10)}"></label>
-          <label class="ag-field">Outcome notes<textarea name="notes" maxlength="2000" placeholder="Source of measurement, context and caveats."></textarea></label>
-          <div class="ag-form-actions"><span class="ag-help">Client-reported measurement; association does not prove causation.</span><button class="ag-button ag-button-primary" type="submit">Record outcome →</button></div>
-        </form>
-        <div class="ag-activity">${outcomeHistory||empty("No outcome tracked yet","Record a first-party KPI after the client acts on the report. Keep attribution claims conservative.")}</div>
-      </div>
+      ${outcomeFormHtml}
     </div>
-    <p class="ag-help">Reviews and outcome entries are appended to the private workspace audit log. This workflow does not send client communications or grant external sharing access.</p>
+    <p class="ag-help">Reviews, growth plans and outcome entries are appended to the private workspace audit log. This workflow does not execute campaign changes, send client communications or grant external sharing access.</p>
   `;
 }
 
@@ -2507,6 +2610,59 @@ async function recordAnalystReview(form) {
   await openClientWorkflow(reportId);
   toast(decision==="approved"?"Internal analyst approval recorded with the current evidence checklist.":"Changes requested and recorded.");
 }
+async function recordGrowthPlan(form) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
+  if(!["workspace_admin","analyst"].includes(state.currentMemberRole)) {
+    throw new Error("Only a workspace admin or analyst can save a growth plan.");
+  }
+  const fd=new FormData(form);
+  const reportId=String(fd.get("report_id")||"");
+  const report=state.reports.find(item=>item.report_id===reportId);
+  if(!report)throw new Error("Saved report not found.");
+  const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
+  if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  await assertDatasetNotPendingDeletion(dataset,"save a growth plan for it",context);
+
+  const plan=validateGrowthPlan({
+    objective:fd.get("objective"),metric:fd.get("metric"),unit:fd.get("unit"),
+    direction:fd.get("direction"),baseline:fd.get("baseline"),target:fd.get("target"),
+    periodStart:fd.get("period_start"),periodEnd:fd.get("period_end"),
+    evidenceObservation:fd.get("evidence_observation"),
+    evidenceInterpretation:fd.get("evidence_interpretation"),
+    evidenceLimitations:fd.get("evidence_limitations"),
+    action:fd.get("action"),hypothesis:fd.get("hypothesis"),owner:fd.get("owner"),
+    status:fd.get("status"),dueDate:fd.get("due_date"),reviewDate:fd.get("review_date")
+  });
+  const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
+  assertWorkspaceContext(context);
+  if(records.truncated)throw new Error("The current evidence snapshot is incomplete. Reduce the dataset size or narrow the report scope before saving an evidence-linked growth plan.");
+  if(!records.rows.length)throw new Error("This report has no observations. Import and review dataset evidence before saving a growth plan.");
+  if(records.rows.some(row=>row?.data_scope==="synthetic_demo_only"||String(row?.source_reference||"").startsWith("SYNTHETIC-DEMO-NOT-REAL"))) {
+    throw new Error("Synthetic demonstration rows cannot support an authenticated customer growth plan.");
+  }
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  assertWorkspaceContext(context);
+  await assertDatasetNotPendingDeletion(dataset,"save a growth plan for it",context);
+  const inserted=await query(neon.from("audit_events").insert({
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
+    action:"report.growth.plan_saved",target_type:"saved_report",target_id:reportId,
+    metadata:{
+      growth_plan_schema:"sil/growth-plan/v1",plan,
+      dataset_id:dataset.dataset_id,
+      dataset_snapshot_sha256:snapshotHash,
+      snapshot_schema:"sil/report-review-snapshot/v1",
+      snapshot_record_count:records.rows.length,
+      actor_role:state.currentMemberRole,
+      interpretation_guardrail:"Analyst-authored interpretation and proposed action. This record does not independently verify source authenticity, usage rights, causality or expected revenue impact."
+    }
+  }).select("audit_event_id,action,target_type,target_id,metadata,occurred_at").single());
+  assertWorkspaceContext(context);
+  await openClientWorkflow(reportId);
+  toast("Growth plan saved and linked to the current evidence snapshot.");
+  return inserted;
+}
+
 async function recordOutcome(form) {
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
@@ -2518,22 +2674,72 @@ async function recordOutcome(form) {
     outcome:fd.get("outcome"),metric:fd.get("metric"),baseline:fd.get("baseline"),
     current:fd.get("current"),measuredOn:fd.get("measured_on"),notes:fd.get("notes")
   });
-  const difference=outcome.current-outcome.baseline;
-  const percent=outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null;
+  const confounders=String(fd.get("confounders")||"").trim();
+  if(confounders.length>1200)throw new Error("Other-change notes must be 1,200 characters or fewer.");
+  const planEventId=String(fd.get("growth_plan_event_id")||"").trim();
+  let linkedPlan=null,linkedPlanEvent=null,assessment=null;
+  let metricUnit=String(fd.get("unit")||"count");
+  if(!["count","percent","currency"].includes(metricUnit))throw new Error("Choose a valid KPI unit.");
+
+  if(planEventId) {
+    if(!["workspace_admin","analyst"].includes(state.currentMemberRole)) {
+      throw new Error("Only a workspace admin or analyst can record a linked growth outcome.");
+    }
+    const planEvents=await query(neon.from("audit_events").select("audit_event_id,action,target_type,target_id,metadata,occurred_at")
+      .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+      .eq("audit_event_id",planEventId).eq("target_type","saved_report")
+      .eq("target_id",reportId).eq("action","report.growth.plan_saved").limit(1));
+    assertWorkspaceContext(context);
+    linkedPlanEvent=planEvents[0]||null;
+    const meta=linkedPlanEvent?.metadata||{};
+    linkedPlan=meta.plan?.schema==="sil/growth-plan/v1"?meta.plan:null;
+    if(!linkedPlan)throw new Error("The linked growth plan could not be verified in this workspace.");
+    const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
+    if(!dataset||String(meta.dataset_id)!==String(dataset.dataset_id))throw new Error("The growth plan does not belong to this report's current dataset.");
+    await assertDatasetNotPendingDeletion(dataset,"record an outcome for it",context);
+    const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
+    assertWorkspaceContext(context);
+    if(records.truncated)throw new Error("The current evidence snapshot is incomplete. Refresh or narrow the dataset before recording a linked outcome.");
+    const currentSnapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+    assertWorkspaceContext(context);
+    if(meta.dataset_snapshot_sha256!==currentSnapshotHash) {
+      throw new Error("The dataset changed after this growth plan was saved. Reopen the workflow, review the new evidence and save a fresh plan before recording the outcome.");
+    }
+    if(String(outcome.metric).trim().toLocaleLowerCase("en")!==String(linkedPlan.metric).trim().toLocaleLowerCase("en")) {
+      throw new Error("The outcome KPI must match the KPI in the saved growth plan.");
+    }
+    if(Math.abs(outcome.baseline-Number(linkedPlan.baseline))>1e-9) {
+      throw new Error("The outcome baseline must match the baseline in the saved growth plan.");
+    }
+    metricUnit=linkedPlan.unit;
+    if(String(fd.get("unit")||metricUnit)!==metricUnit)throw new Error("The outcome KPI unit must match the saved growth plan.");
+    assessment=assessGrowthOutcome(linkedPlan,outcome.current);
+  }
+
+  const difference=assessment?.difference??Number((outcome.current-outcome.baseline).toFixed(4));
+  const percent=assessment?.relativeChange??(outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null);
   assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.outcome.recorded",target_type:"saved_report",target_id:reportId,
     metadata:{
       outcome_schema:"sil/client-outcome/v1",...outcome,measured_on:outcome.measuredOn,
-      absolute_change:Number(difference.toFixed(4)),percent_change:percent,
+      metric_unit:metricUnit,absolute_change:difference,percent_change:percent,
+      ...(assessment?{
+        growth_plan_event_id:linkedPlanEvent.audit_event_id,
+        growth_plan_snapshot_sha256:linkedPlanEvent.metadata.dataset_snapshot_sha256,
+        target:assessment.target,target_reached:assessment.targetReached,
+        direction:assessment.direction,movement:assessment.movement,
+        percentage_point_change:metricUnit==="percent"?difference:null
+      }:{}),
+      confounders,
       evidence_type:"client_reported_first_party_kpi",
       attribution_note:"This is a reported before/after measurement. It does not establish that the report or action caused the change."
     }
   }).select("audit_event_id").single());
   assertWorkspaceContext(context);
   await openClientWorkflow(reportId);
-  toast("Client outcome recorded in the private audit history.");
+  toast(linkedPlanEvent?"Outcome recorded and linked to the current growth plan.":"Client outcome recorded in the private audit history.");
 }
 
 async function refreshBillingStatus() {
@@ -2825,6 +3031,7 @@ document.addEventListener("submit",async event=>{
     else if(form.id==="monitorRuleForm") await createMonitoringRule(form);
     else if(form.id==="monitorStagingBridgeForm") await submitMonitoringBridgeRule(form);
     else if(form.id==="analystReviewForm") await recordAnalystReview(form);
+    else if(form.id==="growthPlanForm") await recordGrowthPlan(form);
     else if(form.id==="outcomeForm") await recordOutcome(form);
     else if(form.dataset.monitoringForm==="assignment") await recordMonitoringAssignment(form);
     else if(form.dataset.monitoringForm==="outcome") await recordMonitoringOutcome(form);
