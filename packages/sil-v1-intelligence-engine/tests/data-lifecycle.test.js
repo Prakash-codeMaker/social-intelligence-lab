@@ -324,6 +324,8 @@ test("import completion is a terminal, database-reconciled state transition", as
   assert.match(migration, /NEW\.import_status NOT IN \('completed', 'failed'\)/);
   assert.match(migration, /v_actual_rows <> v_expected_rows/);
   assert.match(migration, /NEW\.imported_rows IS DISTINCT FROM v_expected_rows/);
+  assert.match(migration, /The reviewed import manifest is immutable while an import is queued/);
+  assert.match(migration, /The reviewed new-row count cannot change when an import is completed/);
   assert.match(migration, /Completed and failed import manifests are immutable/);
   assert.match(migration, /SECURITY INVOKER|RETURNS trigger/);
   assert.match(migration, /search_path TO 'pg_catalog', 'sil'/);
