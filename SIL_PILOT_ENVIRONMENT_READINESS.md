@@ -123,3 +123,19 @@ Read-only inspection of the deployed UI's target Neon branch `sil-data-engine-v1
 - Application data remains empty: zero organizations, workspaces, clients, datasets, imports, records, reports or audit events.
 
 This is configuration/catalog evidence, not authenticated acceptance. No browser-issued user JWT has yet created a tenant, imported data or generated a report. The real sign-up, OTP delivery/verification, session, tenant write/read, cross-tenant denial and report/Passport workflow remain **pending**.
+
+
+## Direct SQL RLS simulation — 2026-12-25 17:42 UTC
+
+To avoid the metered third-party browser runner, a direct SQL policy-execution check was performed against the isolated Neon branch `sil-data-engine-v1` (`br-still-waterfall-biv3fw02`) using the PostgreSQL `authenticated` role:
+
+- The test connection set a synthetic `request.jwt.claims` subject and then executed `SET LOCAL ROLE authenticated`; `sil.current_user_id()` resolved the expected test subject through the existing identity wrapper.
+- Synthetic identity A successfully created and read one organization, workspace and client in the empty staging branch.
+- Synthetic identity B, with no membership in A's tenant, saw **zero** organizations, workspaces and clients from A.
+- A cross-tenant client INSERT by B was rejected by RLS with `insufficient_privilege`; the test asserted that the denial occurred.
+- The exact synthetic organization fixture was removed using the isolated staging database operator. Follow-up checks confirmed zero remaining organizations, workspaces, clients and unauthorized rows; the full application-table row-count check also returned zero for all inspected tenant/data/report/audit tables.
+- Catalog check after the test: **14/14** application tables still had RLS enabled and forced. No customer data was involved.
+
+**Interpretation and limitations:** this proves that the deployed PostgreSQL policies execute correctly for two distinct synthetic subjects when evaluated under the non-owner `authenticated` role. It is **not** a real Neon Auth sign-up, OTP, browser session or cryptographically verified JWT test. The SQL simulation supplies PostgREST-compatible claims directly; Neon documents that this fallback is not signature-verified and must not be exposed as an untrusted application path. The Neon Data API's configured JWT/JWKS validation and real browser-issued session are not validated by this exercise. See [Neon's pg_session_jwt documentation](https://neon.com/docs/extensions/pg_session_jwt).
+
+This is supplemental database authorization evidence only. Gate 1 remains **pending** until a real verified Neon Auth identity completes the application workflow, including tenant creation, dataset import, report review, Evidence Passport/version receipt and two-user isolation through the deployed application.
