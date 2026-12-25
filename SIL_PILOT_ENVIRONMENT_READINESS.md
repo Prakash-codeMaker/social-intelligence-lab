@@ -11,6 +11,7 @@ This is the current release-gate record for Social Intelligence Lab (SIL). For p
 - Current data-engine source branch: `feature/sil-data-engine-v1`.
 - Latest runtime/test-validated data-engine code commit: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa` (the current branch tip has subsequent documentation-only commits).
 - PR #12 remains open from `feature/sil-data-engine-v1` into `pilot/sil-agency-desk-isolated`; it has not been merged into that base or Production.
+- GitHub currently reports PR #12 as `mergeable=false` / `mergeable_state=dirty`. Do not merge it until the repository's mergeability state becomes clean and any conflicts are reconciled.
 - The separate pilot branch is `pilot/sil-agency-desk-isolated`. Its dedicated Neon branch is `sil-agency-desk-pilot`.
 - The current data-engine frontend source points to the separate `sil-data-engine-v1` Neon branch. Do not assume that the two branches or their deployments are interchangeable.
 
