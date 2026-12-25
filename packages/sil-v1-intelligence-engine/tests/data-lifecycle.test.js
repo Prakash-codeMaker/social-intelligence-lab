@@ -14,6 +14,7 @@ import {
   calculateRetentionExpiry,
   datasetRetentionDays,
   excludeExpiredObservations,
+  excludeUncompletedImportObservations,
   latestDatasetDeletionRequest,
   validateRetentionDays
 } from "../../../src/data-lifecycle.js";
