@@ -91,8 +91,15 @@ async function main() {
     const pageErrors = [];
     const badStaticResponses = [];
     const mutatingRequests = [];
+    const externalNeonRequests = [];
 
     page.on("pageerror", error => pageErrors.push(error.message));
+    page.on("request", request => {
+      const requestUrl = new URL(request.url());
+      if (/\\.neonauth\\.|\\.apirest\\./i.test(requestUrl.hostname)) {
+        externalNeonRequests.push(requestUrl.hostname);
+      }
+    });
     page.on("response", response => {
       const responseUrl = new URL(response.url());
       if (responseUrl.origin !== baseUrl) return;
@@ -111,6 +118,7 @@ async function main() {
     const routes = [
       ["/", /Social Intelligence Lab/i],
       ["/growth-workspace.html", /Growth Decision Workspace/i],
+      ["/agency.html", /Intelligence Studio for Agencies/i],
       ["/demo.html", /Interactive Product Preview/i],
       ["/demo-report.html", /Fictional Sample Report/i],
       ["/workspace.html", /Research Workspace/i],
@@ -127,6 +135,14 @@ async function main() {
         await page.getByText(/Research data is not connected in this preview/i).waitFor({ state: "visible" });
       }
     }
+
+    // The public static Agency Desk must not expose account actions or contact Neon.
+    await page.goto(baseUrl + "/agency.html", { waitUntil: "domcontentloaded", timeout: 30000 });
+    await page.locator("#publicPreviewOnly").waitFor({ state: "visible", timeout: 10000 });
+    assert.equal(await page.locator("#authForm").count(), 0, "Public static preview must not expose an account sign-in form.");
+    assert.equal(await page.locator("#otpForm").count(), 0, "Public static preview must not expose an email verification form.");
+    assert.match(await page.locator("#publicPreviewOnly").innerText(), /Workspace access is disabled here/i);
+    assert.deepEqual(externalNeonRequests, [], "Public static preview must not contact Neon Auth or the Data API.");
 
     // Exercise the browser-local Growth Decision Workspace using synthetic values only.
     await page.goto(baseUrl + "/growth-workspace.html", { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -170,6 +186,7 @@ async function main() {
 
     console.log("PASS: seven public preview routes and their same-origin assets load");
     console.log("PASS: Research Workspace handles unavailable APIs without JavaScript errors or invented data");
+    console.log("PASS: public Agency Desk preview disables account forms and makes no Neon Auth/Data API requests");
     console.log("PASS: Growth Decision Workspace saves synthetic data locally and restores it after reload");
     console.log("PASS: JSON export contains the synthetic decision record");
     console.log("PASS: no mutating HTTP requests or uncaught browser errors");
