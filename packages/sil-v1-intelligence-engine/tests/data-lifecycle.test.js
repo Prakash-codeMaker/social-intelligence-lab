@@ -301,6 +301,9 @@ test("report and import surfaces fail closed on incomplete batches and use the a
   assert.match(agency, /excludeUncompletedImportObservations\(rawRows,importBatches\)/);
   assert.match(agency, /pending_import_batches/);
   assert.match(agency, /orphan_records_excluded/);
+  assert.match(agency, /import_registry_sha256:await sha256\(JSON\.stringify\(importRegistryManifest\)\)/);
+  assert.match(agency, /import_registry:\{[\s\S]*?sha256:String\(importDiagnostics\.import_registry_sha256\|\|""\)/);
+  assert.match(agency, /buildWorkflowSnapshotHash\(report,dataset,records\.rows,records\.importDiagnostics\)/);
   assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
   assert.doesNotMatch(agency, /neon\.from\("dataset_records"\)\.insert\(/);
 
