@@ -15,6 +15,8 @@ import {
   reviewStatusForSnapshot,
   buildAgencyOnboardingProgress,
   validateOutcomeRecord,
+  validateGrowthPlan,
+  assessGrowthOutcome,
   validateReportPeriod,
   runApprovedReportDelivery
 } from "./client-workflow.js";
@@ -2266,6 +2268,13 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const config=report.report_config||{};
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
   const outcomeEvents=events.filter(event=>event.action==="report.outcome.recorded");
+  const growthPlanEvents=events.filter(event=>event.action==="report.growth.plan_saved")
+    .sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  const latestGrowthPlanEvent=growthPlanEvents[0]||null;
+  const growthPlan=latestGrowthPlanEvent?.metadata?.plan?.schema==="sil/growth-plan/v1"
+    ?latestGrowthPlanEvent.metadata.plan:null;
+  const growthPlanCurrent=Boolean(growthPlan&&latestGrowthPlanEvent.metadata.dataset_id===dataset.dataset_id
+    &&latestGrowthPlanEvent.metadata.dataset_snapshot_sha256===snapshotHash);
   const latestReview=latestWorkflowReview(events);
   const insights=buildReportInsights({
     rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated,
@@ -2350,8 +2359,10 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   }).join("");
   const outcomeHistory=outcomeEvents.map(event=>{
     const meta=event.metadata||{};
-    const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"%";
-    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small></div><span class="ag-pill muted">Client-reported</span></div>';
+    const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"% relative";
+    const unit=meta.metric_unit==="percent"?" · "+workflowNumber(meta.absolute_change)+" percentage points":meta.metric_unit==="currency"?" · INR":"";
+    const target=meta.target_reached===true?" · target reached":meta.target_reached===false?" · target not reached":"";
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+esc(unit)+esc(target)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small>'+(meta.confounders?'<small>Other changes: '+esc(meta.confounders)+'</small>':"")+'</div><span class="ag-pill muted">Client-reported</span></div>';
   }).join("");
   panel.hidden=false;
   panel.innerHTML=`
