@@ -3,7 +3,7 @@
 .first-session-heading .section-heading{margin:0;max-width:690px}
 .first-session-heading .section-heading h2{font-size:clamp(38px,4.2vw,55px)}
 .first-session-lead{max-width:330px;margin:0 0 4px;color:#718074;font-size:12px;line-height:1.8}
-.first-session-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.first-session-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .first-session-card{position:relative;display:flex;flex-direction:column;min-width:0;min-height:286px;padding:20px 19px 18px;border:1px solid #dfe5da;border-radius:16px;background:#fbfcf7;transition:transform .28s cubic-bezier(.22,.72,.2,1),border-color .25s,box-shadow .28s}
 .first-session-card:hover{transform:translateY(-4px);border-color:#bfcfae;box-shadow:0 18px 34px #203a1410}
 .first-session-card:focus-visible{outline:3px solid #90a96b;outline-offset:3px}
