@@ -290,6 +290,29 @@ test("Agency Desk uses the database-returned import expiry for every observation
   assert.doesNotMatch(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),retentionExpiresAt\)/);
 });
 
+test("report and import surfaces fail closed on incomplete batches and use the atomic completion RPC", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /excludeUncompletedImportObservations\(rawRows,importBatches\)/);
+  assert.match(agency, /pending_import_batches/);
+  assert.match(agency, /orphan_records_excluded/);
+  assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
+  assert.doesNotMatch(agency, /neon\.from\("dataset_records"\)\.insert\(/);
+
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_atomic_dataset_import.sql");
+  assert.match(migration, /SECURITY INVOKER/);
+  assert.match(migration, /FOR UPDATE/);
+  assert.match(migration, /v_import\.created_by IS DISTINCT FROM sil\.current_user_id\(\)/);
+  assert.match(migration, /INSERT INTO sil\.dataset_records/);
+  assert.match(migration, /UPDATE sil\.dataset_imports/);
+  assert.match(migration, /atomic_completion/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION sil\.complete_dataset_import\(uuid, jsonb\) FROM anonymous/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION sil\.complete_dataset_import\(uuid, jsonb\) TO authenticated/);
+});
+
 test("database lifecycle hardening makes expiry and deletion controls authoritative", async () => {
   const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_database_lifecycle_enforcement_hardening.sql");
   assert.match(migration, /NEW\.created_at := clock_timestamp\(\)/);
