@@ -49,3 +49,33 @@ test("the marketing homepage routes visitors into the no-sign-up demo and Agency
   assert.match(homepage, /href="\/demo-report\.html"/);
   assert.match(homepage, /href="\/verify\.html"/);
 });
+
+
+test("the first-visit journey guides visitors through the fictional demo before workspace creation", async () => {
+  const [homepage, demo, demoScript, report] = await Promise.all([
+    read("src/index.html"),
+    read("src/demo.html"),
+    read("src/demo.js"),
+    read("src/demo-report.html")
+  ]);
+  assert.ok(homepage.includes('href="/demo.html">Explore the interactive demo'));
+  assert.ok(homepage.includes("NO SIGN-UP REQUIRED"));
+  assert.ok(homepage.includes('href="/agency.html">create your beta workspace'));
+  assert.ok(demo.includes('id="demoStartTour"'));
+  assert.ok(demo.includes("Fictional sample only. Nothing is uploaded, saved to an account or approved"));
+  assert.ok(demoScript.includes('$("demoStartTour").addEventListener("click", startTour);'));
+  assert.ok(demo.includes('href="/demo-report.html"'));
+  assert.ok(report.includes('href="/demo.html">Interactive demo'));
+  assert.ok(report.includes('id="nextStepTitle"'));
+});
+
+test("the first-visit source and preview files stay byte-identical", async () => {
+  const paths = ["index.html", "demo.html", "demo.js", "demo-report.html", "experience-overhaul.css"];
+  for (const path of paths) {
+    const [source, preview] = await Promise.all([
+      read("src/" + path),
+      read("agency-preview/" + path)
+    ]);
+    assert.equal(preview, source, path + " must stay in sync with the isolated preview");
+  }
+});

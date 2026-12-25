@@ -1,7 +1,7 @@
 import { sampleRows, serializeSampleCsv } from "./demo-data.js";
 const $ = (id) => document.getElementById(id);
 const titles = {
-  overview: ["Make better decisions<br><em>with evidence.</em>", "Bring client data, competitor context and business outcomes into one clear workflow."],
+  overview: ["Make better decisions<br><em>with evidence.</em>", "Explore a fictional agency workspace: client context, structured aggregate data, preflight checks and report review."],
   clients: ["Keep every client<br><em>in context.</em>", "Separate client relationships, datasets and reporting history without losing the bigger picture."],
   data: ["Turn messy exports<br><em>into usable evidence.</em>", "Validate the structure, preserve the source context and understand what is missing before analysis."],
   reports: ["Make the evidence<br><em>ready for a decision.</em>", "Define the business question, inspect comparable observations and review the exact snapshot before delivery."]
@@ -224,6 +224,7 @@ document.addEventListener("click", event => {
   }
 });
 $("tourButton").addEventListener("click", () => tourOpen ? closeTour() : startTour());
+$("demoStartTour").addEventListener("click", startTour);
 $("tourNext").addEventListener("click", () => {
   if (currentTourStep === tour.length - 1) {
     closeTour();
