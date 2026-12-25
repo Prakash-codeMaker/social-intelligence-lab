@@ -443,3 +443,22 @@ body.agency-body{background:var(--exp-paper)!important;color:var(--exp-ink)!impo
   .home-stage-title h2{font-size:13px!important}
   .home-stage-metric strong{font-size:14px!important}
 }
+
+
+/* Fine interaction details and responsive navigation. */
+.home-product-stage{
+  transform:perspective(1400px) rotateX(var(--tilt-y,0deg)) rotateY(var(--tilt-x,0deg)) translateY(var(--parallax-y,0px));
+  transform-style:preserve-3d;
+  transition:transform .18s ease-out;
+  will-change:transform;
+}
+.home-stage-top,.home-stage-layout,.home-stage-foot{position:relative;z-index:1}
+.home-stage-chart svg{max-height:170px}
+.sample-nav-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sample-nav-links a{font-size:9px;font-weight:800;color:var(--exp-blue);text-decoration:none}
+.sample-nav-links a:hover{text-decoration:underline}
+.page .nav{align-items:center;gap:12px;flex-wrap:wrap}
+@media(max-width:640px){
+  .home-product-stage{transform:none!important;transition:none!important;will-change:auto!important}
+  .sample-nav-links{flex:1 0 100%;order:3;gap:12px}
+}
