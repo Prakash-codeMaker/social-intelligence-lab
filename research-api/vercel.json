@@ -23,5 +23,13 @@
       "path": "/api/ingest",
       "schedule": "30 3 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "staging-feed-refresh": {
+      "schedule": "0 */6 * * *",
+      "timezone": "Asia/Kolkata",
+      "path": "/api/ingest?mode=scheduled",
+      "requestMethod": "GET"
+    }
+  }
 }
