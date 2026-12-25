@@ -1247,3 +1247,36 @@ html body:has(.demo-shell) .mobile-nav .nav-item span{color:#53647b!important}
 html body:has(.demo-shell) .mobile-nav .nav-item.active{background:#edf2ff!important;color:#1d3e9e!important;border-color:#d2defd!important}
 html body:has(.demo-shell) .mobile-nav .nav-item.active span{color:#2446b8!important}
 html body:has(.demo-shell) footer>a[href$="agency.html"]{color:var(--clarity-blue)!important}
+
+
+/* Readability pass: secondary copy on pale surfaces must stay comfortably legible. */
+html body#top .section p,
+html body#top .standard-section p,
+html body#top .closing-section p,
+html body#top .pricing-heading p,
+html body#top .principle-grid p,
+html body#top .deliverables-note p,
+html body#top .faq-list p,
+html body#top .tool-card p,
+html body#top .workspace-card .workspace-content p,
+html body#top .workspace-card .workspace-content li,
+html body#top .workspace-card .workspace-top>span:first-child,
+html body#top .workspace-card .workspace-bottom,
+html body#top .deliverable-meta,
+html body#top .plan-label{color:#52637b!important}
+html body#top .workspace-card .workspace-content h3,
+html body#top .workspace-card .workspace-content strong{color:var(--clarity-ink)!important}
+html body.agency-body footer>span{color:#52637b!important}
+html body:has(.demo-shell) .demo-main .section-heading .eyebrow,
+html body:has(.demo-shell) .demo-main .eyebrow{color:#08756d!important}
+html body:has(.demo-shell) .demo-main .section-heading p,
+html body:has(.demo-shell) .demo-main .metric-top,
+html body:has(.demo-shell) .demo-main .metric-foot,
+html body:has(.demo-shell) .demo-main .metric-card small,
+html body:has(.demo-shell) .demo-main .surface-heading p,
+html body:has(.demo-shell) .demo-main .data-context,
+html body:has(.demo-shell) .demo-main .demo-footer,
+html body:has(.demo-shell) .demo-main small,
+html body:has(.demo-shell) .demo-main .muted{color:#52637b!important}
+html body:has(.demo-shell) .demo-welcome .eyebrow{color:#aee9dc!important}
+html body:has(.demo-shell) .demo-welcome p{color:#d5e0ee!important}
