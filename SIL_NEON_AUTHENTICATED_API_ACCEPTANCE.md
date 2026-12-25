@@ -26,9 +26,9 @@ This verifies the authentication provider, OTP verification, JWT signature valid
 
 ## Third-party mailbox boundary
 
-Mail.tm is tried first, with Mail.gw as a compatible fallback, only for randomly generated disposable test addresses; neither receives customer information. Temporary mailbox passwords and access tokens are generated at runtime, never logged, and the mailbox is deleted after the test. Both services document free, keyless REST APIs with an 8-queries-per-second limit. The CI runner polls below that limit. See [Mail.tm API documentation](https://docs.mail.tm/) and [Mail.gw API documentation](https://docs.mail.gw/).
+TempMailKey is tried first, with Anonibox as a fallback, only for randomly generated disposable test addresses; neither receives customer information. Each mailbox has a private bearer key generated at runtime, never logged, and the mailbox is explicitly deleted after the test. Their published REST APIs support inbox creation, OTP retrieval and deletion without an account or shared API key. The CI runner respects per-inbox wait/rate limits. See [TempMailKey API documentation](https://tempmailkey.com/developers) and [Anonibox API documentation](https://www.anonibox.com/api-docs).
 
-If both disposable inbox APIs have no active domains, block delivery, or Neon shared SMTP rejects the address, the acceptance job fails closed. Do not disable Neon email verification as a workaround. Production should use a dedicated email provider; this disposable inbox is strictly for staging acceptance.
+If both disposable inbox APIs rate-limit or block creation, or Neon shared SMTP rejects the address, the acceptance job fails closed. Do not disable Neon email verification as a workaround. Production should use a dedicated email provider; this disposable inbox is strictly for staging acceptance.
 
 ## Results and cleanup
 
