@@ -166,3 +166,12 @@ Two separate, dedicated, email-verified non-production Neon Auth accounts are re
 **Important product-integrity boundary:** the browser runner imports one row explicitly marked `synthetic_demo_only` and `SYNTHETIC-DEMO-NOT-REAL`. It verifies authenticated persistence, blocks synthetic evidence approval and client report generation, and expects no Evidence Passport/version receipt for this fixture. This is a negative-path delivery-safety test; successful Passport generation is intentionally not claimed for synthetic data.
 
 No real Neon Auth session or two-user browser test has passed yet. After all five secrets are stored, the next push to the feature branch that matches the SIL CI path filters will perform the real browser test. A positive client-report/Passport/version-receipt acceptance still requires a customer-authorized aggregate export and documented client-sharing authority; no such customer export is currently present.
+
+
+## Direct Neon RLS transaction probe — 2026-12-25
+
+The user requested an alternative to the credential-gated browser-agent route. A direct, rollback-only SQL probe was run against the non-production `sil-data-engine-v1` branch through the connected Neon SQL runner and saved as `scripts/sil-neon-rls-transaction-probe.sql`.
+
+**Passed:** Identity A, under PostgreSQL role `authenticated` with a controlled test subject, inserted and read a client in its own workspace. Identity B could not read A's client or organization. Identity B's cross-tenant client insert was rejected by row-level security. The transaction rolled back and post-rollback verification found zero probe organizations and zero probe clients.
+
+This is direct database RLS evidence; it is not an actual Neon Auth login. Test subjects were supplied through transaction-local `request.jwt.claims`, so the probe does not validate JWT signatures, password or OTP verification, browser-issued sessions, or the application's organization-creation screen. The separate five-secret Playwright route remains available for those gates. Do not mark authenticated browser acceptance or customer readiness complete.
