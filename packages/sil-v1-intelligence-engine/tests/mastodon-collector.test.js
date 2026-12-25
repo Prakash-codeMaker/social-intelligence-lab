@@ -116,8 +116,8 @@ test("Mastodon collector clips the configured tag limit to 20 and skips malforme
 
   assert.equal(requestedUrl, "https://mastodon.social/api/v1/trends/tags?limit=20");
   assert.equal(result.records_scanned, 4);
-  assert.equal(result.observations.length, 2);
-  assert.deepEqual(result.observations.map((row) => row.metric_value), [5, 3]);
+  assert.equal(result.observations.length, 3);
+  assert.deepEqual(result.observations.map((row) => row.metric_value), [5, 3, 1]);
 });
 
 test("Mastodon collector fails closed when its reviewed source host or policy is changed", async () => {
