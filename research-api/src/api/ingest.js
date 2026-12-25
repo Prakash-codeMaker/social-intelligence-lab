@@ -66,7 +66,7 @@ export function createIngestHandler({
       return res.status(204).json({ status: "skipped", reason: "Staging schedule is Preview-only." });
     }
     if (wantsScheduled && !stagingScheduleEnabled) {
-      return res.status(403).json({ error: "Staging scheduled ingestion is not enabled for this Preview branch." });
+      return res.status(204).json({ status: "skipped", reason: "Staging scheduled ingestion is not enabled for this Preview branch." });
     }
     // Vercel's project-level SSO protects the Preview deployment. This GET path
     // exists only so an authenticated Vercel operator can trigger a synthetic run
