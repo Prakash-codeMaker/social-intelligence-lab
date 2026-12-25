@@ -11,9 +11,9 @@ In the repository, open **Settings → Secrets and variables → Actions** and c
 
 Copy the values directly from the trusted secret manager into GitHub. Do not put them in source files, commit messages, issues, pull-request comments or chat messages. The workflow never prints secret values.
 
-## Run it
+## When it runs
 
-Open **Actions → SIL Agency Desk staging browser smoke → Run workflow**. The workflow also runs on matching pushes to `feature/sil-data-engine-v1`.
+After this workflow is merged into `feature/sil-data-engine-v1`, it runs automatically when matching Agency Desk files or the smoke test itself change on that branch. GitHub retains the run in **Actions**, where a completed or failed run can be inspected and rerun.
 
 If either secret is missing, the workflow reports a warning and skips the browser checks rather than failing unrelated CI.
 
