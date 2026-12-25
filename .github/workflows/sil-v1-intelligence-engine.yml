@@ -47,6 +47,29 @@ permissions:
   contents: read
 
 jobs:
+  authenticated-api-acceptance:
+    name: Real Neon Auth and Data API acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check acceptance runner syntax
+        run: node --check scripts/sil-neon-authenticated-api-acceptance.cjs
+      - name: Run real Neon Auth and Data API acceptance
+        run: node scripts/sil-neon-authenticated-api-acceptance.cjs
+      - name: Upload sanitized Neon acceptance result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sil-neon-authenticated-api-acceptance
+          path: test-results/sil-neon-authenticated-api-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 7
   test:
     name: Unit tests and synthetic demo
     runs-on: ubuntu-latest
@@ -139,14 +162,3 @@ jobs:
           node --check scripts/sil-local-authenticated-acceptance.cjs
           node --check scripts/sil-neon-authenticated-api-acceptance.cjs
 
-      - name: Run real Neon Auth and Data API acceptance
-        run: node scripts/sil-neon-authenticated-api-acceptance.cjs
-
-      - name: Upload sanitized Neon acceptance result
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sil-neon-authenticated-api-acceptance
-          path: test-results/sil-neon-authenticated-api-acceptance.json
-          if-no-files-found: ignore
-          retention-days: 7
