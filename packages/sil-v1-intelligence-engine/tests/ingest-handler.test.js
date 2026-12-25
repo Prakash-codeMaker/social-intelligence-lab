@@ -219,7 +219,7 @@ test("scheduled Preview ingestion stays disabled until its explicit branch flag 
 
   await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
 
-  assert.equal(res.statusCode, 403);
+  assert.equal(res.statusCode, 204);
   assert.equal(connected, false);
 });
 
