@@ -1169,3 +1169,50 @@ html body.agency-body .ag-capability-card,html body.agency-body .ag-workflow-ste
   html body:has(.demo-shell) .demo-sidebar .demo-nav .nav-item .nav-icon{display:none!important}
   html body:has(.demo-shell) .demo-sidebar :where(.demo-workspace-switch,.sidebar-note,.sidebar-create,.sidebar-foot,.nav-label,.sidebar-spacer){display:none!important}
 }
+
+
+/* Reset legacy page-level tokens so every nested module uses the Clarity palette. */
+html body:has(.app-shell){
+  --bg:var(--clarity-bg)!important;
+  --panel:var(--clarity-surface)!important;
+  --panel2:var(--clarity-surface-2)!important;
+  --panel3:#f8fafe!important;
+  --line:var(--clarity-line)!important;
+  --line2:var(--clarity-line-strong)!important;
+  --text:var(--clarity-ink)!important;
+  --muted:var(--clarity-muted)!important;
+  --muted2:var(--clarity-subtle)!important;
+  --blue:var(--clarity-blue)!important;
+  --cyan:var(--clarity-teal)!important;
+  --purple:var(--clarity-violet)!important;
+  --radius:16px!important;
+  --shadow:var(--clarity-shadow)!important;
+}
+html body:has(.demo-shell){
+  --ink:var(--clarity-ink)!important;
+  --muted:var(--clarity-muted)!important;
+  --line:var(--clarity-line)!important;
+  --paper:var(--clarity-bg)!important;
+  --white:var(--clarity-surface)!important;
+  --green:var(--clarity-blue)!important;
+  --green-deep:var(--clarity-blue-dark)!important;
+  --sage:#edf2f8!important;
+  --gold:var(--clarity-amber)!important;
+  --shadow:var(--clarity-shadow)!important;
+}
+html body:has(.wrap){
+  --ink:var(--clarity-ink)!important;
+  --muted:var(--clarity-muted)!important;
+  --paper:var(--clarity-bg)!important;
+  --line:var(--clarity-line)!important;
+  --deep:var(--clarity-navy)!important;
+  --green:var(--clarity-blue)!important;
+}
+html body:has(.shell){
+  --bg:var(--clarity-bg)!important;
+  --panel:var(--clarity-surface)!important;
+  --line:var(--clarity-line)!important;
+  --text:var(--clarity-ink)!important;
+  --muted:var(--clarity-muted)!important;
+  --green:var(--clarity-blue)!important;
+}
