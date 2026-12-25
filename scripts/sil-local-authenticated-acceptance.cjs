@@ -6,17 +6,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const { verifyNeonJwt } = require("./neon-jwt-verifier.cjs");
-const INTERACTIVE_AUTH = process.env.SIL_INTERACTIVE_AUTH !== "0";
-const AUTH_URL = process.env.SIL_NEON_AUTH_URL || "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
-const JWKS_URL = process.env.SIL_NEON_JWKS_URL || AUTH_URL.replace(/\\/+$/, "") + "/.well-known/jwks.json";
+const JWKS_URL = process.env.SIL_NEON_JWKS_URL || "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth/.well-known/jwks.json";
 
 const APP_URL = (process.env.SIL_STAGING_APP_URL || "https://sil-agency-ui-preview.vercel.app/agency.html").replace(/\/+$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
-const BYPASS_SECRET = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || "";
-const USER_A_EMAIL = process.env.SIL_STAGING_TEST_USER_A_EMAIL || "";
-const USER_A_PASSWORD = process.env.SIL_STAGING_TEST_USER_A_PASSWORD || "";
-const USER_B_EMAIL = process.env.SIL_STAGING_TEST_USER_B_EMAIL || "";
-const USER_B_PASSWORD = process.env.SIL_STAGING_TEST_USER_B_PASSWORD || "";
 
 const TEST_ORG = "SIL CI AUTH ACCEPTANCE - NOT CUSTOMER DATA";
 const TEST_WORKSPACE = "SIL CI AUTH ACCEPTANCE WORKSPACE";
@@ -96,57 +89,33 @@ async function waitForDataApiCapture(page, capture, label) {
 }
 
 async function createProtectedContext(browser) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  if (BYPASS_SECRET) {
-    await context.route(APP_ORIGIN + "/**", async route => {
-      const headers = {
-        ...route.request().headers(),
-        "x-vercel-protection-bypass": BYPASS_SECRET,
-        "x-vercel-set-bypass-cookie": "true"
-      };
-      await route.continue({ headers });
-    });
-  }
-  return context;
+  // No bypass header or stored Vercel credential: the operator completes SSO in the headed browser.
+  return browser.newContext({ viewport: { width: 1440, height: 1000 } });
 }
 
-async function signIn(browser, email, password, label) {
+async function signIn(browser, label) {
   const context = await createProtectedContext(browser);
   const page = await context.newPage();
   const capture = attachDataApiCapture(page);
 
-  const response = await page.goto(APP_URL, { waitUntil: "domcontentloaded", timeout: 45000 });
-  if (!INTERACTIVE_AUTH) {
-    assert.equal(response && response.status(), 200,
-      label + " could not open the protected staging UI. Check the Vercel automation bypass secret.");
-    await page.locator("#authForm").waitFor({ state: "visible", timeout: 20000 });
-    await page.locator('[data-auth-mode="signin"]').click();
-    await page.locator("#authEmail").fill(email);
-    await page.locator("#authPassword").fill(password);
-    await page.locator("#authSubmit").click();
+  await page.goto(APP_URL, { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => null);
+  console.log("\\n[" + label + "] Complete Vercel SSO in this browser if prompted.");
+  await page.waitForFunction(() => {
+    const visible = selector => { const el = document.querySelector(selector); return Boolean(el && !el.hidden); };
+    return visible("#authForm") || visible("#setupScreen") || visible("#workspaceScreen");
+  }, null, { timeout: 600000 });
+  if (await page.locator("#authForm").isVisible().catch(() => false)) {
+    console.log("[" + label + "] Sign in (or create the dedicated non-production account), complete the email OTP in the browser, and wait for the workspace/setup screen. The runner does not read passwords or OTPs.");
     await page.waitForFunction(() => {
       const setup = document.querySelector("#setupScreen");
       const workspace = document.querySelector("#workspaceScreen");
       return Boolean((setup && !setup.hidden) || (workspace && !workspace.hidden));
-    }, null, { timeout: 60000 });
-  } else {
-    console.log("\\n[" + label + "] Complete Vercel SSO in the browser if prompted.");
-    await page.waitForFunction(() => {
-      const visible = selector => { const el = document.querySelector(selector); return Boolean(el && !el.hidden); };
-      return visible("#authForm") || visible("#setupScreen") || visible("#workspaceScreen");
     }, null, { timeout: 600000 });
-    if (await page.locator("#authForm").isVisible().catch(() => false)) {
-      console.log("[" + label + "] Sign in (or create the dedicated non-production account), complete the email OTP in the browser, and wait for the workspace/setup screen. No password or OTP is read by this runner.");
-      await page.waitForFunction(() => {
-        const setup = document.querySelector("#setupScreen");
-        const workspace = document.querySelector("#workspaceScreen");
-        return Boolean((setup && !setup.hidden) || (workspace && !workspace.hidden));
-      }, null, { timeout: 600000 });
-    }
   }
 
   await waitForDataApiCapture(page, capture, label);
   const subject = await jwtSubject(capture.authorization);
+
   return { context, page, capture, subject };
 }
 
@@ -329,20 +298,13 @@ async function dataApiGet(capture, authorization, table, query) {
 
 async function main() {
   assert.equal(APP_ORIGIN, "https://sil-agency-ui-preview.vercel.app", "Refusing to run authenticated tests outside the approved non-production Agency Desk origin.");
-  if (!INTERACTIVE_AUTH) {
-    assert.ok(BYPASS_SECRET, "Missing VERCEL_AUTOMATION_BYPASS_SECRET.");
-    assert.ok(USER_A_EMAIL && USER_A_PASSWORD, "Missing SIL_STAGING_TEST_USER_A_EMAIL or SIL_STAGING_TEST_USER_A_PASSWORD.");
-    assert.ok(USER_B_EMAIL && USER_B_PASSWORD, "Missing SIL_STAGING_TEST_USER_B_EMAIL or SIL_STAGING_TEST_USER_B_PASSWORD.");
-    assert.notEqual(USER_A_EMAIL.toLowerCase(), USER_B_EMAIL.toLowerCase(), "The two staging test identities must be different users.");
-  } else {
-    console.log("SIL local acceptance: headed browser, human-entered Vercel SSO and Neon sign-in/OTP; no stored credentials or Vercel bypass secret.");
-    console.log("Use two dedicated, disposable, non-production Neon Auth identities. Identity A must have no existing organization/workspace.");
-  }
+  console.log("SIL local acceptance: headed browser, manually completed Vercel SSO and Neon sign-in/OTP; no stored credentials or Vercel bypass secret.");
+  console.log("Use two dedicated, disposable, non-production Neon Auth identities. Identity A must have no existing organization/workspace.");
 
-  const browser = await chromium.launch({ headless: !INTERACTIVE_AUTH });
+  const browser = await chromium.launch({ headless: false });
   let contextA, contextB;
   try {
-    const userA = await signIn(browser, USER_A_EMAIL, USER_A_PASSWORD, "Identity A");
+    const userA = await signIn(browser, "Identity A");
     contextA = userA.context;
     assert.ok(userA.capture.apiBase, "Could not identify the staging Data API endpoint.");
     await ensureTestWorkspace(userA.page, "Identity A");
@@ -436,7 +398,7 @@ async function main() {
 
     record("Synthetic delivery safeguard", "report generation was rejected and no Evidence Passport/version receipt was written");
 
-    const userB = await signIn(browser, USER_B_EMAIL, USER_B_PASSWORD, "Identity B");
+    const userB = await signIn(browser, "Identity B");
     contextB = userB.context;
     assert.notEqual(userA.subject, userB.subject, "The two staging test accounts resolved to the same JWT subject.");
     assert.equal(userA.capture.apiBase, userB.capture.apiBase, "The two accounts reached different Neon Data API endpoints.");
