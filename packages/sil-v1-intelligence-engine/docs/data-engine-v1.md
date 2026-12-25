@@ -7,6 +7,7 @@ The product's value comes from fresh, authorized, representative-enough data and
 ## Implemented in this tranche
 
 - Repeated aggregate collections now upsert an existing source/segment/metric/day row only when the incoming `observed_at` timestamp is newer. Delayed runs cannot overwrite newer measurements. The latest source endpoint, quality flags, sample size and retention expiry move with the accepted observation.
+- Scheduled executions derive a deterministic UUIDv8 for each source from Vercel's `executionId`. The database inserts each run with `ON CONFLICT (run_id) DO NOTHING`; duplicate deliveries skip that source before external collection, preventing repeated API quota use for the same schedule occurrence.
 - `GET /api/feeds-status` returns source authorization state, collection health, latest observation freshness, 24-hour/14-day aggregate counts and recent run status. It excludes synthetic fixtures from live source counts.
 - `GET /api/decision-brief` builds the evidence brief from rows that are unexpired, from enabled and policy-acknowledged sources, and are explicitly marked as reviewed. Synthetic observations are excluded in SQL before any signal calculation.
 - `research-api/src/lib/data-quality.js` makes freshness bands, sample-size gaps, policy state and blocking flags explicit. The output states that confidence is not calibrated probability.
@@ -67,7 +68,7 @@ Before a scheduled live pilot can run:
 1. Configure the API project's Preview environment on this exact branch with branch-scoped read-only `DATABASE_URL`, restricted writer `FEED_DATABASE_URL`, `SIL_ENABLE_STAGING_SCHEDULE=true` and an exact `STAGING_DATABASE_HOST`. The private schedule target is verified by `handleSchedule`; keep the existing `INGEST_CRON_SECRET` only for the separate manual public ingestion route. Do not widen these secrets to all Preview branches or the public static site.
 2. Configure `YOUTUBE_API_KEY` in the protected API service only, after reviewing terms and cost/quota limits.
 3. Obtain the exact source-policy acknowledgement, set a daily request budget, configure the query list and enable only that reviewed source.
-4. Confirm the six-hour Preview schedule is visible and enabled; verify run records, bounded failures, daily request budgets, upsert, retention and error alerts. Static path schedules do not retry failed runs automatically; introduce a durable queue/workflow before making stronger reliability claims.
+4. Confirm the six-hour Preview schedule is visible and enabled; verify run records, bounded failures, daily request budgets, upsert, retention and error alerts. Vercel function and path schedule targets do not automatically retry a failed invocation. The `executionId` guard prevents duplicate delivery, but not lost work after a timeout; add a durable queue/workflow before promising retries or stronger delivery guarantees.
 5. Verify the endpoints against the same staging branch and run browser acceptance checks while SSO remains enabled.
 
 The current pilot branch does not yet have branch-scoped Research API credentials, and the existing live Bluesky/Mastodon source rows are disabled and unacknowledged. The YouTube connector therefore cannot collect live data yet. No real-time or continuous-ingestion claim should be made until the activation gates pass.
