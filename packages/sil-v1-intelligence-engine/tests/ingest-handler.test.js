@@ -303,6 +303,7 @@ test("authorized staging Preview schedule can run only after the exact database 
     throw new Error("Unexpected SQL in scheduled ingestion test");
   };
   const handler = createIngestHandler({
+    trustedSchedule: true,
     neonClient: (url) => { databaseUrlUsed = url; return sql; },
     env: {
       VERCEL_ENV: "preview",
