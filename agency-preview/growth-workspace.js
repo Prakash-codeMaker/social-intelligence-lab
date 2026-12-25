@@ -114,8 +114,8 @@
     if (!canCompare) {
       readout={label:"Outcome not recorded",detail:"Add an observed KPI value to calculate the descriptive change."};
     } else {
-      const sign=delta>0?"+":"";
-      const change=percent===null ? "Percentage change unavailable because the baseline is zero." : sign+percent.toFixed(1)+"% relative to baseline.";
+      const sign=delta>0?"+":delta<0?"−":"";
+      const change=percent===null ? "Percentage change unavailable because the baseline is zero." : sign+Math.abs(percent).toFixed(1)+"% relative to baseline.";
       const relation=delta===0 ? "The KPI is unchanged." : (lowerBetter ? (delta<0?"The KPI moved in the desired direction.":"The KPI moved away from the desired direction.") : (delta>0?"The KPI moved in the desired direction.":"The KPI moved away from the desired direction."));
       let targetText="";
       if (f.target !== "" && Number.isFinite(Number(f.target))) {
