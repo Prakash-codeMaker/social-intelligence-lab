@@ -1485,8 +1485,20 @@ async function importCSV(form,preflight) {
   for(let i=0;i<prepared.length;i+=100){
     assertWorkspaceContext(importWorkspaceContext);
     const fingerprints=prepared.slice(i,i+100).map(record=>record.record_fingerprint);
-    const existing=await query(neon.from("dataset_records").select("record_fingerprint").eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
-    for(const record of existing) alreadyPresent.add(record.record_fingerprint);
+    const existing=await query(neon.from("dataset_records").select("record_fingerprint,import_id")
+      .eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
+    if(!existing.length)continue;
+    const referencedImportIds=Array.from(new Set(existing.map(record=>String(record.import_id||"")).filter(Boolean)));
+    const importStatuses=referencedImportIds.length
+      ?await query(neon.from("dataset_imports").select("import_id,import_status")
+        .eq("dataset_id",dataset.dataset_id).in("import_id",referencedImportIds))
+      :[];
+    const statusByImportId=new Map(importStatuses.map(item=>[String(item.import_id),String(item.import_status||"").toLowerCase()]));
+    const incompleteExisting=existing.filter(record=>statusByImportId.get(String(record.import_id||""))!=="completed");
+    if(incompleteExisting.length) {
+      throw new Error("This dataset contains "+incompleteExisting.length+" existing row(s) tied to an incomplete or unlinked import. Those rows are excluded from reports. Create a clean dataset for a fresh import or request operator reconciliation; SIL will not silently treat failed-import rows as valid duplicates.");
+    }
+    for(const record of existing)alreadyPresent.add(record.record_fingerprint);
   }
   const alreadyImportedRows=alreadyPresent.size;
   const newRecords=prepared.filter(record=>!alreadyPresent.has(record.record_fingerprint));
@@ -1532,46 +1544,46 @@ async function importCSV(form,preflight) {
     return;
   }
   let imported=0;
+  let atomicCompletionCommitted=false;
   try {
     const persistedRetentionExpiresAt=String(importRow.retention_expires_at||"").trim();
     const persistedExpiryMillis=Date.parse(persistedRetentionExpiresAt);
     if(!persistedRetentionExpiresAt||!Number.isFinite(persistedExpiryMillis)||persistedExpiryMillis<=Date.now()) {
-      throw new Error("The database did not return a valid future retention expiry for this import. No observations were inserted.");
+      throw new Error("The database did not return a valid future retention expiry. No observations were inserted.");
     }
-    for(let i=0;i<prepared.length;i+=100){
-      assertWorkspaceContext(importWorkspaceContext);
-      const batch=applyRetentionExpiry(prepared.slice(i,i+100),persistedRetentionExpiresAt).map(r=>({...r,import_id:importRow.import_id}));
-      const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
-      imported+=inserted.length;
+    assertWorkspaceContext(importWorkspaceContext);
+    const batch=applyRetentionExpiry(prepared,persistedRetentionExpiresAt)
+      .map(record=>({...record,import_id:importRow.import_id}));
+    const completion=await neon.rpc("complete_dataset_import",{
+      p_import_id:importRow.import_id,
+      p_records:batch
+    });
+    if(completion?.error)throw new Error(completion.error.message||"The database could not complete the atomic import.");
+    imported=Number(completion?.data);
+    if(!Number.isSafeInteger(imported)||imported!==prepared.length) {
+      throw new Error("The database did not confirm the full atomic import count. Do not retry blindly; refresh the import history first.");
     }
-    await query(neon.from("dataset_imports").update({
-      import_status:"completed",imported_rows:imported,rejected_rows:errors.length,
-      completed_at:new Date().toISOString(),
-      validation_report:{
-        valid_rows:validRowsBeforeDatabaseCheck,
-        imported_rows:imported,
-        duplicate_rows_in_file:duplicateRowsInFile,
-        duplicate_rows_already_in_dataset:alreadyImportedRows,
-        duplicate_rows_skipped:duplicateRowsSkipped,
-        rejected_rows:errors.length,
-        preview_errors:errors.slice(0,20),
-        raw_csv_not_stored:true,
-        ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
-      }
-    }).eq("import_id",importRow.import_id).select("import_id"));
+    atomicCompletionCommitted=true;
+    assertWorkspaceContext(importWorkspaceContext);
   } catch(error) {
-    await neon.from("dataset_imports").update({
-      import_status:"failed",imported_rows:imported,rejected_rows:errors.length,
+    if(atomicCompletionCommitted) {
+      throw new Error("The import was committed to its original workspace, but the active workspace changed before the screen refreshed. Reopen that workspace and verify the completed import in Data Studio.");
+    }
+    const failed=await neon.from("dataset_imports").update({
+      import_status:"failed",imported_rows:0,rejected_rows:errors.length,
       validation_report:{
-        reason:error.message,
-        imported_rows:imported,
+        reason:String(error.message||"Atomic import failed").slice(0,1000),
+        imported_rows:0,
         duplicate_rows_skipped:duplicateRowsSkipped,
         rejected_rows:errors.length,
-        partial_import_failure:true,
+        atomic_import_rolled_back:true,
         ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
       }
     }).eq("import_id",importRow.import_id);
-    throw new Error("Import stopped after "+imported+" rows: "+error.message);
+    if(failed?.error) {
+      throw new Error("Atomic import failed and its status could not be finalized. It remains excluded from report evidence; refresh import history before retrying. "+String(error.message||""));
+    }
+    throw new Error("Atomic import rolled back. No partial observation batch was committed. "+String(error.message||""));
   }
   assertWorkspaceContext(importWorkspaceContext);
   await loadWorkspace(); navTo("data");
@@ -2356,8 +2368,12 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const importDiagnostics=records.importDiagnostics||{};
   const failedImportRows=Number(importDiagnostics.uncompleted_import_rows_excluded||0);
   const failedImportBatches=Number(importDiagnostics.failed_import_batches||0);
-  const importNotice=failedImportRows>0||failedImportBatches>0
-    ? '<div class="ag-preflight-alert review"><b>Incomplete import rows excluded</b><span>'+failedImportRows.toLocaleString("en-IN")+' observation(s) from '+failedImportBatches.toLocaleString("en-IN")+' failed import batch(es) were excluded. Reports and comparisons use only completed imports.</span></div>'
+  const pendingImportBatches=Number(importDiagnostics.pending_import_batches||0);
+  const unknownImportBatches=Number(importDiagnostics.unknown_import_batches||0);
+  const orphanImportRows=Number(importDiagnostics.orphan_records_excluded||0);
+  const unresolvedImportGate=pendingImportBatches>0||unknownImportBatches>0||orphanImportRows>0||importDiagnostics.registry_truncated===true;
+  const importNotice=failedImportRows>0||failedImportBatches>0||unresolvedImportGate
+    ? '<div class="ag-preflight-alert '+(unresolvedImportGate?"hold":"review")+'"><b>Import integrity review</b><span>'+failedImportRows.toLocaleString("en-IN")+' observation(s) from '+failedImportBatches.toLocaleString("en-IN")+' failed import batch(es) were excluded; '+pendingImportBatches.toLocaleString("en-IN")+' pending, '+unknownImportBatches.toLocaleString("en-IN")+' unknown batch(es) and '+orphanImportRows.toLocaleString("en-IN")+' unlinked observation(s). Only completed imports are evidence-eligible. '+(unresolvedImportGate?"Approval and report generation stay locked until unresolved imports are reconciled.":"Failed-batch rows remain excluded; use a clean dataset or request operator reconciliation before retrying an old partial import.")+'</span></div>'
     : "";
   const reviewGuidance=workflowStatus==="approved"
     ?"This approval matches the current report brief and complete dataset snapshot."
