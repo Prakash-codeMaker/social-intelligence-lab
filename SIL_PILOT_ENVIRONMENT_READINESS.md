@@ -139,3 +139,18 @@ To avoid the metered third-party browser runner, a direct SQL policy-execution c
 **Interpretation and limitations:** this proves that the deployed PostgreSQL policies execute correctly for two distinct synthetic subjects when evaluated under the non-owner `authenticated` role. It is **not** a real Neon Auth sign-up, OTP, browser session or cryptographically verified JWT test. The SQL simulation supplies PostgREST-compatible claims directly; Neon documents that this fallback is not signature-verified and must not be exposed as an untrusted application path. The Neon Data API's configured JWT/JWKS validation and real browser-issued session are not validated by this exercise. See [Neon's pg_session_jwt documentation](https://neon.com/docs/extensions/pg_session_jwt).
 
 This is supplemental database authorization evidence only. Gate 1 remains **pending** until a real verified Neon Auth identity completes the application workflow, including tenant creation, dataset import, report review, Evidence Passport/version receipt and two-user isolation through the deployed application.
+
+
+## Repository-native authenticated CI acceptance — 2026-12-25
+
+A replacement for the metered third-party browser runner has been added on this non-production feature branch:
+
+- Browser runner: `scripts/sil-authenticated-staging-acceptance.cjs` (commit `ce826c42aa2616c487b7396d697fab124eeeca4a`).
+- GitHub Actions workflow: `.github/workflows/sil-authenticated-staging-acceptance.yml` (commit `a27ee3b7f43db88cc84b8b0e893ef8ca8b5c1288`).
+- Setup/runbook: `docs/sil-authenticated-staging-acceptance.md` (commit `49b5d638d7defb6542042e212597ceab28dc9d34`).
+
+The workflow is push-triggered only on `feature/sil-v1-intelligence-engine`; it does not run on PRs or `main`. It requires five repository Actions secrets: one project-scoped Vercel automation bypass value and two separate, pre-verified non-production Neon Auth email/password identities. Missing secrets cause a visible skip; their values are never printed. Vercel protection remains enabled. The bypass header is added only to requests for the protected Agency Desk UI origin, not Neon Auth or the Data API.
+
+**Important product-integrity boundary:** the browser test uses a one-row CSV explicitly marked `synthetic_demo_only` and `SYNTHETIC-DEMO-NOT-REAL`. It verifies sign-in, tenant creation, client/dataset persistence, completed import manifest persistence, analyst review, synthetic-evidence delivery blocking, absence of Passport/version-receipt generation for synthetic data, and two-user cross-tenant read/write denial. The product's deliberate synthetic-data blocker must not be bypassed. Consequently this CI workflow is a negative-path delivery-safety test; it does not claim successful Passport generation.
+
+No live authenticated CI run has passed yet. The workflow file was added before the required account and Vercel bypass secrets were supplied, so the initial workflow execution is expected to skip. After the two dedicated accounts are verified and all five secrets are configured, a new push to one of the watched paths will exercise the job. A successful real-customer Passport/version-receipt acceptance still requires a separately authorized aggregate export; no such customer export is currently present.
