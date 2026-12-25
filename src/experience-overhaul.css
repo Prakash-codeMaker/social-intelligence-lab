@@ -1216,3 +1216,34 @@ html body:has(.shell){
   --muted:var(--clarity-muted)!important;
   --green:var(--clarity-blue)!important;
 }
+
+
+/* Contrast remediation for legacy labels that were originally designed for dark cards. */
+html body#top .brand-copy strong{color:var(--clarity-ink)!important}
+html body#top .hero-start-note{color:#d3deec!important}
+html body#top .hero-start-note>span{color:var(--clarity-lime)!important}
+html body#top .hero-start-note a{color:#e5f49f!important}
+html body#top .workspace-card{background:#fff!important;color:var(--clarity-ink)!important}
+html body#top .workspace-card .workspace-top>span:first-child{color:#52637b!important}
+html body#top .workspace-card .workspace-content h3,
+html body#top .workspace-card .workspace-content strong{color:var(--clarity-ink)!important}
+html body#top .workspace-card .workspace-content p,
+html body#top .workspace-card .workspace-content li{color:#53647b!important}
+html body#top .workspace-card .workspace-bottom{color:#53647b!important}
+html body#top .standard-copy h2 em{color:var(--clarity-blue)!important}
+html body#top .principle-grid article>span{color:var(--clarity-blue-dark)!important}
+html body.agency-body .ag-demo-link{color:var(--clarity-blue)!important;font-weight:800!important}
+html body.agency-body .ag-kicker{color:#08756d!important}
+html body.agency-body .ag-hero .ag-kicker{color:#aee9dc!important}
+html body.agency-body .ag-capability-card small{color:#52637b!important}
+html body.agency-body .ag-auth-panel .ag-kicker{color:#08756d!important}
+html body.agency-body button[data-auth-mode="signin"]{background:#fff!important;color:var(--clarity-ink)!important;border:1px solid var(--clarity-line-strong)!important}
+html body:has(.demo-shell) .demo-nav .nav-item kbd{color:#dce6f2!important;background:rgba(255,255,255,.10)!important;border-color:rgba(255,255,255,.18)!important}
+html body:has(.demo-shell) .demo-nav .nav-item.active kbd{color:#263a52!important;background:rgba(255,255,255,.78)!important;border-color:rgba(255,255,255,.6)!important}
+html body:has(.demo-shell) .mobile-brand b{color:var(--clarity-ink)!important}
+html body:has(.demo-shell) .mobile-nav{background:#fff!important;border-top:1px solid var(--clarity-line)!important}
+html body:has(.demo-shell) .mobile-nav .nav-item{background:transparent!important;color:#53647b!important;border-color:transparent!important}
+html body:has(.demo-shell) .mobile-nav .nav-item span{color:#53647b!important}
+html body:has(.demo-shell) .mobile-nav .nav-item.active{background:#edf2ff!important;color:#1d3e9e!important;border-color:#d2defd!important}
+html body:has(.demo-shell) .mobile-nav .nav-item.active span{color:#2446b8!important}
+html body:has(.demo-shell) footer>a[href$="agency.html"]{color:var(--clarity-blue)!important}
