@@ -115,14 +115,15 @@
       readout={label:"Outcome not recorded",detail:"Add an observed KPI value to calculate the descriptive change."};
     } else {
       const sign=delta>0?"+":"";
-      const change=percent===null ? "Percentage change unavailable because the baseline is zero." : sign+percent.toFixed(1)+"% versus baseline.";
+      const change=percent===null ? "Percentage change unavailable because the baseline is zero." : sign+percent.toFixed(1)+"% relative to baseline.";
       const relation=delta===0 ? "The KPI is unchanged." : (lowerBetter ? (delta<0?"The KPI moved in the desired direction.":"The KPI moved away from the desired direction.") : (delta>0?"The KPI moved in the desired direction.":"The KPI moved away from the desired direction."));
       let targetText="";
       if (f.target !== "" && Number.isFinite(Number(f.target))) {
         const reached=lowerBetter ? actual<=Number(f.target) : actual>=Number(f.target);
         targetText=reached ? " Target reached." : " Target not reached.";
       }
-      readout={label:"Descriptive change: "+sign+formatValue(delta,f.unit),detail:change+" "+relation+targetText};
+      const deltaLabel=f.unit==="percent" ? sign+Math.abs(delta).toLocaleString("en-IN",{maximumFractionDigits:2})+" percentage points" : sign+formatValue(Math.abs(delta),f.unit);
+      readout={label:"Descriptive change: "+deltaLabel,detail:change+" "+relation+targetText};
     }
     $("outcomeReadout").innerHTML="<span>"+escapeHtml(readout.label)+"</span><strong>"+escapeHtml(readout.detail)+"</strong>";
     $("previewGuardrail").textContent=f.limitations.trim() || (f.confounders.trim() ? "Other factors recorded: "+f.confounders.trim() : "Keep the observation, interpretation and outcome separate. An apparent KPI movement is not automatically caused by the recommended action.");
@@ -155,7 +156,7 @@
     render();
   });
 
-  readStored();
+  const restored = readStored();
   render();
-  if (localStorage.getItem(STORAGE_KEY)) $("saveState").textContent="Saved in this browser";
+  if (restored) $("saveState").textContent="Saved in this browser";
 })();
