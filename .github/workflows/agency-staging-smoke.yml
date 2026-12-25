@@ -1,7 +1,6 @@
 name: SIL Agency Desk staging browser smoke
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - feature/sil-data-engine-v1
