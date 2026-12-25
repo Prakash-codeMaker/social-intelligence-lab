@@ -182,3 +182,144 @@ test("mock mode is unavailable outside Vercel Preview", async () => {
   assert.equal(res.statusCode, 403);
   assert.equal(connected, false);
 });
+
+
+test("scheduled ingestion is a harmless no-op outside Preview even if staging flags are present", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "production",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 204);
+  assert.equal(connected, false);
+});
+
+test("scheduled Preview ingestion stays disabled until its explicit branch flag is set", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "preview",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(connected, false);
+});
+
+test("scheduled Preview ingestion fails closed when the writer database host is not pinned exactly", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "preview",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "different.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 503);
+  assert.match(res.body.error, /exact staging database host pin/);
+  assert.equal(connected, false);
+});
+
+test("authorized staging Preview schedule can run only after the exact database host pin passes", async () => {
+  const calls = [];
+  let databaseUrlUsed;
+  let collected = 0;
+  const source = {
+    source_id: "youtube_public_search",
+    platform: "YouTube",
+    connector: "youtube_search",
+    base_url: "https://youtube.googleapis.com",
+    terms_url: "https://developers.google.com/youtube/terms/api-services-terms-of-service",
+    enabled: true,
+    policy_acknowledged: true,
+    policy_reviewed_on: "2026-12-22",
+    policy_status: "reviewed_public_api_aggregate_only",
+    retention_days: 14,
+    config_json: {
+      queries: [{ enabled: true, q: "budget laptop", label: "Budget laptop" }],
+      policy_review: {
+        scope: "Staging integration test only; public YouTube aggregate API sample.",
+        reviewed_on: "2026-12-22",
+        terms_url: "https://developers.google.com/youtube/terms/api-services-terms-of-service",
+      },
+    },
+  };
+  const sql = async (strings) => {
+    const query = strings.join(" ").replace(/\s+/g, " ");
+    calls.push(query);
+    if (query.includes("FROM public.feed_sources")) return [source];
+    if (query.includes("COUNT(*)::int AS run_count")) return [{ run_count: 0 }];
+    if (query.includes("INSERT INTO public.feed_runs")) return [];
+    if (query.includes("UPDATE public.feed_runs")) return [];
+    if (query.includes("INSERT INTO public.feed_observations")) {
+      return [{ observation_id: "scheduled-aggregate-observation" }];
+    }
+    throw new Error("Unexpected SQL in scheduled ingestion test");
+  };
+  const handler = createIngestHandler({
+    neonClient: (url) => { databaseUrlUsed = url; return sql; },
+    env: {
+      VERCEL_ENV: "preview",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+    collectReal: async () => {
+      collected++;
+      return {
+        request_count: 1,
+        records_scanned: 1,
+        observations: [{
+          segment_key: "query:budget-laptop",
+          segment_label: "Budget laptop",
+          metric_key: "youtube_search_video_sample_count",
+          metric_value: 1,
+          unit: "videos",
+          period_start: "2026-12-24",
+          period_end: "2026-12-24",
+          observed_at: "2026-12-25T12:00:00.000Z",
+          sample_size: 1,
+          data_scope: "public_youtube_search_result_sample_not_platform_total",
+          quality_flags: { synthetic: false },
+          source_endpoint: "https://youtube.googleapis.com/youtube/v3/search",
+        }],
+      };
+    },
+    now: () => new Date("2026-12-25T12:00:00.000Z"),
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.mode, "live");
+  assert.equal(res.body.succeeded, 1);
+  assert.equal(collected, 1);
+  assert.equal(databaseUrlUsed, DATABASE_URL);
+  assert.ok(calls.some((query) => query.includes("WHERE enabled = TRUE")));
+});
