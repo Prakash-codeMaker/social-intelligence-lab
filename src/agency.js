@@ -1485,8 +1485,20 @@ async function importCSV(form,preflight) {
   for(let i=0;i<prepared.length;i+=100){
     assertWorkspaceContext(importWorkspaceContext);
     const fingerprints=prepared.slice(i,i+100).map(record=>record.record_fingerprint);
-    const existing=await query(neon.from("dataset_records").select("record_fingerprint").eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
-    for(const record of existing) alreadyPresent.add(record.record_fingerprint);
+    const existing=await query(neon.from("dataset_records").select("record_fingerprint,import_id")
+      .eq("dataset_id",dataset.dataset_id).in("record_fingerprint",fingerprints));
+    if(!existing.length)continue;
+    const referencedImportIds=Array.from(new Set(existing.map(record=>String(record.import_id||"")).filter(Boolean)));
+    const importStatuses=referencedImportIds.length
+      ?await query(neon.from("dataset_imports").select("import_id,import_status")
+        .eq("dataset_id",dataset.dataset_id).in("import_id",referencedImportIds))
+      :[];
+    const statusByImportId=new Map(importStatuses.map(item=>[String(item.import_id),String(item.import_status||"").toLowerCase()]));
+    const incompleteExisting=existing.filter(record=>statusByImportId.get(String(record.import_id||""))!=="completed");
+    if(incompleteExisting.length) {
+      throw new Error("This dataset contains "+incompleteExisting.length+" existing row(s) tied to an incomplete or unlinked import. Those rows are excluded from reports. Create a clean dataset for a fresh import or request operator reconciliation; SIL will not silently treat failed-import rows as valid duplicates.");
+    }
+    for(const record of existing)alreadyPresent.add(record.record_fingerprint);
   }
   const alreadyImportedRows=alreadyPresent.size;
   const newRecords=prepared.filter(record=>!alreadyPresent.has(record.record_fingerprint));
@@ -1532,46 +1544,45 @@ async function importCSV(form,preflight) {
     return;
   }
   let imported=0;
+  let atomicCompletionCommitted=false;
   try {
     const persistedRetentionExpiresAt=String(importRow.retention_expires_at||"").trim();
     const persistedExpiryMillis=Date.parse(persistedRetentionExpiresAt);
     if(!persistedRetentionExpiresAt||!Number.isFinite(persistedExpiryMillis)||persistedExpiryMillis<=Date.now()) {
-      throw new Error("The database did not return a valid future retention expiry for this import. No observations were inserted.");
+      throw new Error("The database did not return a valid future retention expiry. No observations were inserted.");
     }
-    for(let i=0;i<prepared.length;i+=100){
-      assertWorkspaceContext(importWorkspaceContext);
-      const batch=applyRetentionExpiry(prepared.slice(i,i+100),persistedRetentionExpiresAt).map(r=>({...r,import_id:importRow.import_id}));
-      const inserted=await query(neon.from("dataset_records").insert(batch).select("record_id"));
-      imported+=inserted.length;
+    assertWorkspaceContext(importWorkspaceContext);
+    const batch=applyRetentionExpiry(prepared,persistedRetentionExpiresAt)
+      .map(record=>({...record,import_id:importRow.import_id}));
+    const completion=await neon.rpc("complete_dataset_import",{
+      p_import_id:importRow.import_id,
+      p_records:batch
+    });
+    if(completion?.error)throw new Error(completion.error.message||"The database could not complete the atomic import.");
+    imported=Number(completion?.data);
+    if(!Number.isSafeInteger(imported)||imported!==prepared.length) {
+      throw new Error("The database did not confirm the full atomic import count. Do not retry blindly; refresh the import history first.");
     }
-    await query(neon.from("dataset_imports").update({
-      import_status:"completed",imported_rows:imported,rejected_rows:errors.length,
-      completed_at:new Date().toISOString(),
-      validation_report:{
-        valid_rows:validRowsBeforeDatabaseCheck,
-        imported_rows:imported,
-        duplicate_rows_in_file:duplicateRowsInFile,
-        duplicate_rows_already_in_dataset:alreadyImportedRows,
-        duplicate_rows_skipped:duplicateRowsSkipped,
-        rejected_rows:errors.length,
-        preview_errors:errors.slice(0,20),
-        raw_csv_not_stored:true,
-        ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
-      }
-    }).eq("import_id",importRow.import_id).select("import_id"));
+    atomicCompletionCommitted=true;
+    assertWorkspaceContext(importWorkspaceContext);
   } catch(error) {
-    await neon.from("dataset_imports").update({
-      import_status:"failed",imported_rows:imported,rejected_rows:errors.length,
-      validation_report:{
-        reason:error.message,
-        imported_rows:imported,
-        duplicate_rows_skipped:duplicateRowsSkipped,
-        rejected_rows:errors.length,
-        partial_import_failure:true,
-        ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
+    if(!atomicCompletionCommitted) {
+      const failed=await neon.from("dataset_imports").update({
+        import_status:"failed",imported_rows:0,rejected_rows:errors.length,
+        validation_report:{
+          reason:String(error.message||"Atomic import failed").slice(0,1000),
+          imported_rows:0,
+          duplicate_rows_skipped:duplicateRowsSkipped,
+          rejected_rows:errors.length,
+          atomic_import_rolled_back:true,
+          ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
+        }
+      }).eq("import_id",importRow.import_id);
+      if(failed?.error) {
+        throw new Error("Atomic import failed and its status could not be finalized. It remains excluded from report evidence; refresh import history before retrying. "+String(error.message||""));
       }
-    }).eq("import_id",importRow.import_id);
-    throw new Error("Import stopped after "+imported+" rows: "+error.message);
+    }
+    throw new Error("Atomic import stopped. No partial observation batch was committed. "+String(error.message||""));
   }
   assertWorkspaceContext(importWorkspaceContext);
   await loadWorkspace(); navTo("data");
