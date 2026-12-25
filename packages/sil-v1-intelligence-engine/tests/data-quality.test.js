@@ -20,6 +20,7 @@ test("classifies data freshness using explicit UTC age bands", () => {
   assert.equal(classifyFreshness("2026-12-23T12:00:00.000Z", now).status, "stale");
   assert.equal(classifyFreshness("2026-12-22T00:00:00.000Z", now).status, "outdated");
   assert.equal(classifyFreshness("not-a-date", now).status, "unknown");
+  assert.equal(classifyFreshness("2026-12-25T13:00:00.000Z", now).status, "future");
 });
 
 test("marks a sufficiently sampled, current, policy-reviewed aggregate as usable", () => {
@@ -52,6 +53,17 @@ test("blocks synthetic or unapproved observations", () => {
 
   assert.equal(synthetic.status, "blocked");
   assert.equal(unapproved.status, "blocked");
+});
+
+test("future-dated observations cannot be classified as usable", () => {
+  const result = assessObservationQuality({
+    observed_at: "2026-12-25T13:00:00.000Z",
+    sample_size: 100,
+    data_scope: "public_search_sample",
+    quality_flags_json: {},
+  }, source, now);
+  assert.equal(result.status, "limited");
+  assert.ok(result.reasons.includes("observation_time_in_future"));
 });
 
 test("limited observations explain the data gap rather than hiding it", () => {
