@@ -1,6 +1,6 @@
 # SIL customer pilot runbook
 
-Last reviewed: 2026-12-24  
+Last reviewed: 2026-12-25  
 Scope: invitation-only, manual-first pilot using customer-owned aggregate exports.
 
 ## Pilot objective
@@ -26,12 +26,13 @@ The import and report evidence path now has an additional completeness gate:
 - A failed batch is a terminal, visible exclusion. If older failed/unlinked rows overlap a re-import, the importer stops instead of silently treating them as valid duplicates. The operator must use a clean dataset or perform an explicitly authorized reconciliation.
 - New observation insertion and the transition to `completed` use the `sil.complete_dataset_import` RPC in a single PostgreSQL transaction. An insert or completion failure rolls back the entire observation batch; the UI then marks the batch failed when that state update is available.
 - A database trigger permits only `queued → completed` or `queued → failed`, checks the stored observation count against the reviewed `new_rows` and `imported_rows` values before completion, and freezes completed/failed import manifests against ordinary authenticated edits. This prevents a direct status update from falsely presenting an incomplete batch as complete.
+- The observation-write trigger also requires the import batch to remain `queued` and the authenticated writer to be the same user who created that import. Further inserts are rejected after the batch becomes completed or failed.
 - The atomic RPC runs as `SECURITY INVOKER`, checks the authenticated import creator and workspace edit permission, and is executable by `authenticated` but not `anonymous`. It preserves the database's RLS and import-retention triggers.
 - The analyst snapshot is now schema v2 and includes a sorted import-ID/status registry digest. The review event, Evidence Passport and private report-version receipt retain the same import diagnostics, so an import-state change invalidates an earlier approval.
 
-The additive migrations `packages/sil-v1-intelligence-engine/migrations/20261225_atomic_dataset_import.sql` and `packages/sil-v1-intelligence-engine/migrations/20261225_import_state_transition_guard.sql` have been applied to both isolated Neon staging branches: `sil-agency-desk-pilot` and `sil-data-engine-v1`. Read-only verification confirms the atomic RPC is invoker-security, executable by `authenticated` but not `anonymous`, and that both status/count/immutability guards are installed. Both branches retain RLS on all 14 application tables. The database readback showed zero pilot organizations, workspaces, clients, datasets, imports, records, reports and audit events; no customer data was added.
+The additive migrations `packages/sil-v1-intelligence-engine/migrations/20261225_atomic_dataset_import.sql`, `packages/sil-v1-intelligence-engine/migrations/20261225_import_state_transition_guard.sql` and `packages/sil-v1-intelligence-engine/migrations/20261225_import_record_write_guard.sql` have been applied to both isolated Neon staging branches: `sil-agency-desk-pilot` and `sil-data-engine-v1`. Read-only verification confirms the atomic RPC is invoker-security, executable by `authenticated` but not `anonymous`, and that status/count/immutability and queued-owner-only insert guards are installed. Both branches retain RLS on all 14 application tables. The database readback showed zero pilot organizations, workspaces, clients, datasets, imports, records, reports and audit events; no customer data was added.
 
-GitHub Actions run [#51817971392](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51817971392) passed on commit `3e6c55d38c37ae6a982675607fe18d73764f3eb8`: 265/265 engine tests, 27/27 standalone runner tests, secret-free public-preview browser checks across seven routes, syntax checks and the synthetic demo. These checks do not replace the protected, authenticated Neon browser acceptance journey.
+GitHub Actions run [#51818650625](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51818650625) passed on commit `1cf76a9e3ee6241dee336a3baab3caa3b8fdfbb8`: 266/266 engine tests, 27/27 standalone runner tests, secret-free public-preview browser checks across seven routes, syntax checks and the synthetic demo. These checks do not replace the protected, authenticated Neon browser acceptance journey.
 
 Do not invite pilot customers yet. The latest Vercel deployment gate remains subject to the daily build-rate limit, and a real authenticated sign-up/write/read/report/tenant-isolation browser run has not passed.
 
