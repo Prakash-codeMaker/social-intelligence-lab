@@ -62,6 +62,12 @@ function formatDate(value) {
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
 }
 function showSection(name) {
+  const publicIntro = $("publicIntro");
+  if (publicIntro) publicIntro.hidden = name !== "auth";
+  const publicNav = document.querySelector(".ag-public-nav");
+  if (publicNav) publicNav.hidden = name !== "auth";
+  const headerCta = document.querySelector(".ag-header-cta");
+  if (headerCta) headerCta.hidden = name !== "auth";
   $("agencyHero").hidden = name!=="auth";
   $("authScreen").hidden = name!=="auth";
   $("setupScreen").hidden = name!=="setup";
