@@ -160,3 +160,65 @@ export function buildDatasetDeletionCancellationMetadata({
     note: "This cancellation records intent only. It does not reverse any deletion already performed by an operator."
   };
 }
+
+/**
+ * Keeps only observations whose source import batch is fully committed.
+ * Partially written queued/failed batches remain available for deduplication
+ * and audit, but they must not become report evidence.
+ */
+export function excludeUncompletedImportObservations(rows, imports = []) {
+  if (!Array.isArray(rows)) throw new TypeError("Rows must be an array.");
+  if (!Array.isArray(imports)) throw new TypeError("Import batches must be an array.");
+
+  const statuses = new Map();
+  for (const batch of imports) {
+    if (!batch || typeof batch !== "object" || Array.isArray(batch)) {
+      throw new TypeError("Every import batch must be an object.");
+    }
+    const id = String(batch.import_id ?? "").trim();
+    if (!id) continue;
+    statuses.set(id, String(batch.import_status ?? "").trim().toLowerCase() || "unknown");
+  }
+
+  const included = [];
+  const excludedRowsByStatus = {};
+  let orphanRecordsExcluded = 0;
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      throw new TypeError("Every observation must be an object.");
+    }
+    const importId = String(row.import_id ?? "").trim();
+    const status = importId ? (statuses.get(importId) || "missing") : "missing_import_id";
+    if (status === "completed") {
+      included.push(row);
+    } else {
+      excludedRowsByStatus[status] = (excludedRowsByStatus[status] || 0) + 1;
+      if (status === "missing" || status === "missing_import_id") orphanRecordsExcluded++;
+    }
+  }
+
+  let completedImportBatches = 0;
+  let failedImportBatches = 0;
+  let pendingImportBatches = 0;
+  let unknownImportBatches = 0;
+  for (const batch of imports) {
+    const status = String(batch?.import_status ?? "").trim().toLowerCase();
+    if (status === "completed") completedImportBatches++;
+    else if (status === "failed") failedImportBatches++;
+    else if (["queued", "processing", "validating", "pending"].includes(status)) pendingImportBatches++;
+    else unknownImportBatches++;
+  }
+
+  const excludedRows = rows.length - included.length;
+  return {
+    rows: included,
+    excludedRows,
+    excludedRowsByStatus,
+    orphanRecordsExcluded,
+    completedImportBatches,
+    failedImportBatches,
+    pendingImportBatches,
+    unknownImportBatches,
+    unresolvedImportBatches: pendingImportBatches + unknownImportBatches
+  };
+}
