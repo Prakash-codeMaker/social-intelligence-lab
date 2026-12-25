@@ -47,6 +47,7 @@ test("the marketing homepage routes visitors into the no-sign-up demo and Agency
   assert.match(homepage, /href="\/workspace\.html"/);
   assert.match(homepage, /href="\/csv-preflight\.html"/);
   assert.match(homepage, /href="\/demo-report\.html"/);
+  assert.match(homepage, /href="\/growth-workspace\.html"/);
   assert.match(homepage, /href="\/verify\.html"/);
   assert.match(homepage, /id="first-session"/);
   assert.match(homepage, /Run the CSV readiness audit/);
@@ -76,7 +77,7 @@ test("the first-visit journey guides visitors through the fictional demo before 
 });
 
 test("the first-visit source and preview files stay byte-identical", async () => {
-  const paths = ["index.html", "demo.html", "demo.js", "demo-report.html", "experience-overhaul.css", "first-session.css", "workspace.html", "app.js", "research-onboarding.css"];
+  const paths = ["index.html", "demo.html", "demo.js", "demo-report.html", "experience-overhaul.css", "first-session.css", "workspace.html", "app.js", "research-onboarding.css", "growth-workspace.html", "growth-workspace.css", "growth-workspace.js"];
   for (const path of paths) {
     const [source, preview] = await Promise.all([
       read("src/" + path),
@@ -103,4 +104,26 @@ test("the Research Workspace guides users into evidence review without inventing
   assert.match(app, /Decision Brief not loaded/);
   assert.match(app, /local watch rule/);
   assert.match(workspace, /research-onboarding\.css/);
+});
+
+
+test("the Growth Decision Workspace is a browser-local decision workflow with explicit boundaries", async () => {
+  const [html, script, styles] = await Promise.all([
+    read("src/growth-workspace.html"),
+    read("src/growth-workspace.js"),
+    read("src/growth-workspace.css")
+  ]);
+  assert.match(html, /LOCAL PILOT TOOL/);
+  assert.match(html, /not connected to your SIL account, customer database, analytics platforms or live collectors/);
+  assert.match(html, /Define the goal/);
+  assert.match(html, /Record the evidence/);
+  assert.match(html, /Plan the next action/);
+  assert.match(html, /Measure the outcome/);
+  assert.match(script, /sil\/growth-decision-plan\/0\.1/);
+  assert.match(script, /localStorage\.setItem/);
+  assert.match(script, /Descriptive change/);
+  assert.match(html, /does not, by itself, prove that the action caused the change/);
+  assert.doesNotMatch(script, /\b(fetch|XMLHttpRequest|WebSocket|indexedDB)\b/i);
+  assert.doesNotMatch(script, /neon\.from|neon\.auth|\.insert\s*\(/i);
+  assert.match(styles, /@media\(max-width:620px\)/);
 });

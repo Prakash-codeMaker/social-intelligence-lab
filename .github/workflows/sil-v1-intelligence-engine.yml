@@ -72,6 +72,8 @@ jobs:
           node --check agency-preview/evidence-review-pack.js
           node --check src/report-insights.js
           node --check src/monitoring-engine.js
+          node --check src/growth-workspace.js
+          node --check agency-preview/growth-workspace.js
           node --check research-api/src/api/data.js
           node --check research-api/src/api/ingest.js
           node --check research-api/src/api/feeds-status.js
