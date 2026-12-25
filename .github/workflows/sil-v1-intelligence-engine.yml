@@ -68,7 +68,10 @@ jobs:
           node --check src/monitoring-engine.js
           node --check research-api/src/api/data.js
           node --check research-api/src/api/ingest.js
+          node --check research-api/src/api/feeds-status.js
+          node --check research-api/src/api/decision-brief.js
           node --check research-api/src/lib/decision-brief.js
+          node --check research-api/src/lib/data-quality.js
           node --check research-api/src/lib/feed-engine.js
           node --check research-api/src/lib/ingest-auth.js
           node --check research-api/src/lib/ingest-runner.js
