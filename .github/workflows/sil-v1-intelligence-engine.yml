@@ -120,34 +120,16 @@ jobs:
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
 
-
-  authenticated-staging-acceptance:
-    name: Real Neon Auth and tenant-isolation acceptance
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/sil-v1-intelligence-engine'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      SIL_STAGING_APP_URL: https://sil-agency-ui-preview.vercel.app/agency.html
-      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-      SIL_STAGING_TEST_USER_A_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_A_EMAIL }}
-      SIL_STAGING_TEST_USER_A_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_A_PASSWORD }}
-      SIL_STAGING_TEST_USER_B_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_B_EMAIL }}
-      SIL_STAGING_TEST_USER_B_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_B_PASSWORD }}
-    steps:
-      - name: Check out the feature branch
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Check the acceptance script syntax
-        run: node --check scripts/sil-authenticated-staging-acceptance.cjs
-
-      - name: Check staging test secrets
-        id: credentials
+      - name: Check authenticated staging test credentials
+        id: authenticated_staging_credentials
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/sil-v1-intelligence-engine'
         shell: bash
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          SIL_STAGING_TEST_USER_A_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_A_EMAIL }}
+          SIL_STAGING_TEST_USER_A_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_A_PASSWORD }}
+          SIL_STAGING_TEST_USER_B_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_B_EMAIL }}
+          SIL_STAGING_TEST_USER_B_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_B_PASSWORD }}
         run: |
           missing=()
           [[ -n "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]] || missing+=("VERCEL_AUTOMATION_BYPASS_SECRET")
@@ -155,18 +137,15 @@ jobs:
           [[ -n "${SIL_STAGING_TEST_USER_A_PASSWORD:-}" ]] || missing+=("SIL_STAGING_TEST_USER_A_PASSWORD")
           [[ -n "${SIL_STAGING_TEST_USER_B_EMAIL:-}" ]] || missing+=("SIL_STAGING_TEST_USER_B_EMAIL")
           [[ -n "${SIL_STAGING_TEST_USER_B_PASSWORD:-}" ]] || missing+=("SIL_STAGING_TEST_USER_B_PASSWORD")
-
           if (( ${#missing[@]} > 0 )); then
             echo "configured=false" >> "$GITHUB_OUTPUT"
             {
               echo "## SIL authenticated staging acceptance"
               echo
-              echo "SKIPPED — the five required repository Actions secrets are not all configured."
+              echo "SKIPPED — required repository Actions secrets are not all configured."
               echo
               echo "Missing secret names (values are never printed):"
               for item in "${missing[@]}"; do echo "- $item"; done
-              echo
-              echo "Create and email-verify two dedicated non-production Neon Auth users, configure the secrets, then push a change to one of this workflow's watched paths."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::Authenticated staging acceptance skipped because required GitHub Actions secrets are missing."
           else
@@ -174,20 +153,23 @@ jobs:
             echo "All required secret names are present. Secret values remain masked."
           fi
 
-      - name: Install pinned Playwright
-        if: steps.credentials.outputs.configured == 'true'
-        run: npm install --prefix "$RUNNER_TEMP/sil-playwright" --no-save --no-package-lock playwright@1.63.0
-
-      - name: Install Chromium
-        if: steps.credentials.outputs.configured == 'true'
-        run: "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Check authenticated acceptance script syntax
+        if: steps.authenticated_staging_credentials.outputs.configured == 'true'
+        run: node --check scripts/sil-authenticated-staging-acceptance.cjs
 
       - name: Run authenticated staging acceptance
-        if: steps.credentials.outputs.configured == 'true'
+        if: steps.authenticated_staging_credentials.outputs.configured == 'true'
+        env:
+          SIL_STAGING_APP_URL: https://sil-agency-ui-preview.vercel.app/agency.html
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          SIL_STAGING_TEST_USER_A_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_A_EMAIL }}
+          SIL_STAGING_TEST_USER_A_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_A_PASSWORD }}
+          SIL_STAGING_TEST_USER_B_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_B_EMAIL }}
+          SIL_STAGING_TEST_USER_B_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_B_PASSWORD }}
         run: NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/sil-authenticated-staging-acceptance.cjs
 
-      - name: Upload sanitized acceptance result
-        if: always() && steps.credentials.outputs.configured == 'true'
+      - name: Upload sanitized authenticated acceptance result
+        if: always() && steps.authenticated_staging_credentials.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: sil-authenticated-staging-acceptance
