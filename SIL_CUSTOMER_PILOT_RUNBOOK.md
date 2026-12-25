@@ -17,6 +17,23 @@ Prove that a small agency or brand team can independently complete one useful cu
 
 The pilot succeeds when a customer can complete this workflow with limited assistance, understands the limitations, and can use the result in a real decision discussion.
 
+## Evidence integrity update — 25 December 2026
+
+The import and report evidence path now has an additional completeness gate:
+
+- The report/monitoring row loader uses only observations linked to an import batch whose database status is exactly `completed`. Rows linked to `queued`, `failed`, unknown or missing batches remain stored for audit and duplicate-detection purposes but are excluded from evidence.
+- Pending or unknown batches, orphaned records and an import registry that exceeds the bounded inspection limit make the snapshot incomplete. Analyst approval and client report generation remain blocked until that state is reconciled.
+- A failed batch is a terminal, visible exclusion. If older failed/unlinked rows overlap a re-import, the importer stops instead of silently treating them as valid duplicates. The operator must use a clean dataset or perform an explicitly authorized reconciliation.
+- New observation insertion and the transition to `completed` use the `sil.complete_dataset_import` RPC in a single PostgreSQL transaction. An insert or completion failure rolls back the entire observation batch; the UI then marks the batch failed when that state update is available.
+- The atomic RPC runs as `SECURITY INVOKER`, checks the authenticated import creator and workspace edit permission, and is executable by `authenticated` but not `anonymous`. It preserves the database's RLS and import-retention triggers.
+- The analyst snapshot is now schema v2 and includes a sorted import-ID/status registry digest. The review event, Evidence Passport and private report-version receipt retain the same import diagnostics, so an import-state change invalidates an earlier approval.
+
+The additive migration is present at `packages/sil-v1-intelligence-engine/migrations/20261225_atomic_dataset_import.sql` and has been applied to both isolated Neon staging branches: `sil-agency-desk-pilot` and `sil-data-engine-v1`. Both branches retain RLS on all 14 application tables. Read-only verification showed zero pilot organizations, workspaces, clients, datasets, imports, records, reports and audit events; no customer data was added.
+
+GitHub Actions run [#51817441041](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51817441041) passed on commit `05133538b9b5443d8c9ab8148ae6bede6e031e18`: 264/264 engine tests, 27/27 standalone runner tests, secret-free public-preview browser checks, syntax checks and the synthetic demo. These checks do not replace the protected, authenticated Neon browser acceptance journey.
+
+Do not invite pilot customers yet. The latest Vercel deployment gate remains subject to the daily build-rate limit, and a real authenticated sign-up/write/read/report/tenant-isolation browser run has not passed.
+
 ## What is in scope
 
 - Invitation-only access to the authenticated Agency Desk.
