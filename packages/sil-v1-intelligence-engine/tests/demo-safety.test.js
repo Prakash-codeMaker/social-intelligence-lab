@@ -119,7 +119,7 @@ test("the Growth Decision Workspace is a browser-local decision workflow with ex
   assert.match(html, /Record the evidence/);
   assert.match(html, /Plan the next action/);
   assert.match(html, /Measure the outcome/);
-  assert.match(script, /sil\.growth-decision-plan\/0\.1/);
+  assert.match(script, /sil\/growth-decision-plan\/0\.1/);
   assert.match(script, /localStorage\.setItem/);
   assert.match(script, /Descriptive change/);
   assert.match(html, /does not, by itself, prove that the action caused the change/);
