@@ -80,6 +80,7 @@ test("preview mock mode authenticates and stores synthetic aggregates without ca
   let realCollectorCalls = 0;
   let databaseUrlUsed;
   const handler = createIngestHandler({
+    trustedSchedule: true,
     neonClient: (url) => { databaseUrlUsed = url; return sql; },
     env: {
       VERCEL_ENV: "preview",
@@ -223,9 +224,30 @@ test("scheduled Preview ingestion stays disabled until its explicit branch flag 
   assert.equal(connected, false);
 });
 
+test("public ingestion route cannot impersonate the private Preview schedule", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "preview",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 204);
+  assert.equal(connected, false);
+});
+
 test("scheduled Preview ingestion fails closed when the writer database host is not pinned exactly", async () => {
   let connected = false;
   const handler = createIngestHandler({
+    trustedSchedule: true,
     neonClient: () => { connected = true; throw new Error("must not connect"); },
     env: {
       VERCEL_ENV: "preview",
