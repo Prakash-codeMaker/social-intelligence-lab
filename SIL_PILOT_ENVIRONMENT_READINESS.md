@@ -9,7 +9,7 @@ This is the current release-gate record for Social Intelligence Lab (SIL). For p
 
 - Production `main` remains unchanged at `1a42e458a5cea9995d3ae0414c69469e5484bdff`.
 - Current data-engine source branch: `feature/sil-data-engine-v1`.
-- Current data-engine branch head: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`.
+- Latest runtime/test-validated data-engine code commit: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa` (the current branch tip has subsequent documentation-only commits).
 - PR #12 remains open from `feature/sil-data-engine-v1` into `pilot/sil-agency-desk-isolated`; it has not been merged into that base or Production.
 - The separate pilot branch is `pilot/sil-agency-desk-isolated`. Its dedicated Neon branch is `sil-agency-desk-pilot`.
 - The current data-engine frontend source points to the separate `sil-data-engine-v1` Neon branch. Do not assume that the two branches or their deployments are interchangeable.
@@ -69,7 +69,7 @@ Vercel SSO protection remains enabled. The latest deployment-history check found
 - UI project `sil-agency-ui-preview`: latest READY deployment record `dpl_3RaZ7hv45b5RvckBPzx2kdNJ6xDc`, branch `fix/sil-growth-workflow-render-guard`, commit `9beafc0599191c8452356caec9106e7077b5154d`.
 - API project `social-intelligence-lab-staging-api`: latest READY deployment record `dpl_ADfioFZTgxpUvEBMgQDyQtMr74NZ`, branch `feature/sil-data-engine-v1`, commit `4d4fb2f5bbf63c6b77292179dd37fcb81aff3714`.
 
-These are **not an aligned UI/API pair**. The current data-engine head `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa` has no matching Vercel UI/API deployment pair. Vercel status contexts on the current branch report the team daily deployment API limit (`api-deployments-free-per-day`, retry in 24 hours). Do not retry repeatedly, switch projects/teams, or change billing to bypass this restriction.
+These are **not an aligned UI/API pair**. The current feature-branch tip has no matching Vercel UI/API deployment pair; its latest runtime/test-validated code commit is `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`. Vercel status contexts on the current branch report the team daily deployment API limit (`api-deployments-free-per-day`, retry in 24 hours). Do not retry repeatedly, switch projects/teams, or change billing to bypass this restriction.
 
 ## Automated verification
 
@@ -86,7 +86,7 @@ The protected staging browser workflow still skips credential-dependent checks w
 
 ## Remaining release gates
 
-1. After Vercel's quota permits a deployment, deploy the same reviewed data-engine commit to the protected UI and API Preview projects. Confirm both deployments resolve to `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`, the UI origin is the configured trusted origin, and the frontend points to the `sil-data-engine-v1` Neon branch.
+1. After Vercel's quota permits a deployment, deploy the current reviewed feature-branch tip to the protected UI and API Preview projects. Run/confirm CI for that tip, then verify both deployments resolve to the same commit, the UI origin is the configured trusted origin, and the frontend points to the `sil-data-engine-v1` Neon branch.
 2. Verify protected access in the browser. Keep email verification enabled and use a dedicated non-production mailbox/test identity. Do not put passwords or OTPs in chat, source code or CI logs.
 3. Complete the real browser workflow: sign up, verify email, sign in, create organization/workspace, add a client, create a dataset, import a controlled aggregate CSV, read it back, create a report brief, review it, generate the report and verify the Evidence Passport and version receipt.
 4. Use a second controlled test identity to verify cross-tenant reads and writes are denied. Clean up test data through the approved lifecycle.
