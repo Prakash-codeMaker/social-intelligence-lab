@@ -1539,6 +1539,7 @@ async function importCSV(form,preflight) {
       completed_at:new Date().toISOString(),
       validation_report:{
         valid_rows:validRowsBeforeDatabaseCheck,
+        new_rows:0,
         imported_rows:0,
         duplicate_rows_in_file:duplicateRowsInFile,
         duplicate_rows_already_in_dataset:alreadyImportedRows,
