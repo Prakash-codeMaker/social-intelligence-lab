@@ -1280,3 +1280,28 @@ html body:has(.demo-shell) .demo-main small,
 html body:has(.demo-shell) .demo-main .muted{color:#52637b!important}
 html body:has(.demo-shell) .demo-welcome .eyebrow{color:#aee9dc!important}
 html body:has(.demo-shell) .demo-welcome p{color:#d5e0ee!important}
+
+
+/* Final visual QA: correct legacy sample-chart and caption tokens on light cards. */
+html body#top #calc-breakeven{color:var(--clarity-ink)!important}
+html body#top .workflow-step .step-number{color:var(--clarity-blue-dark)!important}
+html body#top .availability-label{color:#52637b!important}
+html body#top .tool-card small{color:#52637b!important}
+html body#top .plan-card .plan-label{color:#52637b!important}
+html body:has(.demo-shell) .demo-main .signal-card{background:#fff!important;color:var(--clarity-ink)!important}
+html body:has(.demo-shell) .demo-main .signal-card :where(h2,h3,h4,strong,b){color:var(--clarity-ink)!important}
+html body:has(.demo-shell) .demo-main .signal-card :where(p,small,.surface-footnote,.metric-foot){color:#52637b!important}
+html body:has(.demo-shell) .demo-main .signal-main{background:#f6f8fc!important;border-color:var(--clarity-line)!important;color:var(--clarity-ink)!important}
+html body:has(.demo-shell) .demo-main .signal-main :where(b,strong,span){color:var(--clarity-ink)!important}
+html body:has(.demo-shell) .demo-main .signal-delta{background:#eaf6f3!important;color:#075f58!important;border-color:#cce8e1!important}
+html body:has(.demo-shell) .demo-main .signal-delta small{color:#075f58!important}
+html body:has(.demo-shell) .demo-main .tag-context{background:#eef2f8!important;color:#52637b!important;border-color:var(--clarity-line)!important}
+html body:has(.demo-shell) .demo-main .chart-y,
+html body:has(.demo-shell) .demo-main .chart-y>span{color:#52637b!important}
+html body:has(.demo-shell) .demo-main .chart-grid,
+html body:has(.demo-shell) .demo-main .chart-grid line{border-color:#d9e2ee!important;stroke:#d9e2ee!important}
+html body:has(.demo-shell) .demo-main .data-context{color:#52637b!important}
+html body:has(.demo-shell) .demo-main .metric-top>span:first-child{color:#52637b!important}
+html body:has(.demo-shell) .demo-main .metric-card small,
+html body:has(.demo-shell) .demo-main .metric-foot{color:#52637b!important}
+html body:has(.demo-shell) .demo-main .section-heading .eyebrow{color:#075f58!important}
