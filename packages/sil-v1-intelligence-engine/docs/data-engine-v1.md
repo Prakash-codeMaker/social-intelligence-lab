@@ -61,11 +61,13 @@ These are operational review labels, not statistically calibrated confidence sco
 
 This branch contains code only. It does not activate a live feed or change a database source row, API credential, deployment protection rule or Production service.
 
+The API project now declares a six-hour `Asia/Kolkata` Vercel Schedule targeting the protected ingestion route. The route requires Vercel's `CRON_SECRET`, the explicit Preview-only `SIL_ENABLE_STAGING_SCHEDULE=true` flag, and an exact `STAGING_DATABASE_HOST` match against the writer URL. It returns a no-op in Production. This schedule is code-configured, not yet activated for real collection: until branch-scoped secrets and approved sources exist, it cannot collect live data.
+
 Before a scheduled live pilot can run:
-1. Configure the API project's preview environment with branch-scoped read-only `DATABASE_URL`, restricted writer `FEED_DATABASE_URL`, and a dedicated scheduler secret. Do not widen these secrets to all Preview branches or the public static site.
+1. Configure the API project's Preview environment on this exact branch with branch-scoped read-only `DATABASE_URL`, restricted writer `FEED_DATABASE_URL`, a dedicated `CRON_SECRET`, `SIL_ENABLE_STAGING_SCHEDULE=true` and an exact `STAGING_DATABASE_HOST`. Do not widen these secrets to all Preview branches or the public static site.
 2. Configure `YOUTUBE_API_KEY` in the protected API service only, after reviewing terms and cost/quota limits.
-3. Obtain the exact source-policy acknowledgement and enable only that reviewed source.
-4. Confirm the scheduled trigger is active in the intended Preview environment; confirm retries, daily request budgets, run records, deduplication/upsert, retention and error alerts.
+3. Obtain the exact source-policy acknowledgement, set a daily request budget, configure the query list and enable only that reviewed source.
+4. Confirm the six-hour Preview schedule is visible and enabled; verify run records, bounded failures, daily request budgets, upsert, retention and error alerts. Static path schedules do not retry failed runs automatically; introduce a durable queue/workflow before making stronger reliability claims.
 5. Verify the endpoints against the same staging branch and run browser acceptance checks while SSO remains enabled.
 
 The current pilot branch does not yet have branch-scoped Research API credentials, and the existing live Bluesky/Mastodon source rows are disabled and unacknowledged. The YouTube connector therefore cannot collect live data yet. No real-time or continuous-ingestion claim should be made until the activation gates pass.
