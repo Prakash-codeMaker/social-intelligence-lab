@@ -239,3 +239,15 @@ The controlled CI fixture is explicitly labelled `synthetic_demo_only` / `SYNTHE
 Required secrets: `VERCEL_AUTOMATION_BYPASS_SECRET`, `SIL_STAGING_TEST_USER_A_EMAIL`, `SIL_STAGING_TEST_USER_A_PASSWORD`, `SIL_STAGING_TEST_USER_B_EMAIL`, and `SIL_STAGING_TEST_USER_B_PASSWORD`. Two dedicated identities must be manually email-verified first; CI does not bypass OTP.
 
 The successful Passport/version-receipt path remains a separate gate requiring an actual customer-authorized aggregate export and verified client-sharing authority. Do not mark the pilot customer-ready based on synthetic fixture tests, SQL claim simulations or CI results alone.
+
+
+## Alternative database-level tenant isolation validation — 2026-12-25
+
+A direct rollback-only Neon SQL probe is now in `scripts/sil-neon-rls-transaction-probe.sql`. It was run against the non-production `sil-data-engine-v1` branch using the connected Neon SQL runner and passed its actual `authenticated` PostgreSQL role policy assertions:
+
+- Identity A's own-workspace client insert/read succeeded.
+- Identity B could not read A's organization or client.
+- Identity B's cross-tenant client insert was denied by RLS.
+- The test transaction rolled back; final probe organization/client counts were both zero.
+
+This is a useful alternative for database tenant-isolation assurance without Vercel bypass values, GitHub secrets, TinyFish credits or persistent test users. It uses transaction-local test JWT claim settings, not real signed Neon Auth sessions. It does not validate email verification, password login, browser sessions or app-driven organization creation. The full browser Auth workflow is still pending its five GitHub Actions secrets.
