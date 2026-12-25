@@ -140,13 +140,13 @@ test("the authenticated Growth Decision workflow is tenant-scoped and snapshot-b
   ]);
   assert.equal(agencyPreview, agency);
   assert.equal(workflowPreview, workflow);
-  assert.match(agency, /report\\.growth\\.plan_saved/);
+  assert.ok(agency.includes("report.growth.plan_saved"));
   assert.match(agency, /dataset_snapshot_sha256:snapshotHash/);
   assert.match(agency, /currentSnapshotHash/);
-  assert.match(agency, /growth_plan_event_id:linkedPlanEvent\\.audit_event_id/);
+  assert.ok(agency.includes("growth_plan_event_id:linkedPlanEvent.audit_event_id"));
   assert.match(agency, /Only a workspace admin or analyst can save a growth plan/);
   assert.match(agency, /Only a workspace admin or analyst can record a linked growth outcome/);
-  assert.match(workflow, /sil\\/growth-plan\\/v1/);
+  assert.ok(workflow.includes("sil/growth-plan/v1"));
   assert.match(workflow, /assessGrowthOutcome/);
   assert.match(agency, /does not establish that the report or action caused the change/);
 });
