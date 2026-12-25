@@ -46,7 +46,7 @@ function makeSqlClient() {
     calls.push({ query, values });
     if (query.includes("FROM public.feed_sources")) return [validMockFixture()];
     if (query.includes("COUNT(*)::int AS run_count")) return [{ run_count: 0 }];
-    if (query.includes("INSERT INTO public.feed_runs")) return [];
+    if (query.includes("INSERT INTO public.feed_runs")) return [{ run_id: "run-1" }];
     if (query.includes("UPDATE public.feed_runs")) return [];
     if (query.includes("INSERT INTO public.feed_observations")) {
       return [{ observation_id: "synthetic-staging-observation" }];
@@ -295,7 +295,7 @@ test("authorized staging Preview schedule can run only after the exact database 
     calls.push(query);
     if (query.includes("FROM public.feed_sources")) return [source];
     if (query.includes("COUNT(*)::int AS run_count")) return [{ run_count: 0 }];
-    if (query.includes("INSERT INTO public.feed_runs")) return [];
+    if (query.includes("INSERT INTO public.feed_runs")) return [{ run_id: "run-1" }];
     if (query.includes("UPDATE public.feed_runs")) return [];
     if (query.includes("INSERT INTO public.feed_observations")) {
       return [{ observation_id: "scheduled-aggregate-observation" }];
