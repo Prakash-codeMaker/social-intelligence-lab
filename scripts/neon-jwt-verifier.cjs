@@ -58,7 +58,7 @@ async function verifyNeonJwt(token, options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const nowSeconds = options.nowSeconds ?? Math.floor(Date.now() / 1000);
   const clockToleranceSeconds = options.clockToleranceSeconds ?? 60;
-  const expectedIssuerHost = options.expectedIssuerHost || (jwksUrl ? new URL(jwksUrl).hostname : "");
+  const expectedIssuerOrigin = options.expectedIssuerOrigin || (jwksUrl ? new URL(jwksUrl).origin : "");
 
   if (typeof token !== "string") throw new Error("A Neon session JWT is required.");
   if (!jwksUrl || typeof fetchImpl !== "function") throw new Error("A Neon JWKS URL and fetch implementation are required.");
@@ -86,7 +86,7 @@ async function verifyNeonJwt(token, options = {}) {
   }
 
   const issuer = new URL(claims.iss);
-  if (issuer.protocol !== "https:" || issuer.hostname !== expectedIssuerHost) {
+  if (issuer.protocol !== "https:" || issuer.origin !== expectedIssuerOrigin) {
     throw new Error("JWT issuer does not match the configured Neon Auth host.");
   }
 
