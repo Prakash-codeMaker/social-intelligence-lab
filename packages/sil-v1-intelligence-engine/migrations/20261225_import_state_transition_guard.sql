@@ -32,6 +32,13 @@ BEGIN
       END IF;
     END IF;
 
+    IF OLD.import_status = 'queued'
+       AND NEW.import_status IS NOT DISTINCT FROM OLD.import_status
+       AND NEW.validation_report IS DISTINCT FROM OLD.validation_report THEN
+      RAISE EXCEPTION 'The reviewed import manifest is immutable while an import is queued'
+        USING ERRCODE = '42501';
+    END IF;
+
     IF NEW.import_status IS DISTINCT FROM OLD.import_status THEN
       IF OLD.import_status IS DISTINCT FROM 'queued'
          OR NEW.import_status IS NULL
@@ -41,6 +48,10 @@ BEGIN
       END IF;
 
       IF NEW.import_status = 'completed' THEN
+        IF NEW.validation_report ->> 'new_rows' IS DISTINCT FROM OLD.validation_report ->> 'new_rows' THEN
+          RAISE EXCEPTION 'The reviewed new-row count cannot change when an import is completed'
+            USING ERRCODE = '23514';
+        END IF;
         v_expected_rows_text := NEW.validation_report ->> 'new_rows';
         IF v_expected_rows_text IS NULL
            OR v_expected_rows_text !~ '^[0-9]{1,4}$' THEN
