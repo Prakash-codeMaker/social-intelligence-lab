@@ -49,12 +49,15 @@ jobs:
 
       - name: Install Chromium
         if: steps.credentials.outputs.configured == 'true'
-        run: "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+        run: |
+          "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
 
       - name: Run protected staging browser checks
         if: steps.credentials.outputs.configured == 'true'
-        run: NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/agency-staging-smoke.cjs
+        run: |
+          NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/agency-staging-smoke.cjs
 
       - name: Explain why browser checks were skipped
         if: steps.credentials.outputs.configured != 'true'
-        run: echo "Browser checks were skipped because STAGING_USER and/or STAGING_PASSWORD are not configured as repository Actions secrets."
+        run: |
+          echo "Browser checks were skipped because STAGING_USER and/or STAGING_PASSWORD are not configured as repository Actions secrets."
