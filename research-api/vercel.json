@@ -28,11 +28,11 @@
     "staging-feed-refresh": {
       "schedule": "0 */6 * * *",
       "timezone": "Asia/Kolkata",
-      "function": "api/staging-feed-refresh"
+      "function": "src/api/staging-feed-refresh"
     }
   },
   "functions": {
-    "api/staging-feed-refresh.js": {
+    "src/api/staging-feed-refresh.js": {
       "experimentalTriggers": [
         {
           "type": "schedule/v1beta"
