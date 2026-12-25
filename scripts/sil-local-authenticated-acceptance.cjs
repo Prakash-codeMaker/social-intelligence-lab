@@ -99,7 +99,7 @@ async function signIn(browser, label) {
   const capture = attachDataApiCapture(page);
 
   await page.goto(APP_URL, { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => null);
-  console.log("\\n[" + label + "] Complete Vercel SSO in this browser if prompted.");
+  console.log("\n[" + label + "] Complete Vercel SSO in this browser if prompted.");
   await page.waitForFunction(() => {
     const visible = selector => { const el = document.querySelector(selector); return Boolean(el && !el.hidden); };
     return visible("#authForm") || visible("#setupScreen") || visible("#workspaceScreen");
@@ -321,6 +321,8 @@ async function main() {
     assert.equal(ownClient.response.status, 200, "Identity A could not read its own client through the Neon Data API.");
     assert.ok(Array.isArray(ownClient.body) && ownClient.body.length === 1, "Identity A could not read back exactly one client.");
     const tenant = ownClient.body[0];
+    assert.equal(tenant.created_by, userA.subject, "Saved client creator must match Identity A JWT subject.");
+    record("A read back its own client", "persisted client creator matches A JWT subject");
 
     const ownRows = await dataApiGet(userA.capture, userA.capture.authorization, "dataset_records", {
       select: "record_id,import_id,data_scope,source_reference",
@@ -409,6 +411,14 @@ async function main() {
     });
     assert.equal(crossClient.response.status, 200, "Identity B's cross-tenant client read did not return a normal RLS-filtered response.");
     assert.deepEqual(crossClient.body, [], "Identity B can read Identity A's client.");
+
+    const crossOrganization = await dataApiGet(userB.capture, userB.capture.authorization, "organizations", {
+      select: "org_id",
+      org_id: "eq." + tenant.org_id
+    });
+    assert.equal(crossOrganization.response.status, 200, "Identity B organization read did not return a normal RLS-filtered response.");
+    assert.deepEqual(crossOrganization.body, [], "Identity B can read Identity A organization.");
+    record("Cross-tenant organization read denied", "B received an empty RLS-filtered result for A organization");
 
     const crossDataset = await dataApiGet(userB.capture, userB.capture.authorization, "datasets", {
       select: "dataset_id,org_id,workspace_id",
