@@ -243,3 +243,27 @@ test("preserves safe SQLSTATE codes for persistence failures", async () => {
   assert.doesNotMatch(result.error.message, /permission denied/);
   assert.equal(store.state.completed[0].errorCode, "42501");
 });
+
+
+test("repeated same-day observations refresh only when the incoming measurement is newer", async () => {
+  const { createNeonIngestStore } = await import("../../../research-api/src/lib/ingest-runner.js");
+  let statement = "";
+  const fakeSql = async (strings) => {
+    statement = strings.join(" ").replace(/\\s+/g, " ");
+    return [{ observation_id: "existing-observation" }];
+  };
+  const store = createNeonIngestStore(fakeSql);
+  const written = await store.writeObservations(
+    validBlueskySource(),
+    aggregateBatch,
+    new Date("2026-12-22T00:00:00.000Z")
+  );
+
+  assert.equal(written, 1);
+  assert.match(statement, /ON CONFLICT \(source_id, segment_key, metric_key, period_start\) DO UPDATE SET/);
+  assert.match(statement, /metric_value = EXCLUDED\.metric_value/);
+  assert.match(statement, /observed_at = EXCLUDED\.observed_at/);
+  assert.match(statement, /WHERE EXCLUDED\.observed_at > public\.feed_observations\.observed_at/);
+  assert.match(statement, /quality_flags_json = EXCLUDED\.quality_flags_json/);
+  assert.match(statement, /retention_expires_at = EXCLUDED\.retention_expires_at/);
+});
