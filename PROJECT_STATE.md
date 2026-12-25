@@ -1,0 +1,159 @@
+# SIL Project State and Execution Decision
+
+**Updated:** 25 December 2026  
+**Repository:** `Prakash-codeMaker/social-intelligence-lab`  
+**Working branch:** `feature/sil-data-engine-v1`  
+**Feature branch HEAD at review:** `90079d9235bd1d99faa0c2f479e2744614fd2f12`  
+**Production/main HEAD checked:** `1a42e458a5cea9995d3ae0414c69469e5484bdff`
+
+This file is the current execution guide. Historical product assessments remain useful, but deployment and release facts in older documents must not be treated as current without rechecking them.
+
+## 1. Product goal
+
+Social Intelligence Lab (SIL) turns customer-authorized marketing and social measurements into comparable evidence, analyst-reviewed intelligence and a client-ready decision brief.
+
+SIL is an evidence-quality and reporting-assurance workflow. It is not yet a general-purpose, always-on social listening suite, a market-research panel, or an autonomous marketing strategist.
+
+The product's trust contract is central:
+
+- Preserve the source, platform, metric, unit, entity, scope, period, collection method, sample information, usage context and quality limitations.
+- Compare measurements only when their relevant definitions match.
+- Represent missing evidence as missing; never silently convert it to zero, interpolate it or borrow a measure from another source.
+- Separate observations, derived signals, analyst interpretation and customer-reported outcomes.
+- Bind review and client report generation to the exact evidence snapshot reviewed.
+- Use aggregate, authorized data; do not turn raw post text, private messages, credentials or personal data into the reporting dataset.
+- Describe before/after movement as descriptive unless a suitable causal design supports more.
+
+## 2. The first customer and workflow
+
+**Initial buyer:** a digital marketing or social-media agency that repeatedly produces reports for consumer brands.
+
+**Initial pilot scope:** one consumer category, one brand and no more than three competitors, using one recurring client report that is currently assembled from separate exports.
+
+The workflow to prove is:
+
+1. Define the client's business question and reporting window.
+2. Import one customer-authorized aggregate export (or the client's already-approved aggregate source extracts).
+3. Run preflight and inspect accepted, duplicate, rejected and warning rows.
+4. Confirm evidence coverage, definitions, provenance context, sample fields and comparison eligibility.
+5. Build one brief and inspect evidence-linked findings.
+6. Have an analyst review and approve the exact snapshot, or request changes.
+7. Generate the report with its Evidence Passport and version receipt.
+8. Record a client-reported first-party KPI outcome and relevant confounders.
+9. Compare SIL with the customer's existing workflow for total time, errors, rework and decision usefulness.
+
+The public preflight and portable Evidence Review Pack are a handoff mechanism, not a shortcut around the authenticated workspace's own import preflight, tenant boundary, analyst review or delivery gate.
+
+## 3. Pathways considered
+
+| Path | Near-term value | Cost / risk | Decision |
+|---|---|---|---|
+| Manual-first agency pilot with customer-authorized aggregate CSV | Tests the core report, comparison, review and trust workflow with a real buyer | Lowest integration burden; needs a real authorized export and working authenticated tenant | **Chosen now** |
+| Activate public aggregate collectors and scheduled monitoring | Can test freshness and narrow public trend signals | Source-policy review, correct branch secrets, schedule deployment, quality/representativeness limits, and reliable operations are still unresolved | Defer until the report workflow is proven |
+| Build broad native social/platform connectors | Could expand coverage later | High API, permission, quota, legal, data-normalization and maintenance burden; does not establish willingness to pay | Do not build now |
+| Improve the synthetic public demo | Helps explain navigation and calculations | Synthetic data cannot prove source quality, persistence, customer workflow or ROI | Keep as a demo only |
+| Release current feature work directly to production | Makes more code publicly available | Repository recovery gaps, unaligned deployments and unverified real-user acceptance make this premature | Do not do this now |
+
+**Selected route:** the narrow manual-first pilot. It exercises the distinctive value proposition without making platform integrations, automated collection or AI claims prerequisites.
+
+## 4. What is already in the feature implementation
+
+The feature package includes:
+
+- Aggregate CSV preflight and bounded import validation.
+- Workspace-scoped clients, datasets, normalized observations and source metadata.
+- Exact-dimension comparison logic and evidence coverage checks.
+- Deterministic insight generation with explicit sample and period requirements.
+- Analyst review, stale-approval invalidation and snapshot-bound report generation.
+- Evidence Passport / report version receipts.
+- Customer-reported KPI outcome and growth-plan records.
+- Dataset export and checksummed Evidence Review Pack handoff.
+- Retention metadata, manual deletion-request lifecycle and database enforcement hardening.
+- A manual monitoring evaluator and collector/scheduler code behind separate activation gates.
+
+These are implementation capabilities, not proof that every path is live in a customer environment. Synthetic fixtures and CI tests do not count as a customer pilot.
+
+## 5. Current verified engineering state
+
+### Git and CI
+
+- PR #17 (Neon JWT identity helper) merged into `feature/sil-data-engine-v1` as `75379e4ce5b8a42d829294a5693fbbdcec23f53f`.
+- PR #16 (Agency Desk feature-branch endpoint routing) merged into `feature/sil-data-engine-v1` as `90079d9235bd1d99faa0c2f479e2744614fd2f12`.
+- The feature branch now points to `90079d9235bd1d99faa0c2f479e2744614fd2f12`.
+- `src/agency.js` and `agency-preview/agency.js` were verified byte-for-byte identical and use the isolated feature-branch Neon Auth and Data API endpoints.
+- Post-merge GitHub Actions runs #51810903705 and #51810898814 completed successfully, including unit/integration tests, secret-free Playwright preview regression, syntax checks and the synthetic demo.
+- Protected staging browser run #51810898874 completed with a successful workflow result, but its credential-dependent Playwright steps were **skipped** because `STAGING_USER` and `STAGING_PASSWORD` were not configured. This is not an authenticated staging acceptance pass.
+
+### Isolated Neon feature branch
+
+The reviewed database is the `sil-data-engine-v1` branch in the `social-intelligence-lab-staging` Neon project. It is separate from production.
+
+Verified facts:
+
+- Neon Auth still requires email verification at sign-up; the configured trusted UI origin is `https://sil-agency-ui-preview.vercel.app`.
+- Neon Data API is active and exposes only the `sil` schema to the application API.
+- `sil.current_user_id()` uses Neon `auth.user_id()` through a narrow `SECURITY DEFINER` wrapper owned by `sil_staging_owner`, with `search_path=pg_catalog`.
+- The application `authenticated` role can execute the wrapper but does not have USAGE on the managed `auth` schema.
+- All 14 tables in `sil` have RLS enabled and forced.
+- The feature-branch database was empty at the last read-only check (no organizations, workspaces, clients, datasets, dataset records, reports or audit events).
+
+### What is not yet verified
+
+- A real browser session has signed up and established a Neon Auth session before, but the first organization write failed RLS before the JWT helper correction.
+- The corrected helper is applied on the isolated feature branch. Its post-fix real-browser create/read/write flow has **not** been confirmed.
+- The Vercel UI, staging API and monitoring runner checks on the latest merge are blocked by the team's daily build rate limit (Vercel reports retry after 24 hours).
+- No live collector or scheduled customer monitoring run has been verified.
+- No real customer report, matched time study, paid conversion or ROI has been measured.
+
+Never turn a successful mocked browser test, a skipped protected test, a schema inspection or an empty-database check into a claim that the end-to-end customer workflow passed.
+
+## 6. Execution sequence
+
+### Gate 1 — aligned staging release
+
+When the Vercel build limit permits a deployment:
+
+1. Deploy only the exact feature-branch commit to protected Preview.
+2. Confirm that the Agency Desk UI, staging API and monitoring runner point to the same intended feature version and the isolated Neon feature branch.
+3. Confirm the browser origin matches the trusted Neon Auth origin.
+4. Keep email verification enabled and use a dedicated non-production mailbox/test identity; do not weaken sign-up security for a convenience test.
+5. Run the real-browser authenticated journey: sign up / verify / sign in, create organization and workspace, add client, create dataset, import a controlled aggregate file, read it back, create a report brief, review, generate and verify the Passport / version receipt.
+6. Verify cross-tenant reads and writes are denied with a second controlled test identity, then clean up test data through the approved test-data lifecycle.
+7. Make the protected staging workflow's credential-dependent checks run rather than skip, if the Render protected-pilot route is still needed.
+
+**Pass condition:** actual browser-issued Neon JWTs create and retrieve tenant-scoped data; RLS isolation is demonstrated; the report snapshot, review event, Passport and version receipt agree. CI alone is insufficient.
+
+### Gate 2 — one real, authorized report
+
+1. Obtain a single customer-approved aggregate export and confirm the permitted use, reporting window, retention rule and client-sharing basis.
+2. Independently reconcile row counts, duplicates, rejected rows, metric arithmetic, period coverage, comparison eligibility and all exclusions.
+3. Mutate one material record or brief field and verify that the prior approval becomes stale and report generation is blocked.
+4. Compare the same analyst's complete existing workflow against SIL, including source export, cleanup, import, review, report and handoff time.
+5. Ask the agency buyer whether the result solves a budgeted problem and what paid continuation would require.
+
+**Pass condition:** 100% reconciliation for deterministic arithmetic and comparison eligibility, zero invalid comparisons in the tested scope, no tenant leakage, and a buyer-confirmed reason to continue. Record actual measurements; do not invent them.
+
+### Gate 3 — expand only after evidence
+
+Only after the first report is correct, usable and commercially relevant should SIL prioritize:
+
+- repeatability across additional clients and reports;
+- approved source adapters with documented terms, quotas, scope and retention;
+- scheduled monitoring with a durable retry/queue strategy and operational alerts;
+- broader integrations selected from actual customer demand.
+
+Do not add a connector because it is technically interesting. Add it when a real pilot demonstrates that missing source coverage blocks a valuable decision.
+
+## 7. Explicit non-goals for the current milestone
+
+- No direct production deployment or changes to `main`.
+- No billing or checkout activation.
+- No enabling social feed ingestion or scheduled collection.
+- No broad scraping, raw post/comment ingestion or unapproved source access.
+- No native Instagram, Facebook, TikTok, YouTube, LinkedIn, X or Reddit connector promises.
+- No claim that platform signals establish representative sentiment, purchase intent, market size or revenue attribution.
+- No marketing claim about measured ROI, time saved, source authenticity or compliance certification before those results are independently demonstrated.
+
+## 8. Working rule
+
+For the next engineering cycle, prefer **one end-to-end proof over several new features**. Reuse the current Agency Desk, Data API, RLS, import preflight, review and reporting objects. Fix only defects that block Gate 1 or Gate 2. Keep production and customer data separate from staging, and update this file whenever the verified branch, test or deployment state changes.
