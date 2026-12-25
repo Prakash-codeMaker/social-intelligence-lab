@@ -65,3 +65,22 @@ test("decision brief propagates its clock to generated insight provenance", () =
   assert.equal(brief.generated_at, "2026-12-22T20:30:00.000Z");
   assert.equal(brief.insights[0].generatedAt, "2026-12-22T20:30:00.000Z");
 });
+
+
+test("decision brief does not count enabled but unapproved or policy-held sources as active", () => {
+  const brief = buildDecisionBrief({
+    sources: [{
+      source_id: "unreviewed-source",
+      platform: "Example",
+      enabled: true,
+      policy_acknowledged: true,
+      policy_reviewed_on: "2026-12-22",
+      policy_status: "hold_for_terms_review",
+    }],
+    observations: [],
+    now: new Date("2026-12-25T12:00:00.000Z"),
+  });
+
+  assert.equal(brief.active_source_count, 0);
+  assert.equal(brief.sources.length, 1);
+});

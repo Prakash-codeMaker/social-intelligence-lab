@@ -353,7 +353,15 @@ export async function runApprovedReportDelivery({
 
   const expiredRowsExcluded = Number.isSafeInteger(result.expiredRowsExcluded) && result.expiredRowsExcluded > 0
     ? result.expiredRowsExcluded : 0;
-  const snapshotHash = await buildSnapshotHash(report, dataset, result.rows);
+  const importDiagnostics = result.importDiagnostics && typeof result.importDiagnostics === "object"
+    ? result.importDiagnostics : {};
+  if (Number(importDiagnostics.pending_import_batches) > 0 ||
+      Number(importDiagnostics.unknown_import_batches) > 0 ||
+      Number(importDiagnostics.orphan_records_excluded) > 0 ||
+      importDiagnostics.registry_truncated === true) {
+    throw new Error("Client report generation is paused until pending, unknown and unlinked import records are reconciled. Only completed import batches may become report evidence.");
+  }
+  const snapshotHash = await buildSnapshotHash(report, dataset, result.rows, importDiagnostics);
   checkpoint();
 
   const reportingPeriod = report.report_config?.report_period_start || report.report_config?.report_period_end
@@ -389,7 +397,7 @@ export async function runApprovedReportDelivery({
     throw new Error(messages[reviewState.status] || "A current analyst approval is required before generating this report.");
   }
 
-  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true, expiredRowsExcluded);
+  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true, expiredRowsExcluded, importDiagnostics);
   checkpoint();
   passport.analyst_review = {
     review_event_id: reviewState.review.audit_event_id || null,
@@ -414,7 +422,7 @@ export async function runApprovedReportDelivery({
 
   const artifact = await renderArtifact({
     report, dataset, client, rows: result.rows,
-    truncated: result.truncated === true, expiredRowsExcluded, passport
+    truncated: result.truncated === true, expiredRowsExcluded, importDiagnostics, passport
   });
   checkpoint();
 
@@ -427,6 +435,7 @@ export async function runApprovedReportDelivery({
     recordCount: result.rows.length,
     truncated: result.truncated === true,
     expiredRowsExcluded,
+    importDiagnostics,
     snapshotHash,
     reviewEventId: reviewState.review.audit_event_id || null,
     passport
@@ -576,4 +585,108 @@ export function validateOutcomeRecord(input = {}) {
   }
   if (notes.length > 2000) throw new TypeError("Outcome notes must be 2,000 characters or fewer");
   return { outcome, metric, baseline, current, measuredOn, notes };
+}
+
+
+const GROWTH_OBJECTIVES = new Set([
+  "increase_qualified_leads", "improve_conversion", "increase_orders",
+  "reduce_acquisition_cost", "improve_retention", "improve_discovery", "other"
+]);
+const GROWTH_UNITS = new Set(["count", "percent", "currency"]);
+const GROWTH_DIRECTIONS = new Set(["increase", "decrease", "monitor"]);
+const GROWTH_ACTION_STATUSES = new Set(["proposed", "in_progress", "completed", "not_run"]);
+
+function optionalGrowthDate(value, label) {
+  const normalized = String(value ?? "").trim();
+  if (!normalized) return "";
+  if (!isValidReportDate(normalized)) throw new TypeError("Enter a valid " + label + " date.");
+  return normalized;
+}
+
+/**
+ * Validates the structured growth objective/action record attached to one report brief.
+ * This does not certify the supporting evidence, permissions, or expected business impact.
+ */
+export function validateGrowthPlan(input = {}) {
+  const objective = String(input.objective ?? "").trim();
+  const metric = String(input.metric ?? "").trim();
+  const unit = String(input.unit ?? "count").trim();
+  const direction = String(input.direction ?? "increase").trim();
+  const baseline = validMetric(input.baseline);
+  const targetInput = String(input.target ?? "").trim();
+  const target = targetInput ? validMetric(targetInput) : null;
+  const action = String(input.action ?? "").trim();
+  const hypothesis = String(input.hypothesis ?? "").trim();
+  const owner = String(input.owner ?? "").trim();
+  const status = String(input.status ?? "proposed").trim();
+  const evidenceObservation = String(input.evidenceObservation ?? "").trim();
+  const evidenceInterpretation = String(input.evidenceInterpretation ?? "").trim();
+  const evidenceLimitations = String(input.evidenceLimitations ?? "").trim();
+
+  if (!GROWTH_OBJECTIVES.has(objective)) throw new TypeError("Choose a valid business objective.");
+  if (!metric || metric.length > 120) throw new TypeError("Enter a primary KPI name (up to 120 characters).");
+  if (!GROWTH_UNITS.has(unit)) throw new TypeError("Choose a valid KPI unit.");
+  if (!GROWTH_DIRECTIONS.has(direction)) throw new TypeError("Choose whether the KPI should increase, decrease or be monitored.");
+  if (baseline === null) throw new TypeError("Baseline must be a non-negative number.");
+  if (targetInput && target === null) throw new TypeError("Target must be a non-negative number.");
+  if (action.length < 10 || action.length > 1200) throw new TypeError("Describe the recommended action in 10 to 1,200 characters.");
+  if (hypothesis.length < 10 || hypothesis.length > 1000) throw new TypeError("Describe the hypothesis in 10 to 1,000 characters.");
+  if (!owner || owner.length > 120) throw new TypeError("Enter an owner role or team (up to 120 characters).");
+  if (!GROWTH_ACTION_STATUSES.has(status)) throw new TypeError("Choose a valid action status.");
+  if (evidenceObservation.length < 10 || evidenceInterpretation.length < 10 || evidenceLimitations.length < 10) {
+    throw new TypeError("Record the evidence observation, interpretation and limitations (at least 10 characters each).");
+  }
+  if (evidenceObservation.length > 1600 || evidenceInterpretation.length > 1200 || evidenceLimitations.length > 1200) {
+    throw new TypeError("Evidence notes exceed the allowed length.");
+  }
+
+  const periodStart = String(input.periodStart ?? "").trim();
+  const periodEnd = String(input.periodEnd ?? "").trim();
+  let period = { start: "", end: "" };
+  if (periodStart || periodEnd) period = validateReportPeriod(periodStart, periodEnd);
+  const dueDate = optionalGrowthDate(input.dueDate, "action due");
+  const reviewDate = optionalGrowthDate(input.reviewDate, "outcome review");
+  if (dueDate && reviewDate && reviewDate < dueDate) {
+    throw new RangeError("The outcome review date cannot precede the action due date.");
+  }
+
+  return {
+    schema: "sil/growth-plan/v1",
+    objective, metric, unit, direction, baseline, target,
+    baselinePeriodStart: period.start, baselinePeriodEnd: period.end,
+    evidenceObservation, evidenceInterpretation, evidenceLimitations,
+    action, hypothesis, owner, status, dueDate, reviewDate
+  };
+}
+
+/**
+ * Descriptive outcome comparison against the plan's baseline and optional target.
+ * It deliberately does not estimate causal contribution or incremental revenue.
+ */
+export function assessGrowthOutcome(plan = {}, currentInput) {
+  const baseline = validMetric(plan.baseline);
+  const current = validMetric(currentInput);
+  if (baseline === null || current === null) {
+    throw new TypeError("Growth outcome baseline and current result must be non-negative numbers.");
+  }
+  const direction = GROWTH_DIRECTIONS.has(String(plan.direction)) ? String(plan.direction) : "monitor";
+  const difference = Number((current - baseline).toFixed(4));
+  const relativeChange = baseline > 0
+    ? Number((difference / baseline * 100).toFixed(2))
+    : null;
+  const target = plan.target === null || plan.target === undefined || plan.target === ""
+    ? null
+    : validMetric(plan.target);
+  if (plan.target !== null && plan.target !== undefined && plan.target !== "" && target === null) {
+    throw new TypeError("Growth outcome target must be a non-negative number.");
+  }
+  const targetReached = target === null ? null
+    : direction === "increase" ? current >= target
+      : direction === "decrease" ? current <= target
+        : current === target;
+  const movement = difference === 0 ? "unchanged"
+    : direction === "monitor" ? "changed"
+      : direction === "increase" ? (difference > 0 ? "desired" : "undesired")
+        : (difference < 0 ? "desired" : "undesired");
+  return { baseline, current, difference, relativeChange, target, targetReached, direction, movement };
 }

@@ -105,7 +105,11 @@ async function getJson(url, options = {}) {
     try {
       const response = await (options.fetchImpl || fetch)(url, {
         method: "GET", redirect: "error", signal: controller.signal,
-        headers: { Accept: "application/json", "User-Agent": options.userAgent || "SocialIntelligenceLab/2.3 (aggregate research client)" },
+        headers: {
+          Accept: "application/json",
+          "User-Agent": options.userAgent || "SocialIntelligenceLab/2.3 (aggregate research client)",
+          ...(options.headers || {}),
+        },
       });
       if ((response.status === 429 || response.status >= 500) && attempt + 1 < attempts) {
         const retry = Math.min(2_000, Math.max(250, Number(response.headers.get("retry-after")) * 1000 || 750));

@@ -1,6 +1,35 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { FeedError, validateSourceTarget } from "./feed-engine.js";
 import { canonicalPolicyReviewDate } from "./policy-date.js";
+
+/**
+ * Deterministic UUIDv8 for an individual source within one scheduled execution.
+ * This lets duplicate deliveries of the same Vercel execution share one run key.
+ */
+export function createScheduledRunId(executionId, sourceId) {
+  if (typeof executionId !== "string" || !executionId.trim() ||
+      typeof sourceId !== "string" || !sourceId.trim()) {
+    throw new TypeError("executionId and sourceId are required");
+  }
+  const hex = createHash("sha256")
+    .update("sil-scheduled-feed-run:")
+    .update(executionId.trim())
+    .update(":")
+    .update(sourceId.trim())
+    .digest("hex")
+    .slice(0, 32)
+    .split("");
+  hex[12] = "8";
+  hex[16] = (parseInt(hex[16], 16) & 0x3 | 0x8).toString(16);
+  const value = hex.join("");
+  return [
+    value.slice(0, 8),
+    value.slice(8, 12),
+    value.slice(12, 16),
+    value.slice(16, 20),
+    value.slice(20),
+  ].join("-");
+}
 
 const POLICY_CODES = new Set([
   "policy_hold",
@@ -18,7 +47,14 @@ function safeError(error) {
   return { code: sqlState || "collector_error", message: "The collector or persistence step failed; detailed error omitted." };
 }
 
-export async function processSourceRun({ source, store, collect, now = new Date() }) {
+export async function processSourceRun({
+  source,
+  store,
+  collect,
+  now = new Date(),
+  runId = randomUUID(),
+  skipIfAlreadyExists = false,
+}) {
   if (!source || !store || typeof collect !== "function") {
     throw new TypeError("source, store and collect are required");
   }
@@ -35,13 +71,22 @@ export async function processSourceRun({ source, store, collect, now = new Date(
     }
   }
 
-  const runId = randomUUID();
   const startedAt = now.toISOString();
-  await store.createRun({
+  const created = await store.createRun({
     runId,
     sourceId: source.source_id,
     startedAt,
   });
+  if (skipIfAlreadyExists && created === false) {
+    return {
+      source_id: source.source_id,
+      run_id: runId,
+      status: "duplicate_run_skipped",
+      request_count: 0,
+      records_scanned: 0,
+      observations_written: 0,
+    };
+  }
 
   let collected = { request_count: 0, records_scanned: 0, observations: [] };
 
@@ -96,12 +141,19 @@ export async function processSourceRun({ source, store, collect, now = new Date(
   }
 }
 
-export async function runEnabledSources({ sources, store, collect, now = new Date() }) {
+export async function runEnabledSources({ sources, store, collect, now = new Date(), runIdForSource = null }) {
   if (!Array.isArray(sources)) throw new TypeError("sources must be an array");
   const results = [];
   for (const source of sources) {
     if (source?.enabled !== true) continue;
-    results.push(await processSourceRun({ source, store, collect, now }));
+    results.push(await processSourceRun({
+      source,
+      store,
+      collect,
+      now,
+      runId: typeof runIdForSource === "function" ? runIdForSource(source) : undefined,
+      skipIfAlreadyExists: typeof runIdForSource === "function",
+    }));
   }
   return results;
 }
@@ -129,8 +181,11 @@ export function createNeonIngestStore(sql) {
     },
 
     async createRun({ runId, sourceId, startedAt }) {
-      await sql`INSERT INTO public.feed_runs (run_id, source_id, started_at, status)
-        VALUES (${runId}, ${sourceId}, ${startedAt}, 'running')`;
+      const inserted = await sql`INSERT INTO public.feed_runs (run_id, source_id, started_at, status)
+        VALUES (${runId}, ${sourceId}, ${startedAt}, 'running')
+        ON CONFLICT (run_id) DO NOTHING
+        RETURNING run_id`;
+      return inserted.length > 0;
     },
 
     async completeRun(run) {
@@ -214,7 +269,19 @@ export function createNeonIngestStore(sql) {
           data_scope text, quality_flags_json jsonb, source_endpoint text, terms_url text,
           retention_expires_at timestamptz
         )
-        ON CONFLICT (source_id, segment_key, metric_key, period_start) DO NOTHING
+        ON CONFLICT (source_id, segment_key, metric_key, period_start)
+        DO UPDATE SET
+          segment_label = EXCLUDED.segment_label,
+          metric_value = EXCLUDED.metric_value,
+          period_end = EXCLUDED.period_end,
+          observed_at = EXCLUDED.observed_at,
+          sample_size = EXCLUDED.sample_size,
+          data_scope = EXCLUDED.data_scope,
+          quality_flags_json = EXCLUDED.quality_flags_json,
+          source_endpoint = EXCLUDED.source_endpoint,
+          terms_url = EXCLUDED.terms_url,
+          retention_expires_at = EXCLUDED.retention_expires_at
+        WHERE EXCLUDED.observed_at > public.feed_observations.observed_at
         RETURNING observation_id`;
 
       return inserted.length;

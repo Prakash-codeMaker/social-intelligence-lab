@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createIngestHandler } from "../../../research-api/src/api/ingest.js";
+import { createScheduledRunId } from "../../../research-api/src/lib/ingest-runner.js";
 
 const SECRET = "staging-test-secret";
 const DATABASE_URL = "postgresql://staging.test.invalid/social_intelligence";
@@ -46,7 +47,7 @@ function makeSqlClient() {
     calls.push({ query, values });
     if (query.includes("FROM public.feed_sources")) return [validMockFixture()];
     if (query.includes("COUNT(*)::int AS run_count")) return [{ run_count: 0 }];
-    if (query.includes("INSERT INTO public.feed_runs")) return [];
+    if (query.includes("INSERT INTO public.feed_runs")) return [{ run_id: "run-1" }];
     if (query.includes("UPDATE public.feed_runs")) return [];
     if (query.includes("INSERT INTO public.feed_observations")) {
       return [{ observation_id: "synthetic-staging-observation" }];
@@ -181,4 +182,176 @@ test("mock mode is unavailable outside Vercel Preview", async () => {
 
   assert.equal(res.statusCode, 403);
   assert.equal(connected, false);
+});
+
+
+test("scheduled ingestion is a harmless no-op outside Preview even if staging flags are present", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "production",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 204);
+  assert.equal(connected, false);
+});
+
+test("scheduled Preview ingestion stays disabled until its explicit branch flag is set", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "preview",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 204);
+  assert.equal(connected, false);
+});
+
+test("public ingestion route cannot impersonate the private Preview schedule", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "preview",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 204);
+  assert.equal(connected, false);
+});
+
+test("scheduled Preview ingestion fails closed when the writer database host is not pinned exactly", async () => {
+  let connected = false;
+  const handler = createIngestHandler({
+    trustedSchedule: true,
+    neonClient: () => { connected = true; throw new Error("must not connect"); },
+    env: {
+      VERCEL_ENV: "preview",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "different.test.invalid",
+    },
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 503);
+  assert.match(res.body.error, /exact staging database host pin/);
+  assert.equal(connected, false);
+});
+
+test("authorized staging Preview schedule can run only after the exact database host pin passes", async () => {
+  const calls = [];
+  let databaseUrlUsed;
+  let collected = 0;
+  const insertedRunIds = [];
+  const source = {
+    source_id: "mastodon_mastodon_social_trends",
+    platform: "Mastodon",
+    connector: "mastodon_trends",
+    base_url: "https://mastodon.social",
+    terms_url: "https://docs.joinmastodon.org/methods/trends/",
+    enabled: true,
+    policy_acknowledged: true,
+    policy_reviewed_on: "2026-12-25",
+    policy_status: "reviewed_public_api_aggregate_only",
+    retention_days: 14,
+    config_json: {
+      limit: 20,
+      policy_review: {
+        scope: "Single-instance public trending tags only; store the server-reported daily uses and accounts aggregates, no post content or user identifiers.",
+        reviewed_on: "2026-12-25",
+        terms_url: "https://docs.joinmastodon.org/methods/trends/",
+        instance_terms_url: "https://mastodon.social/api/v1/instance/terms_of_service",
+        instance_terms_effective_date: "2026-08-31",
+        limits: { daily_runs: 4 },
+      },
+    },
+  };
+  const sql = async (strings, ...values) => {
+    const query = strings.join(" ").replace(/\s+/g, " ");
+    calls.push(query);
+    if (query.includes("FROM public.feed_sources")) return [source];
+    if (query.includes("COUNT(*)::int AS run_count")) return [{ run_count: 0 }];
+    if (query.includes("INSERT INTO public.feed_runs")) {
+      insertedRunIds.push(values[0]);
+      return [{ run_id: values[0] }];
+    }
+    if (query.includes("UPDATE public.feed_runs")) return [];
+    if (query.includes("INSERT INTO public.feed_observations")) {
+      return [{ observation_id: "scheduled-aggregate-observation" }];
+    }
+    throw new Error("Unexpected SQL in scheduled ingestion test");
+  };
+  const handler = createIngestHandler({
+    trustedSchedule: true,
+    scheduleExecutionId: "vercel-test-execution",
+    neonClient: (url) => { databaseUrlUsed = url; return sql; },
+    env: {
+      VERCEL_ENV: "preview",
+      SIL_ENABLE_STAGING_SCHEDULE: "true",
+      CRON_SECRET: SECRET,
+      FEED_DATABASE_URL: DATABASE_URL,
+      STAGING_DATABASE_HOST: "staging.test.invalid",
+    },
+    collectReal: async () => {
+      collected++;
+      return {
+        request_count: 1,
+        records_scanned: 1,
+        observations: [{
+          segment_key: "tag:artificial-intelligence",
+          segment_label: "#ArtificialIntelligence",
+          metric_key: "mastodon_tag_uses",
+          metric_value: 1,
+          unit: "uses",
+          period_start: "2026-12-24",
+          period_end: "2026-12-24",
+          observed_at: "2026-12-25T12:00:00.000Z",
+          sample_size: 1,
+          data_scope: "single_instance_trending_tag_history",
+          quality_flags: { instance_algorithm_selected_trends: true, history_is_instance_reported: true },
+          source_endpoint: "https://mastodon.social/api/v1/trends/tags?limit=20",
+        }],
+      };
+    },
+    now: () => new Date("2026-12-25T12:00:00.000Z"),
+  });
+  const res = makeResponse();
+
+  await handler({ method: "GET", headers: { authorization: `Bearer ${SECRET}` }, query: { mode: "scheduled" } }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.mode, "live");
+  assert.equal(res.body.succeeded, 1);
+  assert.equal(collected, 1);
+  assert.equal(databaseUrlUsed, DATABASE_URL);
+  assert.deepEqual(insertedRunIds, [createScheduledRunId("vercel-test-execution", source.source_id)]);
+  assert.ok(calls.some((query) => query.includes("WHERE enabled = TRUE")));
 });

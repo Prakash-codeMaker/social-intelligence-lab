@@ -14,6 +14,7 @@ import {
   calculateRetentionExpiry,
   datasetRetentionDays,
   excludeExpiredObservations,
+  excludeUncompletedImportObservations,
   latestDatasetDeletionRequest,
   validateRetentionDays
 } from "../../../src/data-lifecycle.js";
@@ -81,6 +82,36 @@ test("expired observations are excluded from reports and counted without deletin
   assert.throws(() => excludeExpiredObservations(rows, "not-a-date"), /reference timestamp/);
 });
 
+test("only records from completed import batches can become report evidence", () => {
+  const rows = [
+    { record_id: "complete", import_id: "batch-complete" },
+    { record_id: "queued", import_id: "batch-queued" },
+    { record_id: "failed", import_id: "batch-failed" },
+    { record_id: "unknown", import_id: "batch-unknown" },
+    { record_id: "orphan", import_id: "batch-missing" },
+    { record_id: "missing-id", import_id: null }
+  ];
+  const imports = [
+    { import_id: "batch-complete", import_status: "completed" },
+    { import_id: "batch-queued", import_status: "queued" },
+    { import_id: "batch-failed", import_status: "failed" },
+    { import_id: "batch-unknown", import_status: "unexpected" }
+  ];
+  const result = excludeUncompletedImportObservations(rows, imports);
+  assert.deepEqual(result.rows.map(row => row.record_id), ["complete"]);
+  assert.equal(result.excludedRows, 5);
+  assert.equal(result.orphanRecordsExcluded, 2);
+  assert.equal(result.completedImportBatches, 1);
+  assert.equal(result.failedImportBatches, 1);
+  assert.equal(result.pendingImportBatches, 1);
+  assert.equal(result.unknownImportBatches, 1);
+  assert.equal(result.unresolvedImportBatches, 2);
+  assert.deepEqual(result.excludedRowsByStatus, {
+    queued: 1, failed: 1, unexpected: 1, missing: 1, missing_import_id: 1
+  });
+  assert.throws(() => excludeUncompletedImportObservations(null, imports), /Rows must be an array/);
+});
+
 test("deletion requests are descriptive append-only intent, not a destructive command", () => {
   const metadata = buildDatasetDeletionRequestMetadata({
     dataset: { dataset_id: "dataset-a" },
@@ -135,9 +166,10 @@ test("Agency Desk applies future-import expiry and excludes expired rows from re
   const importPayload = agency.slice(importStart, importEnd);
   assert.doesNotMatch(importPayload, /retention_expires_at\\s*:/);
   assert.doesNotMatch(importPayload, /created_at\\s*:/);
-  assert.match(agency, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),persistedRetentionExpiresAt\)/);
-  assert.match(agency, /excludeExpiredObservations\(page,reportReadAt\)/);
-  assert.match(agency, /expiredRowsExcluded\+=activePage\.expiredRowsExcluded/);
+  assert.match(agency, /applyRetentionExpiry\(prepared,persistedRetentionExpiresAt\)/);
+  assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
+  assert.match(agency, /excludeExpiredObservations\(importGate\.rows,reportReadAt\)/);
+  assert.match(agency, /expiredRowsExcluded:activeRows\.expiredRowsExcluded/);
   assert.match(agency, /Expired observations excluded from this review/);
   assert.match(agency, /Expired observations excluded/);
   assert.match(agency, /expired_observations_excluded_from_this_report/);
@@ -204,7 +236,7 @@ test("protected dataset actions refresh current request state from the active te
   assert.ok(refresh.includes('data.deletion.requested","data.deletion.cancelled"'));
   assert.ok(refresh.includes("assertWorkspaceContext(context)"));
   const reviewStart = agency.indexOf("async function recordAnalystReview(");
-  const reviewEnd = agency.indexOf("async function recordOutcome(", reviewStart);
+  const reviewEnd = agency.indexOf("async function recordGrowthPlan(", reviewStart);
   const review = agency.slice(reviewStart, reviewEnd);
   assert.ok(review.includes('await assertDatasetNotPendingDeletion(dataset,"record analyst review for it",context)'));
   assert.ok(review.lastIndexOf("await assertDatasetNotPendingDeletion(dataset") < review.indexOf("const reviewEvent=await"));
@@ -255,8 +287,66 @@ test("Agency Desk uses the database-returned import expiry for every observation
   assert.match(block, /String\(importRow\.retention_expires_at\|\|""\)/);
   assert.match(block, /Date\.parse\(persistedRetentionExpiresAt\)/);
   assert.doesNotMatch(block, /persistedExpiry\.toISOString\(\)/);
-  assert.match(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),persistedRetentionExpiresAt\)/);
-  assert.doesNotMatch(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),retentionExpiresAt\)/);
+  assert.match(block, /applyRetentionExpiry\(prepared,persistedRetentionExpiresAt\)/);
+  assert.match(block, /neon\.rpc\("complete_dataset_import"/);
+  assert.doesNotMatch(block, /neon\.from\("dataset_records"\)\.insert\(/);
+});
+
+test("report and import surfaces fail closed on incomplete batches and use the atomic completion RPC", async () => {
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /excludeUncompletedImportObservations\(rawRows,importBatches\)/);
+  assert.match(agency, /pending_import_batches/);
+  assert.match(agency, /orphan_records_excluded/);
+  assert.match(agency, /import_registry_sha256:await sha256\(JSON\.stringify\(importRegistryManifest\)\)/);
+  assert.match(agency, /import_registry:\{[\s\S]*?sha256:String\(importDiagnostics\.import_registry_sha256\|\|""\)/);
+  assert.match(agency, /buildWorkflowSnapshotHash\(report,dataset,records\.rows,records\.importDiagnostics\)/);
+  assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
+  assert.doesNotMatch(agency, /neon\.from\("dataset_records"\)\.insert\(/);
+
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_atomic_dataset_import.sql");
+  assert.match(migration, /SECURITY INVOKER/);
+  assert.match(migration, /FOR UPDATE/);
+  assert.match(migration, /v_import\.created_by IS DISTINCT FROM sil\.current_user_id\(\)/);
+  assert.match(migration, /INSERT INTO sil\.dataset_records/);
+  assert.match(migration, /UPDATE sil\.dataset_imports/);
+  assert.match(migration, /atomic_completion/);
+  assert.match(migration, /REVOKE ALL ON FUNCTION sil\.complete_dataset_import\(uuid, jsonb\) FROM anonymous/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION sil\.complete_dataset_import\(uuid, jsonb\) TO authenticated/);
+});
+
+test("import completion is a terminal, database-reconciled state transition", async () => {
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_import_state_transition_guard.sql");
+  assert.match(migration, /OLD\.import_status IS DISTINCT FROM 'queued'/);
+  assert.match(migration, /NEW\.import_status NOT IN \('completed', 'failed'\)/);
+  assert.match(migration, /v_actual_rows <> v_expected_rows/);
+  assert.match(migration, /NEW\.imported_rows IS DISTINCT FROM v_expected_rows/);
+  assert.match(migration, /The reviewed import manifest is immutable while an import is queued/);
+  assert.match(migration, /The reviewed new-row count cannot change when an import is completed/);
+  assert.match(migration, /Completed and failed import manifests are immutable/);
+  assert.match(migration, /SECURITY INVOKER|RETURNS trigger/);
+  assert.match(migration, /search_path TO 'pg_catalog', 'sil'/);
+
+  const [agency, preview] = await Promise.all([
+    read("src/agency.js"),
+    read("agency-preview/agency.js")
+  ]);
+  assert.equal(agency, preview);
+  assert.match(agency, /new_rows:0/);
+  assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
+});
+
+test("observation inserts are limited to the authenticated owner of a queued import", async () => {
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_import_record_write_guard.sql");
+  assert.match(migration, /v_import_status IS DISTINCT FROM 'queued'/);
+  assert.match(migration, /v_import_created_by IS DISTINCT FROM sil\.current_user_id\(\)/);
+  assert.match(migration, /completed and failed imports are closed/);
+  assert.match(migration, /Only the authenticated creator of the queued import may add its observations/);
+  assert.match(migration, /CREATE OR REPLACE FUNCTION sil\.enforce_dataset_record_lifecycle\(\)/);
+  assert.match(migration, /SET search_path TO 'pg_catalog', 'sil'/);
 });
 
 test("database lifecycle hardening makes expiry and deletion controls authoritative", async () => {
