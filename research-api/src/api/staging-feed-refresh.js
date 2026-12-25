@@ -32,6 +32,7 @@ export const POST = handleSchedule(async (metadata) => {
   const handler = createIngestHandler({
     env,
     trustedSchedule: true,
+    scheduleExecutionId: metadata.executionId,
   });
   await handler(
     { method: "GET", query: { mode: "scheduled" }, headers: {} },
