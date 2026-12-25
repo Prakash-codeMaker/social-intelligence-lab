@@ -48,6 +48,8 @@ test("the marketing homepage routes visitors into the no-sign-up demo and Agency
   assert.match(homepage, /href="\/csv-preflight\.html"/);
   assert.match(homepage, /href="\/demo-report\.html"/);
   assert.match(homepage, /href="\/growth-workspace\.html"/);
+  assert.match(homepage, /Know what to change/);
+  assert.match(homepage, /Try the Growth Decision Workspace/);
   assert.match(homepage, /href="\/verify\.html"/);
   assert.match(homepage, /id="first-session"/);
   assert.match(homepage, /Run the CSV readiness audit/);
