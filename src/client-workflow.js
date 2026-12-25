@@ -361,7 +361,7 @@ export async function runApprovedReportDelivery({
       importDiagnostics.registry_truncated === true) {
     throw new Error("Client report generation is paused until pending, unknown and unlinked import records are reconciled. Only completed import batches may become report evidence.");
   }
-  const snapshotHash = await buildSnapshotHash(report, dataset, result.rows);
+  const snapshotHash = await buildSnapshotHash(report, dataset, result.rows, importDiagnostics);
   checkpoint();
 
   const reportingPeriod = report.report_config?.report_period_start || report.report_config?.report_period_end
