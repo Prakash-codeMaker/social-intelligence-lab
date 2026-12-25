@@ -1,9 +1,9 @@
 # SIL Project State and Execution Decision
 
-**Updated:** 25 December 2026  
+**Updated:** 25 December 2026, 17:21 UTC  
 **Repository:** `Prakash-codeMaker/social-intelligence-lab`  
-**Working branch:** `feature/sil-data-engine-v1`  
-**Feature branch code-merge baseline:** `90079d9235bd1d99faa0c2f479e2744614fd2f12`  
+**Working branch:** `feature/sil-v1-intelligence-engine`  
+**Latest feature-branch integration:** `dc682fd8769db989e43ebd59e5a92b7d36491e25`  
 **Production/main HEAD checked:** `1a42e458a5cea9995d3ae0414c69469e5484bdff`
 
 This file is the current execution guide. Historical product assessments remain useful, but deployment and release facts in older documents must not be treated as current without rechecking them.
@@ -99,7 +99,7 @@ The latest evidence-integrity work is on this feature branch and is also synchro
 - Migration sources: `packages/sil-v1-intelligence-engine/migrations/20261225_atomic_dataset_import.sql`, `packages/sil-v1-intelligence-engine/migrations/20261225_import_state_transition_guard.sql` and `packages/sil-v1-intelligence-engine/migrations/20261225_import_record_write_guard.sql`.
 - All three migrations are applied to the isolated Neon staging branches `sil-agency-desk-pilot` and `sil-data-engine-v1`. Read-only checks confirm the atomic RPC uses invoker security and is executable by `authenticated` but not `anonymous`; the import-state trigger guards the queued-to-terminal transition, reviewed row count and terminal manifest; and the observation-write trigger requires a queued batch owned by the current authenticated user. All 14 application tables retain RLS enabled and forced. Both staging databases contain zero customer/test organizations, workspaces, clients, datasets, imports, observations, saved reports and audit events.
 - CI run [#51818650625](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51818650625) passed on code/test commit `1cf76a9e3ee6241dee336a3baab3caa3b8fdfbb8`: **266/266 engine tests**, **27/27 standalone runner tests**, secret-free public-preview browser regression across seven routes, syntax checks and the synthetic demo. Later commits are documentation-only.
-- PR #12 remains open and targets `pilot/sil-agency-desk-isolated`; this work has not been merged into that base branch or production.
+- PR #12 was merged into `pilot/sil-agency-desk-isolated` as `564b956d9378aa7e83aba9050e85c7ba3415ccac`; PR #11 then merged the integrated pilot into `feature/sil-v1-intelligence-engine` as `dc682fd8769db989e43ebd59e5a92b7d36491e25`. PR #1 remains a draft pull request to `main`; neither integration changed Production.
 
 These checks prove the code and database migration paths using isolated schema inspection and synthetic tests. They do not prove that a real authenticated Neon browser session can perform the full workflow. The live sign-up/verify/sign-in, tenant-scoped write/read, cross-tenant denial and real report acceptance gates remain **not passed**. Do not invite a customer or claim the pilot is live until those browser checks pass on an aligned protected deployment.
 
@@ -198,4 +198,25 @@ The public Render static Agency Desk now enters an explicit read-only mode on ev
 - Latest runtime/test-validated code commit: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`. GitHub Actions run [#51819173354](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51819173354) passed: 266/266 engine tests, 27/27 standalone runner integration tests, public-preview Playwright regression, syntax checks and synthetic demo. Subsequent branch commits update documentation only.
 - Render static preview deployment `dep-dcna4qm1egvs73a7oepg` is live on UI asset commit `a7b45f6be44a843c75ac4b2d4c0b00f3f07f3d36`. This remains a public static walkthrough, not the authenticated staging application.
 
-The Vercel UI/API preview pair is still not aligned to the current data-engine head; the daily deployment quota remains a hard blocker. Real browser-issued Neon JWT acceptance and the first customer pilot remain not passed.
+The stable Vercel staging aliases now point to verified UI/API deployments. The UI deploy (`dpl_9c2sbq9PfuWMKvo1gPSkG8j1tTaU`, code commit `9bc6a7118d7f84f69aa22f1a660598e64b9831a8`) serves the approved Neon origin guard and the isolated `sil-data-engine-v1` Neon branch. The API alias points to `dpl_ADfioFZTgxpUvEBMgQDyQtMr74NZ` (deployment commit `4d4fb2f5bbf63c6b77292179dd37fcb81aff3714`); all relevant `research-api/` files are byte-for-byte identical to the current merged feature branch, and both read-only API routes return HTTP 200. Vercel's attempted rebuild status checks for API/monitoring remain rate-limited; the monitoring runner is a separate gate and not needed for the manual-first pilot. Real browser-issued Neon JWT acceptance, cross-tenant browser tests and a customer pilot remain not passed.
+
+
+## Current integration and staging status — 2026-12-25 17:21 UTC
+
+### Branch and PR sequence
+
+- PR #12, **SIL Data Engine V1**, merged into `pilot/sil-agency-desk-isolated` as `564b956d9378aa7e83aba9050e85c7ba3415ccac`.
+- PR #11, **Premium AI-native Agency Desk — isolated pilot preview**, merged the integrated pilot into `feature/sil-v1-intelligence-engine` as `dc682fd8769db989e43ebd59e5a92b7d36491e25`.
+- The merged head passed GitHub Actions push run [#51820933142](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51820933142) and PR run [#51820923261](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51820923261): 266/266 engine tests, 27/27 runner tests, secret-free Playwright regression, syntax checks and synthetic demo.
+- PR #1 remains a draft from `feature/sil-v1-intelligence-engine` to `main`. Production `main` remains `1a42e458a5cea9995d3ae0414c69469e5484bdff`; no production deployment, database change or ingestion activation was performed.
+
+### Stable protected-preview aliases
+
+- `https://sil-agency-ui-preview.vercel.app` is now assigned to READY UI deployment `dpl_9c2sbq9PfuWMKvo1gPSkG8j1tTaU`. The deployed `agency.js` includes the exact allowed-origin guard and uses the isolated Neon Auth/Data API host. The current merged branch's `src/agency.js` and `agency-preview/agency.js` are byte-for-byte identical to the deployed UI asset commit.
+- `https://social-intelligence-lab-staging-api.vercel.app` is now assigned to READY API deployment `dpl_ADfioFZTgxpUvEBMgQDyQtMr74NZ`. The deployed API commit is older, but every relevant `research-api/` file and Vercel config is byte-for-byte identical to the current merged branch. `GET /api/feeds-status` and `GET /api/decision-brief` both return HTTP 200.
+- Live read-only status currently reports three configured sources, one acknowledged source, zero enabled sources and zero observations in the 14-day window. The decision brief state is `building_baseline` with zero observations. No live collection is enabled or claimed.
+- The separate monitoring runner has not passed its deployment gate. Vercel reported the daily deployment API limit for attempted API/runner redeploys. The existing API deployment remains usable and source-equivalent; the runner is not required for the manual-first customer pilot.
+
+### Remaining acceptance gate
+
+A real browser user must still complete Neon email verification and sign in, then verify organization/workspace creation, a controlled aggregate import, report generation, Evidence Passport consistency and two-user tenant isolation. The database branches are empty and RLS remains enabled/forced; synthetic tests and static preview checks do not substitute for that real JWT-backed workflow. Do not accept customer data or call SIL customer-ready until the browser checks pass.
