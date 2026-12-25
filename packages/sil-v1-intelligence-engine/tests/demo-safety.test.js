@@ -32,13 +32,20 @@ test("the isolated preview demo is an exact copy of the tested source assets", a
   }
 });
 
-test("the Agency Desk entry page links to the no-sign-up demo", async () => {
-  const [source, preview, index] = await Promise.all([
+test("the marketing homepage routes visitors into the no-sign-up demo and Agency Desk", async () => {
+  const [agency, agencyPreview, homepage, homepagePreview] = await Promise.all([
     read("src/agency.html"),
     read("agency-preview/agency.html"),
+    read("src/index.html"),
     read("agency-preview/index.html")
   ]);
-  assert.match(source, /href="\/demo\.html"/);
-  assert.equal(preview, source);
-  assert.equal(index, source);
+  assert.match(agency, /href="\/demo\.html"/);
+  assert.equal(agencyPreview, agency);
+  assert.equal(homepagePreview, homepage);
+  assert.match(homepage, /href="\/agency\.html"/);
+  assert.match(homepage, /href="\/demo\.html"/);
+  assert.match(homepage, /href="\/workspace\.html"/);
+  assert.match(homepage, /href="\/csv-preflight\.html"/);
+  assert.match(homepage, /href="\/demo-report\.html"/);
+  assert.match(homepage, /href="\/verify\.html"/);
 });
