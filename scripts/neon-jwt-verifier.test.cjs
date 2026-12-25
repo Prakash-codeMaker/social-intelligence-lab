@@ -89,3 +89,22 @@ test("verifies an ES256 JWT using the matching EC JWK", async () => {
   assert.equal(result.subject, "ec-user");
   assert.equal(result.algorithm, "ES256");
 });
+
+test("verifies an EdDSA JWT using the matching Ed25519 JWK", async () => {
+  const edPair = crypto.generateKeyPairSync("ed25519");
+  const edJwk = edPair.publicKey.export({ format: "jwk" });
+  edJwk.kid = "ed-test-key";
+  edJwk.alg = "EdDSA";
+  edJwk.use = "sig";
+  const header = encode({ alg: "EdDSA", typ: "JWT", kid: "ed-test-key" });
+  const payload = encode({ sub: "ed-user", iss: issuer, iat: now - 10, exp: now + 300 });
+  const input = `${header}.${payload}`;
+  const signature = crypto.sign(null, Buffer.from(input), edPair.privateKey).toString("base64url");
+  const result = await verifyNeonJwt(`${input}.${signature}`, {
+    jwksUrl,
+    nowSeconds: now,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ keys: [edJwk] }) })
+  });
+  assert.equal(result.subject, "ed-user");
+  assert.equal(result.algorithm, "EdDSA");
+});
