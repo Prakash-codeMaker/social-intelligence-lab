@@ -1,103 +1,109 @@
 # SIL pilot environment readiness
 
-Last reviewed: 2026-12-25  
-Status: **engineering-prepared; protected deployment and authenticated browser acceptance pending**
+Last reviewed: 2026-12-25 17:21 UTC  
+Status: **integrated to feature branch; staging aliases verified; real authenticated browser acceptance pending**
 
-This is the current release-gate record for Social Intelligence Lab (SIL). For product strategy and the broader execution decision, see [PROJECT_STATE.md](./PROJECT_STATE.md). Older status snapshots in historical project notes must not override the facts below.
+This is the current release-gate record for Social Intelligence Lab (SIL). For product strategy and the execution decision, see [PROJECT_STATE.md](./PROJECT_STATE.md). Older readiness statements in historical sections are superseded by this current record.
 
-## Scope and branch boundaries
+## Branch and merge state
 
-- Production `main` remains unchanged at `1a42e458a5cea9995d3ae0414c69469e5484bdff`.
-- Current data-engine source branch: `feature/sil-data-engine-v1`.
-- Latest runtime/test-validated data-engine code commit: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa` (the current branch tip has subsequent documentation-only commits).
-- PR #12 remains open from `feature/sil-data-engine-v1` into `pilot/sil-agency-desk-isolated`; it has not been merged into that base or Production.
-- GitHub currently reports PR #12 as `mergeable=false` / `mergeable_state=dirty`. Do not merge it until the repository's mergeability state becomes clean and any conflicts are reconciled.
-- The separate pilot branch is `pilot/sil-agency-desk-isolated`. Its dedicated Neon branch is `sil-agency-desk-pilot`.
-- The current data-engine frontend source points to the separate `sil-data-engine-v1` Neon branch. Do not assume that the two branches or their deployments are interchangeable.
+- Production `main`: `1a42e458a5cea9995d3ae0414c69469e5484bdff` (unchanged).
+- PR #12 merged the Data Engine V1 changes into `pilot/sil-agency-desk-isolated` as `564b956d9378aa7e83aba9050e85c7ba3415ccac`.
+- PR #11 merged the integrated pilot into `feature/sil-v1-intelligence-engine` as `dc682fd8769db989e43ebd59e5a92b7d36491e25`.
+- PR #1 remains a draft to `main`; do not merge or deploy it to Production as part of the pilot work.
 
-The chosen customer-validation route remains one invitation-only agency pilot using one brand, at most three competitors, one reporting window and a customer-authorized aggregate export. Native connectors, automatic monitoring, billing and public self-serve access remain outside this first pilot.
+The selected customer-validation path remains a single invitation-only agency pilot using one brand, at most three competitors, one reporting window and a customer-authorized aggregate export. Native platform collectors, broad monitoring, billing and public self-serve access remain outside this first pilot.
 
 ## Neon isolation and database verification
 
 Neon project: `social-intelligence-lab-staging` (`curly-cherry-67942393`).
 
-Two isolated non-default branches were checked directly on 2026-12-25:
+Two isolated non-default branches were checked directly:
 
 | Branch | Branch ID | Purpose |
 |---|---|---|
-| `sil-agency-desk-pilot` | `br-wandering-voice-bievjy4l` | Earlier isolated Agency Desk pilot environment |
-| `sil-data-engine-v1` | `br-still-waterfall-biv3fw02` | Current data-engine staging environment |
+| `sil-agency-desk-pilot` | `br-wandering-voice-bievjy4l` | Authenticated Agency Desk pilot |
+| `sil-data-engine-v1` | `br-still-waterfall-biv3fw02` | Feed/data-engine staging |
 
-On both branches, read-only SQL verification found:
+Verified on both branches:
 
 - All 14 `sil` application tables have row-level security enabled and forced.
-- `sil.current_user_id()` is a narrow `SECURITY DEFINER` wrapper owned by `sil_staging_owner`, with a pinned `search_path=pg_catalog`. The authenticated role can execute the wrapper; it does not receive direct access to the managed `auth` schema.
-- `sil.complete_dataset_import(uuid, jsonb)` exists as `SECURITY INVOKER`, is executable by `authenticated`, and is not executable by `anonymous`.
-- The dataset-import state-transition and dataset-record write-guard triggers are installed on the expected tables.
-- The organization, workspace, client, dataset, import, dataset-record, saved-report and audit-event tables are empty. No customer pilot records are present.
+- `sil.current_user_id()` calls Neon `auth.user_id()` through a narrow `SECURITY DEFINER` wrapper owned by `sil_staging_owner`, with `search_path=pg_catalog`.
+- Authenticated can execute the wrapper; it has no direct USAGE on the managed `auth` schema.
+- `sil.complete_dataset_import(uuid, jsonb)` is `SECURITY INVOKER`, executable by `authenticated`, not `anonymous`.
+- The import state-transition and queued-owner-only observation-write triggers are installed.
+- Organizations, workspaces, clients, datasets, imports, dataset records, saved reports and audit events all returned zero rows. No customer data is present.
 
-The atomic import and lifecycle migrations are therefore present in both isolated databases. The earlier statements below older documents that these migrations had not yet reached the long-lived pilot branch are superseded by this review.
+Neon Auth requires email verification. The trusted origin and Data API CORS origin remain restricted to `https://sil-agency-ui-preview.vercel.app`. Do not add the public Render static preview as an authentication origin.
 
-Neon Auth still requires email verification. The configured trusted UI origin and Data API CORS origin remain restricted to `https://sil-agency-ui-preview.vercel.app`. Do not add the public Render static preview to either allowlist.
+These checks establish catalog, grants, triggers and row-count state. They do not prove a real browser-issued JWT can complete a tenant workflow.
 
-These are database catalog, grants, trigger and row-count checks. They do **not** prove that a real browser-issued Neon JWT can complete an authenticated tenant workflow.
+## Stable Vercel staging aliases — verified
 
-## Application and preview state
+Vercel SSO protection remains enabled on the preview deployments. The stable aliases were explicitly reassigned to the intended READY deployments, replacing stale alias targets.
 
-### Public static preview
+### Agency Desk UI
+
+- Stable URL: https://sil-agency-ui-preview.vercel.app
+- Deployment: `dpl_9c2sbq9PfuWMKvo1gPSkG8j1tTaU`
+- Deployment URL: `sil-agency-ui-preview-qmnvuqi7c-im-prakashs-projects.vercel.app`
+- Git branch/commit: `feature/sil-data-engine-v1` / `9bc6a7118d7f84f69aa22f1a660598e64b9831a8`
+- Verified the deployed `agency.js` contains `AUTHORIZED_AGENCY_ORIGIN = "https://sil-agency-ui-preview.vercel.app"` and uses Neon endpoint host `ep-old-waterfall-bilhkvhk`, the isolated `sil-data-engine-v1` branch.
+- The deployed JS source matches the current merged feature branch's `src/agency.js` and `agency-preview/agency.js` exactly.
+
+### Research/staging API
+
+- Stable URL: https://social-intelligence-lab-staging-api.vercel.app
+- Deployment: `dpl_ADfioFZTgxpUvEBMgQDyQtMr74NZ`
+- Deployment URL: `social-intelligence-lab-staging-id834l605-im-prakashs-projects.vercel.app`
+- Git branch/commit: `feature/sil-data-engine-v1` / `4d4fb2f5bbf63c6b77292179dd37fcb81aff3714`
+- Although the API deployment commit differs from the UI deployment commit, comparison of the current merged branch against that API commit found **no changed files under `research-api/`**. The deployed API handlers and Vercel routing configuration are byte-for-byte identical to the current merged branch.
+- Live checks: `GET /api/feeds-status` = HTTP 200; `GET /api/decision-brief` = HTTP 200.
+
+The live API currently reports 3 configured sources, 1 acknowledged source, 0 enabled sources, and 0 observations in the last 14 days. The decision brief returns `building_baseline` and zero observations. Bluesky and Mastodon remain disabled/held; the mock fixture is disabled and its short-retention observation is no longer in the live window. No native live collection is enabled.
+
+The monitoring runner is a separate release gate and is not required for the manual-first pilot. Vercel deployment attempts for the API/runner reported the daily deployment API rate limit; do not evade it by switching projects, teams or billing. The currently assigned API deployment is operational and the relevant API source tree is unchanged.
+
+## Public static preview
 
 - Render service: `sil-product-preview-v1` (`srv-dcn6lcdckfvc73cvcphg`).
 - URL: https://sil-product-preview-v1.onrender.com
-- Branch: `feature/sil-data-engine-v1`.
-- Root directory: `agency-preview`; static site only; no database credentials or private API secrets.
-- Auto-deploy is enabled for new commits.
-- Latest confirmed live deployment: `dep-dcna4qm1egvs73a7oepg`, commit `a7b45f6be44a843c75ac4b2d4c0b00f3f07f3d36`.
+- Static-only, root directory `agency-preview`, no database credentials or private API secrets.
+- The public Agency Desk preview is read-only off the exact Neon-trusted origin. Its account and OTP forms are removed at runtime outside the protected UI host; the public preview does not instantiate Neon or contact the Data API.
+- CI's headless browser regression verifies that guard, source/preview parity and the browser-local growth prototype.
 
-The public static Agency Desk previously displayed account creation and sign-in controls even though its host is not an approved Neon Auth/Data API origin. That has been corrected in the current source and preview copy:
+This Render site is for product walkthrough only. Do not upload customer data or use it as an authenticated workspace.
 
-- Only the exact protected origin `https://sil-agency-ui-preview.vercel.app` instantiates the Neon client.
-- Other origins render a read-only public-preview notice instead of account creation or OTP forms.
-- The public static preview does not attempt Neon Auth or Data API session requests.
-- CI verifies this guard in a headless browser against the static preview server and checks that sign-in/OTP forms are absent and no requests are sent to Neon Auth or the Data API.
-- Source `src/agency.js` and static preview `agency-preview/agency.js` are byte-for-byte identical.
+## CI verification
 
-The public Render site is for product walkthrough only. It is not an authenticated staging origin and must not receive customer data.
+Merged feature-branch head: `dc682fd8769db989e43ebd59e5a92b7d36491e25`.
 
-### Protected Vercel preview
-
-Vercel SSO protection remains enabled. The latest deployment-history check found the UI and API previews on different commits:
-
-- UI project `sil-agency-ui-preview`: latest READY deployment record `dpl_3RaZ7hv45b5RvckBPzx2kdNJ6xDc`, branch `fix/sil-growth-workflow-render-guard`, commit `9beafc0599191c8452356caec9106e7077b5154d`.
-- API project `social-intelligence-lab-staging-api`: latest READY deployment record `dpl_ADfioFZTgxpUvEBMgQDyQtMr74NZ`, branch `feature/sil-data-engine-v1`, commit `4d4fb2f5bbf63c6b77292179dd37fcb81aff3714`.
-
-These are **not an aligned UI/API pair**. The current feature-branch tip has no matching Vercel UI/API deployment pair; its latest runtime/test-validated code commit is `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`. Vercel status contexts on the current branch report the team daily deployment API limit (`api-deployments-free-per-day`, retry in 24 hours). Do not retry repeatedly, switch projects/teams, or change billing to bypass this restriction.
-
-## Automated verification
-
-GitHub Actions run [#51819173354](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51819173354) passed on current head `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`:
+GitHub Actions runs [#51820933142](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51820933142) (push) and [#51820923261](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51820923261) (pull request) completed successfully:
 
 - 266/266 intelligence-engine tests passed.
 - 27/27 standalone monitoring-runner integration tests passed.
-- Secret-free Playwright public-preview browser regression passed, including the public Agency Desk origin guard.
-- JavaScript syntax checks and the synthetic demo passed.
+- Secret-free public-preview Playwright regression passed.
+- Application/API JavaScript syntax checks passed.
+- Synthetic demo passed.
 
-This validates code and synthetic/browser-local test paths. It does not establish a successful sign-in to Neon Auth, tenant-scoped database writes, cross-tenant isolation through real JWTs, or a customer pilot.
+Vercel status contexts for the attempted API and monitoring-runner rebuilds remain rate-limited. The UI deployment check succeeded. This does not invalidate the passing GitHub code tests or the already-verified stable API deployment; it does mean the separate runner has not been deployed from the latest merged commit.
 
-The protected staging browser workflow still skips credential-dependent checks when its dedicated staging secrets are absent. A skipped workflow is not an authenticated acceptance pass.
+## Remaining acceptance gates
 
-## Remaining release gates
+1. Use the stable protected Agency Desk origin and a dedicated non-production mailbox. Keep email verification enabled; do not put passwords or OTPs into chat, code or CI logs.
+2. Complete a real browser sign-up, email verification and sign-in.
+3. Create an organization/workspace, add a client and dataset, import a controlled aggregate CSV and read it back.
+4. Create a report brief, complete analyst review, generate a report and verify the Evidence Passport and version receipt bind to the same evidence snapshot.
+5. Use a second controlled test identity to verify cross-tenant reads/writes are denied; clean up test data through the approved lifecycle.
+6. Only after Gate 1 passes, use one customer-approved aggregate report to independently reconcile counts and calculations, measure the existing and SIL-assisted workflow, and record the buyer's actual willingness to continue.
 
-1. After Vercel's quota permits a deployment, deploy the current reviewed feature-branch tip to the protected UI and API Preview projects. Run/confirm CI for that tip, then verify both deployments resolve to the same commit, the UI origin is the configured trusted origin, and the frontend points to the `sil-data-engine-v1` Neon branch.
-2. Verify protected access in the browser. Keep email verification enabled and use a dedicated non-production mailbox/test identity. Do not put passwords or OTPs in chat, source code or CI logs.
-3. Complete the real browser workflow: sign up, verify email, sign in, create organization/workspace, add a client, create a dataset, import a controlled aggregate CSV, read it back, create a report brief, review it, generate the report and verify the Evidence Passport and version receipt.
-4. Use a second controlled test identity to verify cross-tenant reads and writes are denied. Clean up test data through the approved lifecycle.
-5. Run one customer-approved aggregate report pilot only after Gate 1 passes. Reconcile row counts and every calculation independently, verify zero invalid comparisons, time the complete existing and SIL-assisted workflows, and record the buyer's actual willingness to continue.
+**Pass condition:** browser-issued Neon JWTs create/read tenant-scoped data, cross-tenant access is denied, the report/review/Passport/receipt agree, and one buyer confirms a concrete decision benefit. CI, empty-database checks and API GET responses alone are insufficient.
 
 ## Explicit safety boundaries
 
-- Do not deploy this feature branch to Production or modify `main`.
-- Do not relax Neon Auth trusted origins, Data API CORS, SSO protection, RLS or email verification to make a test easier.
+- Do not deploy to Production or modify `main`.
+- Do not relax SSO, Neon Auth trusted origins, Data API CORS, email verification or RLS to make testing easier.
 - Do not upload raw posts, comments, private messages, handles, credentials or unnecessary personal data.
-- Do not enable the Mastodon source, scheduled collection or the monitoring bridge as part of this manual-first gate.
-- Do not claim source authenticity, causal business impact, ROI, compliance certification or complete erasure without separate evidence.
-- No automatic purge or backup/object-storage erasure is implemented by the lifecycle migrations; deletion remains an operator-reviewed process.
+- Do not enable the Mastodon or Bluesky source, scheduled feed collection or monitoring bridge during the first manual-first pilot.
+- Do not claim source authenticity, causal impact, ROI, compliance certification or complete erasure without independent evidence.
+- Automatic purge and backup/object-storage erasure are not implemented; deletion remains operator-reviewed.
