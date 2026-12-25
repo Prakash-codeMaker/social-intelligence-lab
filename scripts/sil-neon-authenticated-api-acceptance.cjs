@@ -171,8 +171,8 @@ async function waitForOtp(mailbox, afterMs) {
       signal: AbortSignal.timeout(35000)
     }, [200, 408]);
     if (response.status === 408) continue;
-    if (body && typeof body.code === "string" && /^\\d{4,10}$/.test(body.code)) return body.code;
-    if (body && typeof body.otp === "string" && /^\\d{4,10}$/.test(body.otp)) return body.otp;
+    if (body && typeof body.code === "string" && /^[0-9]{4,10}$/.test(body.code)) return body.code;
+    if (body && typeof body.otp === "string" && /^[0-9]{4,10}$/.test(body.otp)) return body.otp;
     if (body && body.verifyLink) {
       throw new Error("Neon sent a verification link rather than an OTP; this acceptance flow expects the configured email OTP mode.");
     }
