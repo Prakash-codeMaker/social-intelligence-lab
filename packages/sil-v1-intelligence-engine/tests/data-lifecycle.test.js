@@ -166,7 +166,8 @@ test("Agency Desk applies future-import expiry and excludes expired rows from re
   const importPayload = agency.slice(importStart, importEnd);
   assert.doesNotMatch(importPayload, /retention_expires_at\\s*:/);
   assert.doesNotMatch(importPayload, /created_at\\s*:/);
-  assert.match(agency, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),persistedRetentionExpiresAt\)/);
+  assert.match(agency, /applyRetentionExpiry\(prepared,persistedRetentionExpiresAt\)/);
+  assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
   assert.match(agency, /excludeExpiredObservations\(page,reportReadAt\)/);
   assert.match(agency, /expiredRowsExcluded\+=activePage\.expiredRowsExcluded/);
   assert.match(agency, /Expired observations excluded from this review/);
@@ -286,8 +287,9 @@ test("Agency Desk uses the database-returned import expiry for every observation
   assert.match(block, /String\(importRow\.retention_expires_at\|\|""\)/);
   assert.match(block, /Date\.parse\(persistedRetentionExpiresAt\)/);
   assert.doesNotMatch(block, /persistedExpiry\.toISOString\(\)/);
-  assert.match(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),persistedRetentionExpiresAt\)/);
-  assert.doesNotMatch(block, /applyRetentionExpiry\(prepared\.slice\(i,i\+100\),retentionExpiresAt\)/);
+  assert.match(block, /applyRetentionExpiry\(prepared,persistedRetentionExpiresAt\)/);
+  assert.match(block, /neon\.rpc\("complete_dataset_import"/);
+  assert.doesNotMatch(block, /neon\.from\("dataset_records"\)\.insert\(/);
 });
 
 test("report and import surfaces fail closed on incomplete batches and use the atomic completion RPC", async () => {
