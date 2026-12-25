@@ -192,3 +192,17 @@ A credential-free local route has been added on branch `feature/sil-local-auth-a
 - The workflow no longer depends on the five stored GitHub Actions secrets for the authenticated browser run. CI runs the offline JWT verifier tests and syntax-checks the local runner. The actual headed browser journey remains an operator-run local acceptance step.
 
 **Current status:** implementation and offline tests are committed to the isolated feature branch; the real headed browser run has not yet been performed. The staging database and production/main were not modified for this implementation. The runner creates explicitly synthetic records under a disposable Identity A account and does not automatically delete that account or its tenant data. Preserve this limitation and complete cleanup through the approved staging operator procedure after a successful run.
+
+
+## Automated real Neon Auth/Data API acceptance — 2026-12-25
+
+A no-browser alternative has been added in scripts/sil-neon-authenticated-api-acceptance.cjs and wired into the SIL CI workflow:
+
+- It signs up two disposable staging users through the actual Neon Managed Better Auth endpoint, receives their real email-verification OTPs in randomly generated Mail.tm mailboxes, submits those OTPs, and signs in with test passwords generated in memory.
+- It obtains the session JWT through Managed Better Auth /get-session and validates the signature and time/issuer claims against the isolated branch's Neon JWKS.
+- It uses those JWTs against the live Data API to create independent tenants, complete an atomic one-row synthetic import, read back the import/record/report state, and assert that user B cannot read or write user A's tenant.
+- It does not turn off email verification, add trusted origins, require a Vercel SSO bypass, or use GitHub/Neon secrets. The request Origin is the already trusted Agency Desk origin.
+- Tenant records and temporary mailboxes are deleted in a finally cleanup path. The two generated Neon Auth user accounts remain for explicit cleanup via Neon user management; their subject IDs are included in the short-lived private Actions artifact.
+- Existing public-preview Playwright regression remains separate. This API test does not claim the Agency Desk browser UI was exercised.
+
+**Status:** implementation committed to feature/sil-local-auth-acceptance; actual CI run pending. This is a genuine Auth/Data API integration path, not a synthetic JWT-claims simulation. The synthetic-only fixture is not client-deliverable evidence.
