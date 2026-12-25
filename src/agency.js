@@ -2346,6 +2346,85 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const reportTypeLabels={brand_performance:"Brand performance",competitor_intelligence:"Competitor intelligence",category_trends:"Category trends",creator_benchmark:"Creator benchmark",custom_research:"Custom research"};
   const reportTypeLabel=reportTypeLabels[report.report_type]||String(report.report_type||"custom_research").replaceAll("_"," ");
   const reportingWindow=config.report_period_start&&config.report_period_end?formatDate(config.report_period_start)+" → "+formatDate(config.report_period_end):"Not specified in the brief";
+  const growthObjectiveOptions=[
+    ["increase_qualified_leads","Increase qualified leads"],["improve_conversion","Improve conversion rate"],
+    ["increase_orders","Increase orders or purchases"],["reduce_acquisition_cost","Reduce acquisition cost"],
+    ["improve_retention","Improve customer retention"],["improve_discovery","Improve relevant brand discovery"],
+    ["other","Other / exploratory"]
+  ].map(([value,label])=>'<option value="'+value+'" '+(growthPlan?.objective===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthUnitOptions=[["count","Count"],["percent","Percent (%)"],["currency","INR (₹)"]]
+    .map(([value,label])=>'<option value="'+value+'" '+((growthPlan?.unit||"count")===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthDirectionOptions=[["increase","Increase is better"],["decrease","Decrease is better"],["monitor","Monitor without a better/worse judgement"]]
+    .map(([value,label])=>'<option value="'+value+'" '+((growthPlan?.direction||"increase")===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthStatusOptions=[["proposed","Proposed"],["in_progress","In progress"],["completed","Completed"],["not_run","Not run"]]
+    .map(([value,label])=>'<option value="'+value+'" '+((growthPlan?.status||"proposed")===value?"selected":"")+'>'+label+'</option>').join("");
+  const growthPlanHistory=growthPlanEvents.slice(0,4).map((event,index)=>{
+    const meta=event.metadata||{},plan=meta.plan||{};
+    const current=meta.dataset_snapshot_sha256===snapshotHash&&meta.dataset_id===dataset.dataset_id;
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(plan.metric||"Growth plan")+' · '+esc(String(plan.status||"saved").replaceAll("_"," "))+'</strong><small>'+formatDate(event.occurred_at)+' · '+esc(plan.action||"No action description")+'</small><small>Evidence snapshot '+(current?"matches current dataset":"differs from current dataset")+'</small></div><span class="ag-pill '+(index===0&&current?"":"warn")+'">'+(index===0&&current?"CURRENT":"HISTORY")+'</span></div>';
+  }).join("");
+  const growthPlanHtml = 
+    "<div class=\"ag-section-card ag-growth-plan-section\">" +
+    "<div class=\"ag-section-title\"><div><h4>Growth brief & owned action</h4><small>Connect the client objective to this report's exact evidence snapshot.</small></div><span class=\"ag-pill " +
+    (growthPlanCurrent?"":"warn") +
+    "\">" +
+    (growthPlanCurrent?"CURRENT PLAN":growthPlan?"REVIEW PLAN":"PLAN NEEDED") +
+    "</span></div>" +
+    (growthPlan&&!growthPlanCurrent?'<div class="ag-preflight-alert review"><b>Evidence changed since this plan was saved.</b><span>Recheck the finding and save a new plan against the current report and dataset snapshot before recording a linked outcome.</span></div>':"") +
+    "<p class=\"ag-help\">The analyst supplies the interpretation and proposed action. SIL records the plan and its evidence snapshot; it does not independently prove permissions, source authenticity, causality or expected revenue impact.</p>" +
+    "<form id=\"growthPlanForm\" class=\"ag-form\"><input type=\"hidden\" name=\"report_id\" value=\"" +
+    (esc(report.report_id)) +
+    "\">" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Business objective<select name=\"objective\" class=\"ag-select\" required>" +
+    (growthObjectiveOptions) +
+    "</select></label><label class=\"ag-field\">Primary KPI<input name=\"metric\" required maxlength=\"120\" value=\"" +
+    (esc(growthPlan?.metric||"")) +
+    "\" placeholder=\"e.g. Qualified enquiries\"></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">KPI unit<select name=\"unit\" class=\"ag-select\" required>" +
+    (growthUnitOptions) +
+    "</select></label><label class=\"ag-field\">Desired direction<select name=\"direction\" class=\"ag-select\" required>" +
+    (growthDirectionOptions) +
+    "</select></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Baseline value<input name=\"baseline\" type=\"number\" min=\"0\" step=\"any\" required value=\"" +
+    (esc(growthPlan?.baseline??"")) +
+    "\" placeholder=\"Measured baseline\"></label><label class=\"ag-field\">Target value<input name=\"target\" type=\"number\" min=\"0\" step=\"any\" value=\"" +
+    (esc(growthPlan?.target??"")) +
+    "\" placeholder=\"Optional target\"></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Baseline period start<input name=\"period_start\" type=\"date\" value=\"" +
+    (esc(growthPlan?.baselinePeriodStart||config.report_period_start||"")) +
+    "\"></label><label class=\"ag-field\">Baseline period end<input name=\"period_end\" type=\"date\" value=\"" +
+    (esc(growthPlan?.baselinePeriodEnd||config.report_period_end||"")) +
+    "\"></label></div>" +
+    "<label class=\"ag-field\">What does the dataset show?<textarea name=\"evidence_observation\" rows=\"2\" required minlength=\"10\" maxlength=\"1600\" placeholder=\"Describe the measured observation from this report's dataset.\">" +
+    (esc(growthPlan?.evidenceObservation||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Why might it matter?<textarea name=\"evidence_interpretation\" rows=\"2\" required minlength=\"10\" maxlength=\"1200\" placeholder=\"Separate the analyst's interpretation from the measured observation.\">" +
+    (esc(growthPlan?.evidenceInterpretation||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Limitations and alternative explanations<textarea name=\"evidence_limitations\" rows=\"2\" required minlength=\"10\" maxlength=\"1200\" placeholder=\"Record source, sampling, seasonality, tracking or other limitations.\">" +
+    (esc(growthPlan?.evidenceLimitations||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Recommended next action<textarea name=\"action\" rows=\"2\" required minlength=\"10\" maxlength=\"1200\" placeholder=\"What exactly should the team change or test?\">" +
+    (esc(growthPlan?.action||"")) +
+    "</textarea></label>" +
+    "<label class=\"ag-field\">Hypothesis<textarea name=\"hypothesis\" rows=\"2\" required minlength=\"10\" maxlength=\"1000\" placeholder=\"We believe this action may move the KPI because…\">" +
+    (esc(growthPlan?.hypothesis||"")) +
+    "</textarea></label>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Owner role or team<input name=\"owner\" required maxlength=\"120\" value=\"" +
+    (esc(growthPlan?.owner||"")) +
+    "\" placeholder=\"e.g. Growth team\"></label><label class=\"ag-field\">Action status<select name=\"status\" class=\"ag-select\" required>" +
+    (growthStatusOptions) +
+    "</select></label></div>" +
+    "<div class=\"ag-form-row\"><label class=\"ag-field\">Action due date<input name=\"due_date\" type=\"date\" value=\"" +
+    (esc(growthPlan?.dueDate||"")) +
+    "\"></label><label class=\"ag-field\">Outcome review date<input name=\"review_date\" type=\"date\" value=\"" +
+    (esc(growthPlan?.reviewDate||"")) +
+    "\"></label></div>" +
+    "<div class=\"ag-form-actions\"><span class=\"ag-help\">Saving appends a workspace audit event bound to the current dataset snapshot. Saving does not approve or execute the action.</span><button class=\"ag-button ag-button-primary\" type=\"submit\">Save growth plan →</button></div></form>" +
+    "<div class=\"ag-activity\">" +
+    (growthPlanHistory||empty("No growth plan yet","Save the objective, evidence notes, recommended action, owner and review date to start an auditable decision loop.")) +
+    "</div></div>";
+
   const reportContextHtml='<div class="ag-report-context-strip">'
     +'<div><small>REPORT TYPE</small><b>'+esc(reportTypeLabel)+'</b></div>'
     +'<div><small>REPORTING WINDOW</small><b>'+esc(reportingWindow)+'</b></div>'
