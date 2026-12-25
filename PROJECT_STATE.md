@@ -84,6 +84,23 @@ These are implementation capabilities, not proof that every path is live in a cu
 - Post-merge GitHub Actions runs #51810903705 and #51810898814 completed successfully, including unit/integration tests, secret-free Playwright preview regression, syntax checks and the synthetic demo.
 - Protected staging browser run #51810898874 completed with a successful workflow result, but its credential-dependent Playwright steps were **skipped** because `STAGING_USER` and `STAGING_PASSWORD` were not configured. This is not an authenticated staging acceptance pass.
 
+### Import completeness and atomic evidence update — 25 December 2026
+
+The latest evidence-integrity work is on this feature branch and is also synchronized to the Agency Desk static-preview copies:
+
+- Report and monitoring row retrieval now reads the dataset's bounded import registry and includes only observation rows whose `import_id` resolves to an import batch with `import_status = 'completed'`.
+- Rows attached to queued, failed, unknown or missing imports are excluded from report evidence. Pending/unknown imports, orphan records or a truncated import registry make the snapshot incomplete and block analyst approval and client report delivery.
+- Failed-batch rows remain available for audit and duplicate detection. If a new import collides with records attached to a failed/incomplete batch, the importer stops and tells the operator to use a clean dataset or arrange explicit reconciliation; it does not silently count those rows as valid completed imports.
+- New observations and their import's `completed` transition now use `sil.complete_dataset_import(uuid, jsonb)` in one PostgreSQL transaction. The RPC is `SECURITY INVOKER`, locks and validates the queued import, checks the authenticated creator and workspace edit permission, inserts the normalized observations and updates the import state atomically.
+- The atomic RPC is executable by `authenticated` and not `anonymous`. It preserves RLS and the existing database import-retention enforcement. The browser importer no longer inserts dataset records in separate 100-row calls.
+- Review snapshots use `sil/report-review-snapshot/v2` and include a SHA-256 digest of the sorted import-ID/status registry. Analyst review metadata, Evidence Passport and private report-version receipts preserve the import diagnostics. A batch status or registry change therefore invalidates the prior approval digest.
+- Migration source: `packages/sil-v1-intelligence-engine/migrations/20261225_atomic_dataset_import.sql`.
+- The migration/function has been applied to both isolated Neon staging branches: `sil-agency-desk-pilot` and `sil-data-engine-v1`. Read-only checks confirm all 14 application tables retain RLS enabled and forced; the two staging databases contain no customer/test organization, workspace, client, dataset, import, observation, saved report or audit event rows.
+- CI run [#51817441041](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51817441041) passed on code commit `05133538b9b5443d8c9ab8148ae6bede6e031e18`: **264/264 engine tests**, **27/27 standalone runner tests**, secret-free public-preview browser regression, syntax checks and the synthetic demo. Later changes up to the current branch tip are documentation-only.
+- PR #12 remains open and targets `pilot/sil-agency-desk-isolated`; this work has not been merged into that base branch or production.
+
+These checks prove the code and database migration paths using isolated schema inspection and synthetic tests. They do not prove that a real authenticated Neon browser session can perform the full workflow. The live sign-up/verify/sign-in, tenant-scoped write/read, cross-tenant denial and real report acceptance gates remain **not passed**. Do not invite a customer or claim the pilot is live until those browser checks pass on an aligned protected deployment.
+
 ### Isolated Neon feature branch
 
 The reviewed database is the `sil-data-engine-v1` branch in the `social-intelligence-lab-staging` Neon project. It is separate from production.
