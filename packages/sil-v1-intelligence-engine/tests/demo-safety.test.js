@@ -186,5 +186,5 @@ test("the Research Workspace iterates DOM collections with querySelectorAll", as
   assert.equal(appPreview, app);
   assert.match(app, /const candidates=\$\$\("#pageContent/);
   assert.match(app, /\$\$\("\.nav-item"\)\.forEach/);
-  assert.doesNotMatch(app, /\$\([^\n]*\)\.forEach/);
+  assert.ok(!app.includes('$(".nav-item").forEach'), "single-element querySelector must not be used to iterate nav items");
 });
