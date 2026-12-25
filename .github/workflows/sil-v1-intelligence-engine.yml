@@ -50,6 +50,12 @@ jobs:
       - name: Install standalone runner dependencies
         working-directory: monitoring-runner
         run: npm install --no-audit --no-fund
+      - name: Install Research API dependencies
+        working-directory: research-api/src
+        run: npm install --no-audit --no-fund
+      - name: Verify private schedule handler module
+        working-directory: research-api/src
+        run: node -e "import('./api/staging-feed-refresh.js').then(() => console.log('private schedule handler loaded'))"
       - name: Run standalone runner integration tests
         working-directory: monitoring-runner
         run: npm test
@@ -70,6 +76,7 @@ jobs:
           node --check research-api/src/api/ingest.js
           node --check research-api/src/api/feeds-status.js
           node --check research-api/src/api/decision-brief.js
+          node --check research-api/src/api/staging-feed-refresh.js
           node --check research-api/src/lib/decision-brief.js
           node --check research-api/src/lib/data-quality.js
           node --check research-api/src/lib/feed-engine.js
