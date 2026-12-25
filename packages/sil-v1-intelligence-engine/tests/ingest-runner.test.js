@@ -294,6 +294,7 @@ test("duplicate scheduled execution skips collection when the idempotent run ins
     source: validBlueskySource(),
     store,
     runId,
+    skipIfAlreadyExists: true,
     collect: async () => { collected++; return aggregateBatch; },
     now: new Date("2026-12-25T12:00:00.000Z"),
   });
