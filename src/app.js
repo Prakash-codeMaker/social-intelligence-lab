@@ -52,7 +52,14 @@
 
   function setNotice(){
     const el=$("#statusNotice"), text=$("#statusNoticeText");
-    if(state.errors.length){el.className="notice-strip warning";text.textContent=state.errors.join(" · ");return;}
+    if(state.errors.length){
+      el.className="notice-strip warning";
+      const allUnavailable=!state.snapshot&&!state.brief&&!state.feeds;
+      text.textContent=allUnavailable
+        ?"Research API unavailable in this preview. No historical or live values are being displayed."
+        :state.errors.join(" · ");
+      return;
+    }
     const obs=n(state.brief?.observation_count), feeds=Array.isArray(state.feeds?.sources)?state.feeds.sources:[];
     const held=feeds.filter(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
     const enabled=feeds.filter(s=>s.enabled);
@@ -72,7 +79,8 @@
     const feeds=Array.isArray(state.feeds?.sources)?state.feeds.sources:[];
     const policyHold=feeds.some(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
     const enabled=feeds.some(s=>s.enabled);
-    const label=state.errors.length?"DATA CHECK":obs>0?"LIVE DATA":policyHold?"COLLECTION ON HOLD":enabled?"NO LIVE DATA":"COLLECTORS OFF";
+    const allUnavailable=!state.snapshot&&!state.brief&&!state.feeds&&state.errors.length>0;
+    const label=allUnavailable?"API UNAVAILABLE":state.errors.length?"DATA CHECK":obs>0?"LIVE DATA":policyHold?"COLLECTION ON HOLD":enabled?"NO LIVE DATA":"COLLECTORS OFF";
     p.className="live-pill"+(state.errors.length||policyHold&&obs===0?" offline":obs===0?" loading":"");
     p.innerHTML='<span class="tiny-pulse"></span><span>'+label+'</span>';
     $("#footerUpdated").textContent="Last refresh "+(state.lastRefresh?state.lastRefresh.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"—");
@@ -238,12 +246,34 @@
     const existing=$("#searchNoResults");if(existing)existing.remove();
     if(q&&visible===0){const note=document.createElement("div");note.id="searchNoResults";note.className="empty-card";note.innerHTML='<div class="empty-icon">⌕</div><h3>No matching research found</h3><p>Try a platform name, metric, source or topic.</p>';$("#pageContent").appendChild(note);}
   }
+  function researchApiUnavailable(){
+    const details=state.errors.length
+      ?'<ul class="api-unavailable-errors">'+state.errors.map(error=>'<li>'+esc(error)+'</li>').join("")+'</ul>'
+      :'<p>No verified response was received from the research service.</p>';
+    return '<section class="api-unavailable">'+
+      '<div class="api-unavailable-hero">'+
+        '<div class="api-unavailable-top"><span class="api-unavailable-kicker">RESEARCH WORKSPACE / PREVIEW STATUS</span><span class="api-unavailable-pill"><i></i> API UNAVAILABLE</span></div>'+
+        '<h1>Research data is not connected in this preview.</h1>'+
+        '<p>This preview is serving the frontend, but it has not received a verified research snapshot or feed-status response. We are not substituting zeros, synthetic numbers or unverified claims.</p>'+
+      '</div>'+
+      '<div class="api-unavailable-grid">'+
+        '<article><span>01 / HISTORICAL SNAPSHOT</span><strong>Not loaded</strong><small>No verified dataset was received.</small></article>'+
+        '<article><span>02 / DECISION BRIEF</span><strong>Not loaded</strong><small>No qualified live insights are available.</small></article>'+
+        '<article><span>03 / FEED STATUS</span><strong>Not loaded</strong><small>Collector health cannot be verified.</small></article>'+
+      '</div>'+
+      '<div class="api-unavailable-explainer"><div><span class="eyebrow">NO UNVERIFIED NUMBERS</span><h2>The workspace will stay honest until its data connection is available.</h2><p>You can still inspect the product workflow with the clearly-labelled fictional sample, or validate your own export locally without uploading it.</p></div><div class="api-unavailable-actions"><button class="btn primary" data-action="refresh">Retry the connection ↻</button><a class="btn ghost" href="/demo.html">Explore the fictional sample ↗</a><a class="btn ghost" href="/csv-preflight.html">Run the CSV readiness audit ↗</a></div></div>'+
+      '<details class="api-unavailable-details"><summary>Technical diagnostics</summary>'+details+'</details>'+
+    '</section>';
+  }
   function renderAll(){
     updateHeader();
     const root=$("#pageContent");
     const renderers={overview,signals:signalsPage,communities,sources,watchlist,methodology};
-    root.innerHTML=(renderers[state.view]||overview)();
-    $$(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.view===state.view));
+    const allUnavailable=!state.snapshot&&!state.brief&&!state.feeds&&state.errors.length>0;
+    root.innerHTML=allUnavailable&&state.view!=="methodology"
+      ?researchApiUnavailable()
+      :(renderers[state.view]||overview)();
+    $(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.view===state.view));
     filterCurrentView();
   }
   function csvEscape(v){const s=String(v??"");return '"'+s.replace(/"/g,'""')+'"';}

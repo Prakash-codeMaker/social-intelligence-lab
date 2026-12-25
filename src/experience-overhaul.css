@@ -1312,3 +1312,40 @@ html body#top .closing-panel h2 em{color:var(--clarity-blue)!important}
 html body#top .closing-link{color:var(--clarity-blue)!important;font-weight:800!important}
 html body#top .site-footer .footer-brand .brand-copy strong{color:#fff!important}
 html body#top .site-footer .footer-brand .brand-copy small{color:#c2cede!important}
+
+
+/* RESEARCH API FALLBACK — replace misleading zero states with an explicit, usable status screen. */
+html body:has(.app-shell) .api-unavailable{display:grid;gap:17px;max-width:1320px;margin:4px auto 28px}
+html body:has(.app-shell) .api-unavailable-hero{padding:clamp(24px,4vw,42px);border:1px solid #263b5a;border-radius:22px;background:radial-gradient(ellipse at 88% 0,rgba(49,88,213,.3),transparent 38%),linear-gradient(125deg,#102039,#1a3555);color:#fff;box-shadow:0 24px 58px rgba(20,36,58,.15)}
+html body:has(.app-shell) .api-unavailable-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:28px}
+html body:has(.app-shell) .api-unavailable-kicker{color:#aee9dc;font:800 9px "DM Mono",monospace;letter-spacing:.13em}
+html body:has(.app-shell) .api-unavailable-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:rgba(255,255,255,.08);color:#ffdfaa;font:800 9px "DM Mono",monospace;letter-spacing:.08em}
+html body:has(.app-shell) .api-unavailable-pill i{width:7px;height:7px;border-radius:50%;background:#f0b95e;box-shadow:0 0 0 4px rgba(240,185,94,.15)}
+html body:has(.app-shell) .api-unavailable-hero h1{max-width:780px;margin:0 0 12px;color:#fff!important;font-size:clamp(32px,4.3vw,54px)!important;line-height:1.04!important;letter-spacing:-.06em!important}
+html body:has(.app-shell) .api-unavailable-hero>p{max-width:780px;margin:0;color:#d5e0ee!important;font-size:14px;line-height:1.8}
+html body:has(.app-shell) .api-unavailable-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+html body:has(.app-shell) .api-unavailable-grid article{display:grid;gap:7px;min-width:0;padding:17px;border:1px solid var(--clarity-line);border-radius:15px;background:#fff;box-shadow:var(--clarity-shadow)}
+html body:has(.app-shell) .api-unavailable-grid article>span{color:#52637b;font:800 8px "DM Mono",monospace;letter-spacing:.09em}
+html body:has(.app-shell) .api-unavailable-grid article strong{color:var(--clarity-ink);font:700 19px "Space Grotesk",sans-serif}
+html body:has(.app-shell) .api-unavailable-grid article small{color:#52637b;font-size:11px;line-height:1.6}
+html body:has(.app-shell) .api-unavailable-explainer{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(230px,.85fr);align-items:center;gap:22px;padding:22px;border:1px solid var(--clarity-line);border-radius:17px;background:#fff;box-shadow:var(--clarity-shadow)}
+html body:has(.app-shell) .api-unavailable-explainer h2{max-width:690px;margin:8px 0;color:var(--clarity-ink)!important;font:700 clamp(22px,3vw,31px)/1.12 "Space Grotesk",sans-serif!important}
+html body:has(.app-shell) .api-unavailable-explainer p{max-width:700px;margin:0;color:#52637b!important;font-size:12px;line-height:1.75}
+html body:has(.app-shell) .api-unavailable-actions{display:grid;gap:9px;align-content:center}
+html body:has(.app-shell) .api-unavailable-actions .btn{display:flex;justify-content:center;align-items:center;min-height:42px;padding:11px 14px;border-radius:10px;text-align:center;text-decoration:none;font-size:10px;font-weight:800}
+html body:has(.app-shell) .api-unavailable-actions .btn.primary{background:var(--clarity-blue)!important;border:1px solid var(--clarity-blue)!important;color:#fff!important}
+html body:has(.app-shell) .api-unavailable-actions .btn.ghost{background:#fff!important;border:1px solid var(--clarity-line-strong)!important;color:var(--clarity-ink)!important}
+html body:has(.app-shell) .api-unavailable-details{padding:15px 17px;border:1px solid var(--clarity-line);border-radius:13px;background:#f8fafe;color:var(--clarity-ink)}
+html body:has(.app-shell) .api-unavailable-details summary{cursor:pointer;color:#425570;font-size:11px;font-weight:800}
+html body:has(.app-shell) .api-unavailable-errors{display:grid;gap:5px;margin:12px 0 0;padding-left:18px;color:#586a82;font:11px/1.6 "DM Mono",monospace;overflow-wrap:anywhere}
+html body.agency-body .studio-view-head .studio-view-title{display:block;margin:8px 0 4px;color:#f3f6fb!important;font:680 21px/1.1 "Space Grotesk",Manrope,sans-serif;letter-spacing:-.045em}
+@media(max-width:900px){html body:has(.app-shell) .api-unavailable-explainer{grid-template-columns:1fr}}
+@media(max-width:640px){
+ html body:has(.app-shell) .api-unavailable{gap:12px}
+ html body:has(.app-shell) .api-unavailable-hero{padding:20px 17px;border-radius:17px}
+ html body:has(.app-shell) .api-unavailable-top{margin-bottom:20px}
+ html body:has(.app-shell) .api-unavailable-grid{grid-template-columns:1fr}
+ html body:has(.app-shell) .api-unavailable-explainer{padding:17px}
+ html body:has(.app-shell) .api-unavailable-actions .btn{width:100%}
+ html body.agency-body .studio-view-head .studio-view-title{font-size:17px}
+}
