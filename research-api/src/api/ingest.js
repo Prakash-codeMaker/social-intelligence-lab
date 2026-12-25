@@ -51,10 +51,23 @@ export function createIngestHandler({
     }
 
     const isPreview = env.VERCEL_ENV === "preview";
+    const wantsScheduled = req.method === "GET" && req.query?.mode === "scheduled";
+    const stagingScheduleEnabled = wantsScheduled &&
+      isPreview &&
+      env.SIL_ENABLE_STAGING_SCHEDULE === "true";
     const wantsMock = (
       (req.method === "POST" && req.body?.mode === "mock") ||
       (req.method === "GET" && req.query?.mode === "mock")
     );
+
+    // The schedule exists on all Vercel environments, but is deliberately a
+    // no-op outside Preview. It can never activate live ingestion in Production.
+    if (wantsScheduled && !isPreview) {
+      return res.status(204).json({ status: "skipped", reason: "Staging schedule is Preview-only." });
+    }
+    if (wantsScheduled && !stagingScheduleEnabled) {
+      return res.status(403).json({ error: "Staging scheduled ingestion is not enabled for this Preview branch." });
+    }
     // Vercel's project-level SSO protects the Preview deployment. This GET path
     // exists only so an authenticated Vercel operator can trigger a synthetic run
     // through the protected preview-fetch interface, which cannot send headers.
@@ -71,8 +84,8 @@ export function createIngestHandler({
       return res.status(401).json({ error: "Unauthorized" });
     }
 
-    if (isPreview && !wantsMock) {
-      return res.status(403).json({ error: "Preview ingestion is restricted to authenticated mock mode." });
+    if (isPreview && !wantsMock && !stagingScheduleEnabled) {
+      return res.status(403).json({ error: "Preview ingestion is restricted to authenticated mock mode or explicitly enabled staging schedules." });
     }
     if (wantsMock && (!isPreview || env.INGEST_MOCK_MODE !== "true")) {
       return res.status(403).json({ error: "Mock ingestion is not enabled for this environment." });
@@ -81,6 +94,19 @@ export function createIngestHandler({
     const databaseUrl = env.FEED_DATABASE_URL || env.DATABASE_WRITE_URL;
     if (!databaseUrl) {
       return res.status(503).json({ error: "Feed writer database is not configured" });
+    }
+    if (stagingScheduleEnabled) {
+      let databaseHost = null;
+      try {
+        const parsed = new URL(databaseUrl);
+        if (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") {
+          databaseHost = parsed.hostname.toLowerCase();
+        }
+      } catch { /* Fail closed below when the configured URL cannot be parsed. */ }
+      const pinnedHost = String(env.STAGING_DATABASE_HOST || "").trim().toLowerCase();
+      if (!pinnedHost || !databaseHost || databaseHost !== pinnedHost) {
+        return res.status(503).json({ error: "Scheduled ingestion requires an exact staging database host pin." });
+      }
     }
 
     try {
