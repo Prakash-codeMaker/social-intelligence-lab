@@ -25,10 +25,14 @@ const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
 const MONITORING_BRIDGE_URL = "https://sil-monitoring-staging-runner.vercel.app/api/monitoring-bridge";
 const MONITORING_BRIDGE_ENABLED = false;
-const neon = createClient({
+// Neon Auth and the Data API trust only the protected Agency Desk Preview origin.
+// Public static previews must remain read-only and must not even attempt a session lookup.
+const AUTHORIZED_AGENCY_ORIGIN = "https://sil-agency-ui-preview.vercel.app";
+const AUTH_ORIGIN_ALLOWED = window.location.origin === AUTHORIZED_AGENCY_ORIGIN;
+const neon = AUTH_ORIGIN_ALLOWED ? createClient({
   auth: { url: AUTH_URL },
   dataApi: { url: DATA_API_URL, options: { db: { schema: "sil" } } }
-});
+}) : null;
 
 const state = {
   user: null, organization: null, workspace: null, organizations: [], workspaces: [],
@@ -3160,12 +3164,40 @@ $("signOutButton").addEventListener("click",async()=>{
   try{await neon.auth.signOut();state.user=null;state.organization=null;state.workspace=null;state.sessionToken="";state.monitoringBridgeRequest=null;showSection("auth");$("authForm").hidden=false;$("otpForm").hidden=true;toast("Signed out.");}
   catch(error){toast(error.message||"Sign out failed.",true);}
 });
-(async()=>{
-  try {
-    $("authForm").hidden=false;$("otpForm").hidden=true;renderAuthMode();
-    await refreshSession();
-  } catch(error) {
-    showSection("auth");
-    toast(error.message||"Could not connect to the account service.",true);
+if (!AUTH_ORIGIN_ALLOWED) {
+  const panel = $("authScreen");
+  if (panel) {
+    panel.innerHTML = `
+      <div class="ag-auth-intro">
+        <div class="ag-kicker">PUBLIC STATIC PREVIEW</div>
+        <h2>Explore the workflow. <span>Keep live workspaces protected.</span></h2>
+        <p>This public preview is separate from the authenticated pilot. Account creation, sign-in, workspace reads and customer-data writes are disabled on this origin.</p>
+        <div class="ag-value-list">
+          <div><b>01</b><span>Explore the product demo and fictional sample reports</span></div>
+          <div><b>02</b><span>Try browser-local tools with non-confidential test information</span></div>
+          <div><b>03</b><span>Keep customer work inside the protected Agency Desk</span></div>
+        </div>
+      </div>
+      <div class="ag-panel ag-auth-panel" id="publicPreviewOnly" role="status">
+        <div class="ag-panel-heading">
+          <div><span class="ag-kicker">READ-ONLY PREVIEW</span><h3>Workspace access is disabled here.</h3></div>
+          <span class="ag-panel-mark">↗</span>
+        </div>
+        <p class="ag-auth-foot">This host does not contact Neon Auth or the customer Data API. Use only fictional or non-confidential information on this public site.</p>
+        <a class="ag-button ag-button-primary ag-button-full" href="https://sil-agency-ui-preview.vercel.app/agency.html">Open the protected Agency Desk <span aria-hidden="true">↗</span></a>
+        <div class="ag-beta-note"><span>i</span><p>Invited pilot users must sign in on the protected Agency Desk origin. No customer data is stored or accessed from this static preview.</p></div>
+      </div>`;
   }
-})();
+  $("signOutButton").hidden = true;
+  showSection("auth");
+} else {
+  (async()=>{
+    try {
+      $("authForm").hidden=false;$("otpForm").hidden=true;renderAuthMode();
+      await refreshSession();
+    } catch(error) {
+      showSection("auth");
+      toast(error.message||"Could not connect to the account service.",true);
+    }
+  })();
+}
