@@ -23,5 +23,21 @@
       "path": "/api/ingest",
       "schedule": "30 3 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "staging-feed-refresh": {
+      "schedule": "0 */6 * * *",
+      "timezone": "Asia/Kolkata",
+      "function": "src/api/staging-feed-refresh"
+    }
+  },
+  "functions": {
+    "src/api/staging-feed-refresh.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  }
 }

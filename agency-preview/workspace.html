@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ed">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="description" content="Research workspace for source-governed social intelligence, trend analysis and evidence-led decisions.">
+  <title>Research Workspace · Social Intelligence Lab</title>
+  <link rel="canonical" href="https://social-intelligence-lab.vercel.app/workspace.html">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/research-premium.css">
+  <link rel="stylesheet" href="/experience-overhaul.css">
+  <link rel="stylesheet" href="/research-onboarding.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Social Intelligence Lab home" data-view-link="overview">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>SOCIAL INTELLIGENCE</strong><small>RESEARCH WORKSPACE</small></span>
+      </a>
+      <div class="workspace-switcher">
+        <span class="workspace-icon">SI</span>
+        <span><strong>Research workspace</strong><small>Private analysis</small></span>
+        <span class="switch-chevron">⌄</span>
+      </div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-view="overview" title="Overview"><span class="nav-icon">◫</span><span>Overview</span><kbd>1</kbd></button>
+        <button class="nav-item" data-view="signals" title="Intelligence cards"><span class="nav-icon">⌁</span><span>Intelligence cards</span><span class="nav-count" id="navSignalCount">0</span></button>
+        <button class="nav-item" data-view="communities" title="Trend explorer"><span class="nav-icon">◉</span><span>Trend explorer</span></button>
+        <button class="nav-item" data-view="sources" title="Sources & data"><span class="nav-icon">⌘</span><span>Sources &amp; data</span></button>
+        <button class="nav-item" data-view="watchlist" title="Watch rules"><span class="nav-icon">♧</span><span>Watch rules</span></button>
+      </nav>
+      <div class="nav-label nav-label-spaced">GOVERNANCE</div>
+      <nav class="main-nav">
+        <button class="nav-item" data-view="methodology" title="Methodology"><span class="nav-icon">▤</span><span>Methodology</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="policy-mini">
+          <div class="policy-mini-top"><span class="tiny-pulse"></span><strong>Evidence policy active</strong></div>
+          <p>Aggregates only. No raw social posts, handles or comments retained by the live collectors.</p>
+          <button data-view="methodology" class="text-link">Read collection policy <span>↗</span></button>
+        </div>
+        <div class="sidebar-user"><span class="avatar">SI</span><span><strong>Independent research</strong><small>Social Intelligence Lab</small></span><span class="more-dots">···</span></div>
+      </div>
+    </aside>
+
+    <main class="main-area" id="main-content" tabindex="-1">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark small"><span></span><span></span><span></span></span><strong>Social Intelligence Lab</strong></div>
+        <div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="breadcrumbCurrent">Overview</strong></div>
+        <div class="topbar-actions"><a class="agency-entry" href="/agency.html" title="Open the customer agency workspace">Agency workspace <span aria-hidden="true">↗</span></a>
+          <label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="Search research, sources…" autocomplete="off"><kbd>⌘ K</kbd></label>
+          <div class="live-pill" id="livePill"><span class="tiny-pulse"></span><span>CONNECTING</span></div>
+          <button class="icon-button" id="refreshButton" title="Refresh data" aria-label="Refresh data">↻</button>
+        </div>
+      </header>
+
+      <div class="content-wrap">
+        <div class="notice-strip" id="statusNotice" role="status">
+          <span class="notice-dot"></span><span id="statusNoticeText">Loading source-governed research data…</span>
+          <button class="notice-close" id="dismissNotice" aria-label="Dismiss notice">×</button>
+        </div>
+        <div id="pageContent" aria-live="polite">
+          <div class="loading-state"><div class="loader"></div><strong>Opening your research workspace</strong><span>Verifying the published snapshot and live collection status.</span></div>
+        </div>
+        <footer class="app-footer">
+          <span>Social Intelligence Lab <span class="footer-sep">·</span> Evidence before inference</span>
+          <span id="footerUpdated">Last refresh —</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+</body>
+</html>

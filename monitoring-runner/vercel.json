@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/monitoring-runner.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "sil-daily-monitoring": {
+      "schedule": "0 10 * * *",
+      "timezone": "Asia/Kolkata",
+      "function": "api/monitoring-runner"
+    }
+  }
+}

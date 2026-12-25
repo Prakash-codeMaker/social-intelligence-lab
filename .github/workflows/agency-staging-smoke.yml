@@ -1,0 +1,63 @@
+name: SIL Agency Desk staging browser smoke
+
+on:
+  push:
+    branches:
+      - feature/sil-data-engine-v1
+    paths:
+      - "agency-preview/agency.html"
+      - "agency-preview/agency.js"
+      - "scripts/agency-staging-smoke.cjs"
+      - ".github/workflows/agency-staging-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  protected-staging-browser-smoke:
+    name: Protected staging browser smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      STAGING_BASE_URL: https://sil-agency-desk-pilot.onrender.com
+      STAGING_USER: ${{ secrets.STAGING_USER }}
+      STAGING_PASSWORD: ${{ secrets.STAGING_PASSWORD }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check whether staging secrets are configured
+        id: credentials
+        shell: bash
+        run: |
+          if [[ -z "${STAGING_USER:-}" || -z "${STAGING_PASSWORD:-}" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Configure repository Actions secrets STAGING_USER and STAGING_PASSWORD to enable the protected browser checks. Secret values are never printed."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Staging credentials are configured."
+          fi
+
+      - name: Install pinned Playwright
+        if: steps.credentials.outputs.configured == 'true'
+        run: npm install --prefix "$RUNNER_TEMP/sil-playwright" --no-save --no-package-lock playwright@1.63.0
+
+      - name: Install Chromium
+        if: steps.credentials.outputs.configured == 'true'
+        run: |
+          "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Run protected staging browser checks
+        if: steps.credentials.outputs.configured == 'true'
+        run: |
+          NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/agency-staging-smoke.cjs
+
+      - name: Explain why browser checks were skipped
+        if: steps.credentials.outputs.configured != 'true'
+        run: |
+          echo "Browser checks were skipped because STAGING_USER and/or STAGING_PASSWORD are not configured as repository Actions secrets."

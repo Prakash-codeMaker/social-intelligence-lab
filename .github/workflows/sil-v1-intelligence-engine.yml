@@ -1,0 +1,179 @@
+name: SIL V1 Intelligence Engine
+
+on:
+  push:
+    branches:
+      - feature/sil-v1-intelligence-engine
+      - feature/sil-data-engine-v1
+    paths:
+      - "packages/sil-v1-intelligence-engine/**"
+      - "monitoring-runner/**"
+      - "src/**"
+      - "agency-preview/**"
+      - "scripts/public-preview-browser-smoke.cjs"
+      - "scripts/sil-authenticated-staging-acceptance.cjs"
+      - "research-api/**"
+      - "demo-preview/**"
+      - ".github/workflows/**"
+      - "**/package.json"
+      - "**/package-lock.json"
+      - "**/npm-shrinkwrap.json"
+      - ".npmrc"
+  pull_request:
+    paths:
+      - "packages/sil-v1-intelligence-engine/**"
+      - "monitoring-runner/**"
+      - "src/**"
+      - "agency-preview/**"
+      - "scripts/public-preview-browser-smoke.cjs"
+      - "scripts/sil-authenticated-staging-acceptance.cjs"
+      - "research-api/**"
+      - "demo-preview/**"
+      - ".github/workflows/**"
+      - "**/package.json"
+      - "**/package-lock.json"
+      - "**/npm-shrinkwrap.json"
+      - ".npmrc"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests and synthetic demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install engine dependencies
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npm install --no-audit --no-fund
+      - name: Install standalone runner dependencies
+        working-directory: monitoring-runner
+        run: npm install --no-audit --no-fund
+      - name: Install Research API dependencies
+        working-directory: research-api/src
+        run: npm install --no-audit --no-fund
+      - name: Verify private schedule handler module
+        working-directory: research-api/src
+        run: node -e "import('./api/staging-feed-refresh.js').then(() => console.log('private schedule handler loaded'))"
+      - name: Run standalone runner integration tests
+        working-directory: monitoring-runner
+        run: npm test
+      - name: Run unit tests
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npm test
+      - name: Install Playwright for local public-preview browser tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sil-playwright" --no-save --no-package-lock playwright@1.63.0
+      - name: Install Chromium for browser regression tests
+        run: |
+          "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run secret-free public-preview browser regression tests
+        run: |
+          NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/public-preview-browser-smoke.cjs
+      - name: Check application and API JavaScript syntax
+        run: |
+          node --check src/app.js
+          node --check src/agency.js
+          node --check src/client-workflow.js
+          node --check src/csv-preflight.js
+          node --check src/evidence-review-pack.js
+          node --check agency-preview/evidence-review-pack.js
+          node --check src/report-insights.js
+          node --check src/monitoring-engine.js
+          node --check src/growth-workspace.js
+          node --check agency-preview/growth-workspace.js
+          node --check research-api/src/api/data.js
+          node --check research-api/src/api/ingest.js
+          node --check research-api/src/api/feeds-status.js
+          node --check research-api/src/api/decision-brief.js
+          node --check research-api/src/api/staging-feed-refresh.js
+          node --check research-api/src/lib/decision-brief.js
+          node --check research-api/src/lib/data-quality.js
+          node --check research-api/src/lib/feed-engine.js
+          node --check research-api/src/lib/ingest-auth.js
+          node --check research-api/src/lib/ingest-runner.js
+          node --check research-api/src/lib/intelligence-engine.js
+          node --check research-api/src/lib/policy-date.js
+          node --check packages/sil-v1-intelligence-engine/src/monitoring-schedule.js
+          node --check packages/sil-v1-intelligence-engine/scripts/monitoring-staging-runner.js
+          node --check monitoring-runner/lib/runner.js
+          node --check monitoring-runner/api/monitoring-runner.js
+          node --check monitoring-runner/lib/monitoring-bridge.js
+          node --check monitoring-runner/api/monitoring-bridge.js
+          node --check agency-preview/agency.js
+          node --check agency-preview/app.js
+          node --check agency-preview/home.js
+          node --check agency-preview/home-premium.js
+          node --check agency-preview/client-workflow.js
+          node --check agency-preview/csv-preflight.js
+          node --check agency-preview/report-insights.js
+          node --check agency-preview/monitoring-engine.js
+          node --check agency-preview/demo.js
+          node --check agency-preview/demo-data.js
+          node --check demo-preview/demo.js
+          node --check demo-preview/demo-data.js
+      - name: Run synthetic demo
+        working-directory: packages/sil-v1-intelligence-engine
+        run: npm run demo
+
+      - name: Check authenticated staging test credentials
+        id: authenticated_staging_credentials
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/sil-v1-intelligence-engine'
+        shell: bash
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          SIL_STAGING_TEST_USER_A_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_A_EMAIL }}
+          SIL_STAGING_TEST_USER_A_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_A_PASSWORD }}
+          SIL_STAGING_TEST_USER_B_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_B_EMAIL }}
+          SIL_STAGING_TEST_USER_B_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_B_PASSWORD }}
+        run: |
+          missing=()
+          [[ -n "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]] || missing+=("VERCEL_AUTOMATION_BYPASS_SECRET")
+          [[ -n "${SIL_STAGING_TEST_USER_A_EMAIL:-}" ]] || missing+=("SIL_STAGING_TEST_USER_A_EMAIL")
+          [[ -n "${SIL_STAGING_TEST_USER_A_PASSWORD:-}" ]] || missing+=("SIL_STAGING_TEST_USER_A_PASSWORD")
+          [[ -n "${SIL_STAGING_TEST_USER_B_EMAIL:-}" ]] || missing+=("SIL_STAGING_TEST_USER_B_EMAIL")
+          [[ -n "${SIL_STAGING_TEST_USER_B_PASSWORD:-}" ]] || missing+=("SIL_STAGING_TEST_USER_B_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## SIL authenticated staging acceptance"
+              echo
+              echo "SKIPPED — required repository Actions secrets are not all configured."
+              echo
+              echo "Missing secret names (values are never printed):"
+              for item in "${missing[@]}"; do echo "- $item"; done
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Authenticated staging acceptance skipped because required GitHub Actions secrets are missing."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "All required secret names are present. Secret values remain masked."
+          fi
+
+      - name: Check authenticated acceptance script syntax
+        run: node --check scripts/sil-authenticated-staging-acceptance.cjs
+
+      - name: Run authenticated staging acceptance
+        if: steps.authenticated_staging_credentials.outputs.configured == 'true'
+        env:
+          SIL_STAGING_APP_URL: https://sil-agency-ui-preview.vercel.app/agency.html
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          SIL_STAGING_TEST_USER_A_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_A_EMAIL }}
+          SIL_STAGING_TEST_USER_A_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_A_PASSWORD }}
+          SIL_STAGING_TEST_USER_B_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_B_EMAIL }}
+          SIL_STAGING_TEST_USER_B_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_B_PASSWORD }}
+        run: NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/sil-authenticated-staging-acceptance.cjs
+
+      - name: Upload sanitized authenticated acceptance result
+        if: always() && steps.authenticated_staging_credentials.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sil-authenticated-staging-acceptance
+          path: test-results/sil-authenticated-staging-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 7
