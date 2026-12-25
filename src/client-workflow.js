@@ -353,6 +353,14 @@ export async function runApprovedReportDelivery({
 
   const expiredRowsExcluded = Number.isSafeInteger(result.expiredRowsExcluded) && result.expiredRowsExcluded > 0
     ? result.expiredRowsExcluded : 0;
+  const importDiagnostics = result.importDiagnostics && typeof result.importDiagnostics === "object"
+    ? result.importDiagnostics : {};
+  if (Number(importDiagnostics.pending_import_batches) > 0 ||
+      Number(importDiagnostics.unknown_import_batches) > 0 ||
+      Number(importDiagnostics.orphan_records_excluded) > 0 ||
+      importDiagnostics.registry_truncated === true) {
+    throw new Error("Client report generation is paused until pending, unknown and unlinked import records are reconciled. Only completed import batches may become report evidence.");
+  }
   const snapshotHash = await buildSnapshotHash(report, dataset, result.rows);
   checkpoint();
 
@@ -389,7 +397,7 @@ export async function runApprovedReportDelivery({
     throw new Error(messages[reviewState.status] || "A current analyst approval is required before generating this report.");
   }
 
-  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true, expiredRowsExcluded);
+  const passport = await buildPassport(report, dataset, client, result.rows, result.truncated === true, expiredRowsExcluded, importDiagnostics);
   checkpoint();
   passport.analyst_review = {
     review_event_id: reviewState.review.audit_event_id || null,
@@ -414,7 +422,7 @@ export async function runApprovedReportDelivery({
 
   const artifact = await renderArtifact({
     report, dataset, client, rows: result.rows,
-    truncated: result.truncated === true, expiredRowsExcluded, passport
+    truncated: result.truncated === true, expiredRowsExcluded, importDiagnostics, passport
   });
   checkpoint();
 
@@ -427,6 +435,7 @@ export async function runApprovedReportDelivery({
     recordCount: result.rows.length,
     truncated: result.truncated === true,
     expiredRowsExcluded,
+    importDiagnostics,
     snapshotHash,
     reviewEventId: reviewState.review.audit_event_id || null,
     passport
