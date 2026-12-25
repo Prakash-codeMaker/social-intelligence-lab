@@ -13,7 +13,7 @@ const { verifyNeonJwt } = require("./neon-jwt-verifier.cjs");
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const JWKS_URL = AUTH_URL + "/.well-known/jwks.json";
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
-const MAIL_API_URL = "https://api.mail.tm";
+const MAIL_API_URLS = ["https://api.mail.tm", "https://api.mail.gw"];
 const APP_ORIGIN = "https://sil-agency-ui-preview.vercel.app";
 const RUN_TAG = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9a-z]/gi, "").toLowerCase().slice(-18);
 const TEST_MARKER = "SIL-API-ACCEPTANCE-" + RUN_TAG;
@@ -138,31 +138,44 @@ class NeonAuthClient {
 }
 
 async function createMailbox() {
-  const domainsResult = await requestJson(MAIL_API_URL + "/domains", {}, [200]);
-  const domainList = domainsResult.body && domainsResult.body["hydra:member"];
-  assert.ok(Array.isArray(domainList) && domainList.length, "Mail.tm returned no available mailbox domains.");
-  const domain = domainList.find(item => item.isActive && !item.isPrivate) || domainList[0];
-  assert.ok(domain && domain.domain, "Mail.tm did not return a usable mailbox domain.");
+  let mailApiUrl = "";
+  let domain = null;
+  for (const candidate of MAIL_API_URLS) {
+    try {
+      const domainsResult = await requestJson(candidate + "/domains", {}, [200]);
+      const domainList = domainsResult.body && domainsResult.body["hydra:member"];
+      if (Array.isArray(domainList) && domainList.length) {
+        domain = domainList.find(item => item.isActive && !item.isPrivate) || domainList[0];
+        if (domain && domain.domain) {
+          mailApiUrl = candidate;
+          break;
+        }
+      }
+    } catch {
+      // Try the compatible Mail.gw endpoint if Mail.tm is unavailable.
+    }
+  }
+  assert.ok(mailApiUrl && domain && domain.domain,
+    "No active disposable mailbox domain was available from Mail.tm or Mail.gw.");
   const address = "sil" + crypto.randomBytes(9).toString("hex") + "@" + domain.domain;
   const password = randomPassword();
-  const created = await requestJson(MAIL_API_URL + "/accounts", {
+  const created = await requestJson(mailApiUrl + "/accounts", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/ld+json" },
     body: JSON.stringify({ address, password })
   }, [201, 200]);
   const accountId = created.body && created.body.id;
-  assert.ok(accountId, "Mail.tm did not create a disposable inbox.");
-  const tokenResult = await requestJson(MAIL_API_URL + "/token", {
+  assert.ok(accountId, "Disposable inbox service did not create a mailbox.");
+  const tokenResult = await requestJson(mailApiUrl + "/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address, password })
   }, [200]);
-  assert.ok(tokenResult.body && tokenResult.body.token, "Mail.tm did not issue an inbox access token.");
-  const mailbox = { address, password, accountId, token: tokenResult.body.token };
+  assert.ok(tokenResult.body && tokenResult.body.token, "Disposable inbox service did not issue an inbox access token.");
+  const mailbox = { address, password, accountId, token: tokenResult.body.token, baseUrl: mailApiUrl };
   mailboxes.push(mailbox);
   return mailbox;
 }
-
 function findOtp(text) {
   const normalized = String(text || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ");
   const preferred = normalized.match(/(?:verification\s*code|one[- ]time\s*password|otp|code)\D{0,24}(\d{6})/i);
@@ -174,14 +187,14 @@ function findOtp(text) {
 async function waitForOtp(mailbox, afterMs) {
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
-    const list = await requestJson(MAIL_API_URL + "/messages", {
+    const list = await requestJson(mailbox.baseUrl + "/messages", {
       headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/ld+json" }
     }, [200]);
     const messages = list.body && list.body["hydra:member"] || [];
     const candidates = messages.filter(message => new Date(message.createdAt).getTime() >= afterMs)
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     for (const message of candidates) {
-      const detail = await requestJson(MAIL_API_URL + "/messages/" + encodeURIComponent(message.id), {
+      const detail = await requestJson(mailbox.baseUrl + "/messages/" + encodeURIComponent(message.id), {
         headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/ld+json" }
       }, [200]);
       const content = [
@@ -451,7 +464,7 @@ async function runDataApiJourney(userA, userB) {
 async function cleanupMailbox(mailbox) {
   if (!mailbox) return;
   try {
-    await fetch(MAIL_API_URL + "/accounts/" + encodeURIComponent(mailbox.accountId), {
+    await fetch(mailbox.baseUrl + "/accounts/" + encodeURIComponent(mailbox.accountId), {
       method: "DELETE",
       headers: { Authorization: "Bearer " + mailbox.token },
       signal: AbortSignal.timeout(10000)
