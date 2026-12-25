@@ -154,7 +154,6 @@ jobs:
           fi
 
       - name: Check authenticated acceptance script syntax
-        if: steps.authenticated_staging_credentials.outputs.configured == 'true'
         run: node --check scripts/sil-authenticated-staging-acceptance.cjs
 
       - name: Run authenticated staging acceptance
