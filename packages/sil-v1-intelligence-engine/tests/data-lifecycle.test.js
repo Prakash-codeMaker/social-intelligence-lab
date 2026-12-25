@@ -81,6 +81,36 @@ test("expired observations are excluded from reports and counted without deletin
   assert.throws(() => excludeExpiredObservations(rows, "not-a-date"), /reference timestamp/);
 });
 
+test("only records from completed import batches can become report evidence", () => {
+  const rows = [
+    { record_id: "complete", import_id: "batch-complete" },
+    { record_id: "queued", import_id: "batch-queued" },
+    { record_id: "failed", import_id: "batch-failed" },
+    { record_id: "unknown", import_id: "batch-unknown" },
+    { record_id: "orphan", import_id: "batch-missing" },
+    { record_id: "missing-id", import_id: null }
+  ];
+  const imports = [
+    { import_id: "batch-complete", import_status: "completed" },
+    { import_id: "batch-queued", import_status: "queued" },
+    { import_id: "batch-failed", import_status: "failed" },
+    { import_id: "batch-unknown", import_status: "unexpected" }
+  ];
+  const result = excludeUncompletedImportObservations(rows, imports);
+  assert.deepEqual(result.rows.map(row => row.record_id), ["complete"]);
+  assert.equal(result.excludedRows, 5);
+  assert.equal(result.orphanRecordsExcluded, 2);
+  assert.equal(result.completedImportBatches, 1);
+  assert.equal(result.failedImportBatches, 1);
+  assert.equal(result.pendingImportBatches, 1);
+  assert.equal(result.unknownImportBatches, 1);
+  assert.equal(result.unresolvedImportBatches, 2);
+  assert.deepEqual(result.excludedRowsByStatus, {
+    queued: 1, failed: 1, unexpected: 1, missing: 1, missing_import_id: 1
+  });
+  assert.throws(() => excludeUncompletedImportObservations(null, imports), /Rows must be an array/);
+});
+
 test("deletion requests are descriptive append-only intent, not a destructive command", () => {
   const metadata = buildDatasetDeletionRequestMetadata({
     dataset: { dataset_id: "dataset-a" },
