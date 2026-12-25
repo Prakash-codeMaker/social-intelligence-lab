@@ -69,7 +69,7 @@ test("the first-visit journey guides visitors through the fictional demo before 
   ]);
   assert.ok(homepage.includes('href="/demo.html">Explore the interactive demo'));
   assert.ok(homepage.includes("NO SIGN-UP REQUIRED"));
-  assert.ok(homepage.includes('href="/agency.html">create your beta workspace'));
+  assert.ok(homepage.includes('href="/agency.html">request beta workspace access'));
   assert.ok(demo.includes('id="demoStartTour"'));
   assert.ok(demo.includes("Fictional sample only. Nothing is uploaded, saved to an account or approved"));
   assert.ok(demoScript.includes('$("demoStartTour").addEventListener("click", startTour);'));
