@@ -2363,6 +2363,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     const current=meta.dataset_snapshot_sha256===snapshotHash&&meta.dataset_id===dataset.dataset_id;
     return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(plan.metric||"Growth plan")+' · '+esc(String(plan.status||"saved").replaceAll("_"," "))+'</strong><small>'+formatDate(event.occurred_at)+' · '+esc(plan.action||"No action description")+'</small><small>Evidence snapshot '+(current?"matches current dataset":"differs from current dataset")+'</small></div><span class="ag-pill '+(index===0&&current?"":"warn")+'">'+(index===0&&current?"CURRENT":"HISTORY")+'</span></div>';
   }).join("");
+  const canManageGrowthPlan=["workspace_admin","analyst"].includes(state.currentMemberRole);
   const growthPlanHtml = 
     "<div class=\"ag-section-card ag-growth-plan-section\">" +
     "<div class=\"ag-section-title\"><div><h4>Growth brief & owned action</h4><small>Connect the client objective to this report's exact evidence snapshot.</small></div><span class=\"ag-pill " +
@@ -2420,7 +2421,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     "\"></label><label class=\"ag-field\">Outcome review date<input name=\"review_date\" type=\"date\" value=\"" +
     (esc(growthPlan?.reviewDate||"")) +
     "\"></label></div>" +
-    "<div class=\"ag-form-actions\"><span class=\"ag-help\">Saving appends a workspace audit event bound to the current dataset snapshot. Saving does not approve or execute the action.</span><button class=\"ag-button ag-button-primary\" type=\"submit\">Save growth plan →</button></div></form>" +
+    "<div class=\"ag-form-actions\"><span class=\"ag-help\">Saving appends a workspace audit event bound to the current dataset snapshot. Saving does not approve or execute the action.</span><button class=\"ag-button ag-button-primary\" type=\"submit\" \"+(canManageGrowthPlan?\"\":\"disabled\")+\">Save growth plan →</button></div></form>" +
     "<div class=\"ag-activity\">" +
     (growthPlanHistory||empty("No growth plan yet","Save the objective, evidence notes, recommended action, owner and review date to start an auditable decision loop.")) +
     "</div></div>";
