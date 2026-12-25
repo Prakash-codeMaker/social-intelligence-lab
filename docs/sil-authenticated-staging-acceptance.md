@@ -90,3 +90,24 @@ Both runs for the schema-profile correction commit completed successfully:
 Each passed 266/266 engine tests, 27/27 standalone monitoring-runner tests, Playwright public-preview regression, Chromium installation, application/API syntax checks, synthetic demo, and the acceptance runner's unconditional `node --check`. The push run also executed the credential gate; all five Actions secrets were absent, so the real browser journey was correctly skipped.
 
 This validates the runner's syntax and CI integration, not a real Neon Auth session. No staging login, data import or two-user browser isolation result is claimed yet.
+
+
+## Alternative: direct, rollback-only Neon RLS validation
+
+A database-level alternative is available when browser automation credentials are unavailable:
+
+- Probe script: [`scripts/sil-neon-rls-transaction-probe.sql`](../blob/feature/sil-v1-intelligence-engine/scripts/sil-neon-rls-transaction-probe.sql)
+- Target branch: `sil-data-engine-v1` only.
+- It requires a staging database role that can seed the temporary fixture and assume the `authenticated` role. The existing `sil_staging_owner` database role satisfies the role membership and fixture privileges on this branch.
+
+The script creates a temporary organization, workspace, membership and client under an explicit savepoint, then switches to the actual PostgreSQL `authenticated` role. It sets controlled `request.jwt.claims` subjects for two test identities and verifies:
+
+1. Identity A can insert and read a client inside its own workspace.
+2. Identity B cannot read A's organization or client.
+3. Identity B's cross-tenant client insert is rejected by RLS.
+4. The denied insert leaves no row.
+5. All test fixtures are rolled back, and the final persisted-row checks return zero.
+
+**Observed result on 2026-12-25:** the transaction probe passed all assertions through the connected Neon SQL runner; persisted organization and client fixture counts were both zero after rollback.
+
+This validates PostgreSQL RLS policy enforcement under the authenticated role. It is not a replacement for Neon Auth: the JWT claim values are set directly for the SQL test and are not cryptographically minted or verified by Neon Auth. It does not test email OTP, password sign-in, browser sessions, or application-driven organization creation. Do not describe it as end-to-end Auth acceptance.
