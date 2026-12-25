@@ -1156,11 +1156,22 @@ function canonicalSnapshotValue(value) {
   if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonicalSnapshotValue(value[key])]));
   return value??null;
 }
-async function buildWorkflowSnapshotHash(report,dataset,rows) {
+async function buildWorkflowSnapshotHash(report,dataset,rows,importDiagnostics={}) {
   const payload={
     schema:"sil/report-review-snapshot/v1",
     report:{report_id:report.report_id,report_name:report.report_name,report_type:report.report_type,report_config:report.report_config||{}},
     dataset:{dataset_id:dataset.dataset_id,name:dataset.name,description:dataset.description||null,dataset_kind:dataset.dataset_kind||null,status:dataset.status||null,access_scope:dataset.access_scope||null,license_reference:dataset.license_reference||null,methodology:dataset.methodology||{},updated_at:dataset.updated_at||null},
+    import_registry:{
+      sha256:String(importDiagnostics.import_registry_sha256||""),
+      total_import_batches:Number(importDiagnostics.total_import_batches)||0,
+      completed_import_batches:Number(importDiagnostics.completed_import_batches)||0,
+      failed_import_batches:Number(importDiagnostics.failed_import_batches)||0,
+      pending_import_batches:Number(importDiagnostics.pending_import_batches)||0,
+      unknown_import_batches:Number(importDiagnostics.unknown_import_batches)||0,
+      uncompleted_import_rows_excluded:Number(importDiagnostics.uncompleted_import_rows_excluded)||0,
+      orphan_records_excluded:Number(importDiagnostics.orphan_records_excluded)||0,
+      registry_truncated:importDiagnostics.registry_truncated===true
+    },
     records:buildReviewSnapshotManifest(rows)
   };
   return sha256(JSON.stringify(canonicalSnapshotValue(payload)));
@@ -1835,6 +1846,10 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
 
   const importGate=excludeUncompletedImportObservations(rawRows,importBatches);
   const activeRows=excludeExpiredObservations(importGate.rows,reportReadAt);
+  const importRegistryManifest=importBatches.map(batch=>({
+    import_id:String(batch.import_id||""),
+    import_status:String(batch.import_status||"").toLowerCase()
+  })).sort((a,b)=>a.import_id.localeCompare(b.import_id));
   const importDiagnostics={
     total_import_batches:importBatches.length,
     completed_import_batches:importGate.completedImportBatches,
@@ -1844,6 +1859,7 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
     uncompleted_import_rows_excluded:importGate.excludedRows,
     orphan_records_excluded:importGate.orphanRecordsExcluded,
     excluded_rows_by_status:importGate.excludedRowsByStatus,
+    import_registry_sha256:await sha256(JSON.stringify(importRegistryManifest)),
     registry_truncated:importRegistryTruncated
   };
   const importGateUnresolved=importDiagnostics.pending_import_batches>0
@@ -1954,6 +1970,7 @@ async function buildEvidencePassport(report,dataset,client,rows,truncated,expire
       uncompleted_import_rows_excluded:Number(importDiagnostics.uncompleted_import_rows_excluded)||0,
       orphan_records_excluded:Number(importDiagnostics.orphan_records_excluded)||0,
       excluded_rows_by_status:importDiagnostics.excluded_rows_by_status||{},
+      import_registry_sha256:String(importDiagnostics.import_registry_sha256||""),
       registry_truncated:importDiagnostics.registry_truncated===true
     },
     reporting_period:{
@@ -2621,7 +2638,7 @@ async function openClientWorkflow(reportId) {
     primaryEntityName:config.primary_entity||client?.name||"",
     competitors:Array.isArray(config.competitor_names)?config.competitor_names:[]
   });
-  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows,records.importDiagnostics);
   assertWorkspaceContext(context);
   renderClientWorkflow(report,dataset,client,records,comparisons,events,snapshotHash);
 }
@@ -2644,7 +2661,7 @@ async function recordAnalystReview(form) {
   if(decision==="approved"&&records.truncated) {
     throw new Error("Approval is blocked because the evidence snapshot is incomplete. Finish pending imports and reconcile unknown or unlinked records before approving this report.");
   }
-  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows,records.importDiagnostics);
   assertWorkspaceContext(context);
   const client=state.clients.find(item=>item.client_id===dataset?.client_id)||null;
   const comparisons=buildCompetitorComparisons({
@@ -2724,7 +2741,7 @@ async function recordGrowthPlan(form) {
   if(records.rows.some(row=>row?.data_scope==="synthetic_demo_only"||String(row?.source_reference||"").startsWith("SYNTHETIC-DEMO-NOT-REAL"))) {
     throw new Error("Synthetic demonstration rows cannot support an authenticated customer growth plan.");
   }
-  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows,records.importDiagnostics);
   assertWorkspaceContext(context);
   await assertDatasetNotPendingDeletion(dataset,"save a growth plan for it",context);
   const inserted=await query(neon.from("audit_events").insert({
@@ -2783,7 +2800,7 @@ async function recordOutcome(form) {
     const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
     assertWorkspaceContext(context);
     if(records.truncated)throw new Error("The current evidence snapshot is incomplete. Refresh or narrow the dataset before recording a linked outcome.");
-    const currentSnapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+    const currentSnapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows,records.importDiagnostics);
     assertWorkspaceContext(context);
     if(meta.dataset_snapshot_sha256!==currentSnapshotHash) {
       throw new Error("The dataset changed after this growth plan was saved. Reopen the workflow, review the new evidence and save a fresh plan before recording the outcome.");
