@@ -1,8 +1,7 @@
--- SIL isolated Neon Data API: use the JWT-aware Managed Auth identity helper.
--- Apply to the dedicated feature/staging branch only after review.
--- auth is a Neon-managed schema owned by cloud_admin. Keep it private to the
--- app role; the narrow wrapper runs as sil_staging_owner, which can call it.
--- No auth tables are exposed and no RLS policy is weakened.
+-- SIL Agency Desk pilot: use Neon Managed Auth's JWT-aware identity helper.
+-- Apply only to the dedicated sil-agency-desk-pilot Neon branch.
+-- Keep the managed auth schema private to the application role; the wrapper
+-- runs as sil_staging_owner and exposes only the authenticated subject.
 
 BEGIN;
 
@@ -28,7 +27,6 @@ AS $function$
   SELECT NULLIF(auth.user_id(), '')
 $function$;
 
--- Preserve the existing narrow RLS helper API.
 GRANT EXECUTE ON FUNCTION sil.current_user_id() TO authenticated;
 
 COMMIT;
