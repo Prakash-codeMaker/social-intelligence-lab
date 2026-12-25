@@ -169,7 +169,7 @@ test("Agency Desk applies future-import expiry and excludes expired rows from re
   assert.match(agency, /applyRetentionExpiry\(prepared,persistedRetentionExpiresAt\)/);
   assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
   assert.match(agency, /excludeExpiredObservations\(importGate\.rows,reportReadAt\)/);
-  assert.match(agency, /expiredRowsExcluded\+=activePage\.expiredRowsExcluded/);
+  assert.match(agency, /expiredRowsExcluded:activeRows\.expiredRowsExcluded/);
   assert.match(agency, /Expired observations excluded from this review/);
   assert.match(agency, /Expired observations excluded/);
   assert.match(agency, /expired_observations_excluded_from_this_report/);
