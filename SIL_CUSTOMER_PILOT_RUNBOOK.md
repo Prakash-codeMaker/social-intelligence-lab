@@ -57,6 +57,32 @@ The monitoring runner is a separate release gate. Its Root Directory must be con
 
 Do not deploy this feature branch to the customer-facing production project. Do not modify production rewrites, live ingestion, production database roles or payment settings as part of the pilot.
 
+
+## Current readiness update — 2026-12-25
+
+The dedicated pilot Neon branch has now received the Neon Managed Auth identity correction:
+
+- Neon project: `social-intelligence-lab-staging`.
+- Neon branch: `sil-agency-desk-pilot` (`br-wandering-voice-bievjy4l`).
+- `sil.current_user_id()` now calls Neon `auth.user_id()` through a narrow `SECURITY DEFINER` wrapper owned by `sil_staging_owner`, with a fixed `search_path=pg_catalog`.
+- The `authenticated` role can execute only the wrapper; it still has no USAGE on the managed `auth` schema.
+- All 14 `sil` application tables have RLS enabled and forced.
+- The database contains zero organizations, workspaces, clients, datasets, imports, dataset records, saved reports and audit events after the correction. No test/customer data was added.
+- The matching migration source is committed on this branch in `packages/sil-v1-intelligence-engine/migrations/20261225_data_api_auth_user_identity.sql` (commit `789c179ac29e177515f7d32a5934c6ba6407392e`).
+- Neon Auth still requires email verification. Do not disable verification or create repeated synthetic accounts to avoid that gate.
+
+A read-only deployment-history check also found an existing aligned QA pair:
+
+- Agency Desk UI: deployment `dpl_3RaZ7hv45b5RvckBPzx2kdNJ6xDc`, READY.
+- Staging API: deployment `dpl_AXdLNf941T9XkPqE8o2k2n5mZQSh`, READY.
+- Both were built from commit `9beafc0599191c8452356caec9106e7077b5154d` on `fix/sil-growth-workflow-render-guard`, and that code points to the dedicated pilot Neon branch.
+- These deployments are an aligned QA candidate, not a deployment of the current `pilot/sil-agency-desk-isolated` branch head. The current pilot branch head is `789c179ac29e177515f7d32a5934c6ba6407392e`.
+- Vercel SSO protection remains enabled. No share link was created and no unauthenticated access was opened.
+- The pilot branch CI workflow completed successfully on commit `789c179ac29e177515f7d32a5934c6ba6407392e` (run [#51813906153](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51813906153)). The protected browser workflow still does not test Neon sign-in or database mutations.
+
+**Remaining hard gate:** a human must complete Vercel SSO access and Neon Auth email verification in a browser session before the real authenticated organization/workspace/import/report journey can be exercised. Do not ask for passwords or OTPs in chat. Until that browser journey passes, authenticated persistence and tenant isolation remain unverified.
+
+
 ## Historical readiness update — 2026-12-24
 
 The pilot documentation package was added on the feature branch in commit [7f2582c](https://github.com/Prakash-codeMaker/social-intelligence-lab/commit/7f2582cea002c30e813603fc39af8b225517a678). This update changes documentation and templates only; it does not change application code, database configuration or deployment settings.
