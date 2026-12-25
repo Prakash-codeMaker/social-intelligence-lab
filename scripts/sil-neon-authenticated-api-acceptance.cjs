@@ -13,7 +13,7 @@ const { verifyNeonJwt } = require("./neon-jwt-verifier.cjs");
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const JWKS_URL = AUTH_URL + "/.well-known/jwks.json";
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
-const MAIL_API_URLS = ["https://api.mail.tm", "https://api.mail.gw"];
+const MAIL_API_URL = "https://www.anonibox.com/api";
 const APP_ORIGIN = "https://sil-agency-ui-preview.vercel.app";
 const RUN_TAG = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9a-z]/gi, "").toLowerCase().slice(-18);
 const TEST_MARKER = "SIL-API-ACCEPTANCE-" + RUN_TAG;
@@ -138,41 +138,19 @@ class NeonAuthClient {
 }
 
 async function createMailbox() {
-  let mailApiUrl = "";
-  let domain = null;
-  for (const candidate of MAIL_API_URLS) {
-    try {
-      const domainsResult = await requestJson(candidate + "/domains", {}, [200]);
-      const domainList = domainsResult.body && domainsResult.body["hydra:member"];
-      if (Array.isArray(domainList) && domainList.length) {
-        domain = domainList.find(item => item.isActive && !item.isPrivate) || domainList[0];
-        if (domain && domain.domain) {
-          mailApiUrl = candidate;
-          break;
-        }
-      }
-    } catch {
-      // Try the compatible Mail.gw endpoint if Mail.tm is unavailable.
-    }
-  }
-  assert.ok(mailApiUrl && domain && domain.domain,
-    "No active disposable mailbox domain was available from Mail.tm or Mail.gw.");
-  const address = "sil" + crypto.randomBytes(9).toString("hex") + "@" + domain.domain;
-  const password = randomPassword();
-  const created = await requestJson(mailApiUrl + "/accounts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/ld+json" },
-    body: JSON.stringify({ address, password })
-  }, [201, 200]);
-  const accountId = created.body && created.body.id;
-  assert.ok(accountId, "Disposable inbox service did not create a mailbox.");
-  const tokenResult = await requestJson(mailApiUrl + "/token", {
+  const created = await requestJson(MAIL_API_URL + "/inbox", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address, password })
-  }, [200]);
-  assert.ok(tokenResult.body && tokenResult.body.token, "Disposable inbox service did not issue an inbox access token.");
-  const mailbox = { address, password, accountId, token: tokenResult.body.token, baseUrl: mailApiUrl };
+    body: JSON.stringify({ mode: "24h" })
+  }, [200, 201]);
+  assert.ok(created.body && created.body.address && created.body.token,
+    "Anonibox did not return a private address and inbox token.");
+  const mailbox = {
+    address: String(created.body.address),
+    token: String(created.body.token),
+    expiresAt: created.body.expiresAt || null,
+    baseUrl: MAIL_API_URL
+  };
   mailboxes.push(mailbox);
   return mailbox;
 }
@@ -187,30 +165,19 @@ function findOtp(text) {
 async function waitForOtp(mailbox, afterMs) {
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
-    const list = await requestJson(mailbox.baseUrl + "/messages", {
-      headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/ld+json" }
-    }, [200]);
-    const messages = list.body && list.body["hydra:member"] || [];
-    const candidates = messages.filter(message => new Date(message.createdAt).getTime() >= afterMs)
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    for (const message of candidates) {
-      const detail = await requestJson(mailbox.baseUrl + "/messages/" + encodeURIComponent(message.id), {
-        headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/ld+json" }
-      }, [200]);
-      const content = [
-        detail.body.subject,
-        detail.body.text,
-        ...(Array.isArray(detail.body.html) ? detail.body.html : [])
-      ].join("\n");
-      if (!/neon|verification|verify/i.test(content)) continue;
-      const otp = findOtp(content);
-      if (otp) return otp;
+    const url = mailbox.baseUrl + "/inbox/" + encodeURIComponent(mailbox.address) + "/otp?wait=30";
+    const { response, body } = await requestJson(url, {
+      headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/json" }
+    }, [200, 408]);
+    if (response.status === 408) continue;
+    if (body && typeof body.code === "string" && /^\\d{4,10}$/.test(body.code)) return body.code;
+    if (body && typeof body.otp === "string" && /^\\d{4,10}$/.test(body.otp)) return body.otp;
+    if (body && body.verifyLink) {
+      throw new Error("Neon sent a verification link rather than an OTP; this acceptance flow expects the configured email OTP mode.");
     }
-    await delay(2500);
   }
-  throw new Error("Timed out waiting for the Neon verification email in the disposable test inbox.");
+  throw new Error("Timed out waiting for the Neon verification OTP in the private disposable test inbox.");
 }
-
 async function provisionVerifiedUser(label) {
   const mailbox = await createMailbox();
   const password = randomPassword();
@@ -464,12 +431,16 @@ async function runDataApiJourney(userA, userB) {
 async function cleanupMailbox(mailbox) {
   if (!mailbox) return;
   try {
-    await fetch(mailbox.baseUrl + "/accounts/" + encodeURIComponent(mailbox.accountId), {
+    const result = await fetch(mailbox.baseUrl + "/inbox/" + encodeURIComponent(mailbox.address), {
       method: "DELETE",
       headers: { Authorization: "Bearer " + mailbox.token },
       signal: AbortSignal.timeout(10000)
     });
-  } catch {}
+    if (result.ok) logPass("Disposable OTP mailbox cleanup", "mailbox and messages deleted");
+    else console.error("CLEANUP_WARNING mailbox deletion returned HTTP " + result.status);
+  } catch (error) {
+    console.error("CLEANUP_WARNING mailbox deletion: " + safeErrorLabel(error));
+  }
 }
 async function cleanupTenant(tenant) {
   if (!tenant) return;
