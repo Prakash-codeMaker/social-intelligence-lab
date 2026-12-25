@@ -1305,3 +1305,10 @@ html body:has(.demo-shell) .demo-main .metric-top>span:first-child{color:#52637b
 html body:has(.demo-shell) .demo-main .metric-card small,
 html body:has(.demo-shell) .demo-main .metric-foot{color:#52637b!important}
 html body:has(.demo-shell) .demo-main .section-heading .eyebrow{color:#075f58!important}
+
+
+/* Closing statement and footer: keep display accents readable on their actual surfaces. */
+html body#top .closing-panel h2 em{color:var(--clarity-blue)!important}
+html body#top .closing-link{color:var(--clarity-blue)!important;font-weight:800!important}
+html body#top .site-footer .footer-brand .brand-copy strong{color:#fff!important}
+html body#top .site-footer .footer-brand .brand-copy small{color:#c2cede!important}
