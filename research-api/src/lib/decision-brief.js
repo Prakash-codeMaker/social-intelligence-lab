@@ -105,7 +105,7 @@ export function buildBriefSignals(observations, now = new Date()) {
 export function buildDecisionBrief({ sources = [], runs = [], observations = [], now = new Date() }) {
   const signals = buildBriefSignals(observations, now);
   const insights = generateInsights(observations, {}, now);
-  const activeSources = sources.filter((source) => source.enabled && source.policy_acknowledged && source.policy_reviewed_on);
+  const activeSources = sources.filter((source) => source.enabled === true && source.policy_acknowledged === true && source.policy_reviewed_on && source.policy_status === "reviewed_public_api_aggregate_only");
   const latestObservation = observations.reduce((latest, row) => {
     if (!latest || String(row.observed_at) > String(latest.observed_at)) return row;
     return latest;

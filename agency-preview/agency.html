@@ -3,11 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f4f3ec">
-  <meta name="description" content="A private workspace for agencies to organize social data, manage client research, import aggregate metrics and prepare intelligence reports.">
-  <title>Agency Workspace · Social Intelligence Lab</title>
+  <meta name="theme-color" content="#f4f3ed">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <meta name="description" content="Turn customer-owned social data into clear, source-aware client intelligence. Organize engagements, validate imports, compare like-for-like metrics and deliver reviewed reports.">
+  <title>SIL — Intelligence Studio for Agencies</title>
   <link rel="stylesheet" href="/agency.css">
   <link rel="stylesheet" href="/agency-premium.css">
+  <link rel="stylesheet" href="/agency-refresh.css">
+  <link rel="stylesheet" href="/agency-studio.css">
+  <link rel="stylesheet" href="/experience-overhaul.css">
   <script type="module" src="/agency.js"></script>
 </head>
 <body class="agency-body">
@@ -16,44 +21,150 @@
   <header class="ag-header">
     <a class="ag-brand" href="/" aria-label="Social Intelligence Lab home">
       <span class="ag-mark"><i></i><i></i><i></i></span>
-      <span><strong>SOCIAL INTELLIGENCE LAB</strong><small>DATA & INTELLIGENCE PLATFORM</small></span>
+      <span><strong>SOCIAL INTELLIGENCE LAB</strong><small>AGENCY INTELLIGENCE WORKSPACE</small></span>
     </a>
+    <nav class="ag-public-nav" aria-label="Main navigation">
+      <a href="#capabilities">Platform</a>
+      <a href="#workflow">How it works</a>
+      <a href="#trust">Data governance</a>
+      <a href="/demo.html">Product demo</a>
+      <a href="/workspace.html">Research</a>
+      <a href="/csv-preflight.html">CSV audit</a>
+    </nav>
     <div class="ag-header-actions">
-      <span class="ag-beta"><span></span> PRIVATE BETA</span>
-      <a class="ag-back-link" href="/workspace.html">Research workspace <span>↗</span></a>
+      <span class="ag-beta"><span></span> CONTROLLED PILOT</span>
+      <a class="ag-header-cta" href="#authScreen">Open workspace <span aria-hidden="true">→</span></a>
       <button class="ag-button ag-button-quiet" id="signOutButton" type="button" hidden>Sign out</button>
     </div>
   </header>
 
   <main class="ag-main" id="main-content" tabindex="-1">
+    <div id="publicIntro">
     <section id="agencyHero" class="ag-hero">
-      <div>
-        <div class="ag-eyebrow"><span class="ag-eyebrow-line"></span> THE AGENCY DESK</div>
-        <h1>Client intelligence,<br><em>made decision-ready.</em></h1>
-        <p class="ag-hero-copy">Organize client work, validate authorized data, compare like-for-like metrics and deliver reports with an auditable evidence trail.</p>
+      <div class="ag-hero-copy-column">
+        <div class="ag-eyebrow"><span class="ag-eyebrow-line"></span> THE AGENCY INTELLIGENCE WORKSPACE</div>
+        <h1>See the signal.<br><em>Trace the story.</em></h1>
+        <p class="ag-hero-copy">A research workspace for teams who need to show their working. Bring client-owned data into focus, compare compatible signals, inspect what the evidence supports and deliver reports with the context attached.</p>
         <div class="ag-hero-actions">
-          <a class="ag-demo-link" href="/demo.html">Explore the interactive demo <span>↗</span></a>
-          <small>No sign-up required · fictional sample data only</small>
+          <a class="ag-button ag-button-primary" href="#authScreen">Open the pilot <span aria-hidden="true">→</span></a>
+          <a class="ag-demo-link" href="/demo.html">Explore the studio <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="ag-hero-meta">
+          <span><i></i> Private client workspaces</span>
+          <span><i></i> Customer-owned inputs</span>
+          <span><i></i> Traceable reporting</span>
         </div>
       </div>
       <div class="ag-hero-side">
-        <div class="ag-hero-orbit"><span class="orbit-core"></span><span class="orbit-ring ring-a"></span><span class="orbit-ring ring-b"></span><span class="orbit-point"></span></div>
-        <div class="ag-hero-note"><strong>One workspace.</strong><br>Every client. Every dataset. Clear provenance.</div>
+        <div class="ag-product-preview studio-frame" role="img" aria-label="Illustrative SIL Intelligence Studio interface with fictional sample data">
+          <div class="studio-appbar">
+            <div class="studio-app-brand"><span class="studio-mini-mark"><i></i><i></i><i></i></span><span>SIL <b>/</b> INTELLIGENCE STUDIO</span></div>
+            <div class="studio-app-controls"><span class="studio-project-pill"><i></i> MERIDIAN FOODS</span><span class="studio-user-dot">NS</span></div>
+          </div>
+          <div class="studio-workspace">
+            <aside class="studio-rail" aria-label="Illustrative studio navigation">
+              <span class="studio-rail-icon active">⌘</span><span class="studio-rail-icon">◫</span><span class="studio-rail-icon">▤</span><span class="studio-rail-divider"></span><span class="studio-rail-icon">＋</span>
+            </aside>
+            <section class="studio-canvas">
+              <div class="studio-view-head">
+                <div><span class="studio-overline">RESEARCH CANVAS <i>·</i> 02</span><div class="studio-view-title">What changed in the category?</div><p>Meridian Foods <span>／</span> Social performance</p></div>
+                <span class="studio-sample"><i></i> FICTIONAL SAMPLE</span>
+              </div>
+              <div class="studio-board">
+                <article class="studio-signal-card">
+                  <div class="studio-card-top"><span>OBSERVED SIGNAL</span><span>WEEK OVER WEEK ↗</span></div>
+                  <div class="studio-signal-value"><strong>1,410</strong><span>+12.8%</span></div>
+                  <p>Instagram post views <b>·</b> supplied sample rows</p>
+                  <div class="studio-chart-wrap">
+                    <div class="studio-chart-axis"><span>1.5k</span><span>1.0k</span><span>0.5k</span><span>0</span></div>
+                    <svg class="studio-chart" viewBox="0 0 440 138" role="img" aria-label="Illustrative line chart showing a rise in weekly post views">
+                      <defs><linearGradient id="studioArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#b6f36c" stop-opacity=".24"/><stop offset="1" stop-color="#b6f36c" stop-opacity="0"/></linearGradient></defs>
+                      <path d="M0 111 C28 105 38 82 70 88 S118 100 145 72 S190 82 215 61 S263 72 288 48 S334 64 360 35 S410 40 440 17 L440 138 L0 138Z" fill="url(#studioArea)"/>
+                      <path d="M0 111 C28 105 38 82 70 88 S118 100 145 72 S190 82 215 61 S263 72 288 48 S334 64 360 35 S410 40 440 17" fill="none" stroke="#c9fa78" stroke-width="3" stroke-linecap="round"/>
+                      <circle cx="440" cy="17" r="5" fill="#c9fa78" stroke="#10151d" stroke-width="3"/>
+                    </svg>
+                  </div>
+                  <div class="studio-chart-labels"><span>02 NOV</span><span>06 NOV</span><span>10 NOV</span><span>15 NOV</span></div>
+                </article>
+                <article class="studio-review-card">
+                  <div class="studio-card-top"><span>RESEARCH READINESS</span><span class="studio-ring">03</span></div>
+                  <div class="studio-review-score"><strong>92%</strong><span>reference coverage</span></div>
+                  <div class="studio-review-meter"><i></i></div>
+                  <div class="studio-review-note"><span class="studio-check">✓</span><div><b>Dimensions aligned</b><small>Platform · metric · unit</small></div></div>
+                  <div class="studio-review-note"><span class="studio-warn">!</span><div><b>Source still needs review</b><small>Field presence is not authentication</small></div></div>
+                </article>
+              </div>
+              <div class="studio-evidence-strip">
+                <div class="studio-evidence-title"><span>ATTACHED CONTEXT</span><span>03 ITEMS</span></div>
+                <div class="studio-evidence-items">
+                  <div><span class="studio-file-icon">CSV</span><b>Weekly export</b><small>Customer supplied</small></div>
+                  <div><span class="studio-file-icon violet">≋</span><b>Metric dictionary</b><small>Definitions retained</small></div>
+                  <div><span class="studio-file-icon teal">↗</span><b>Evidence passport</b><small>Review required</small></div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="studio-bottom-strip"><span><i></i> PRIVATE WORKSPACE PREVIEW</span><span>OBSERVE <b>→</b> COMPARE <b>→</b> REVIEW</span></div>
+        </div>
+        <p class="ag-preview-disclaimer">Illustrative interface and fictional sample values. Reference coverage means a field is present; it does not independently authenticate a source or license.</p>
       </div>
     </section>
 
-    <div class="ag-toast" id="agencyToast" role="status" aria-live="polite"></div>
+    <section id="capabilities" class="ag-capabilities">
+      <div class="ag-section-head">
+        <span class="ag-kicker">A COMPLETE CLIENT WORKFLOW</span>
+        <h2>Everything connects to the evidence.</h2>
+        <p>Move from scattered exports to a client-ready story without losing ownership, context or the limits of what the data can prove.</p>
+      </div>
+      <div class="ag-capability-grid">
+        <article class="ag-capability-card"><div class="ag-capability-icon">01</div><small>ORGANIZE</small><h3>Every client, in context</h3><p>Keep client records, datasets and reports inside the right organization and workspace.</p></article>
+        <article class="ag-capability-card"><div class="ag-capability-icon">02</div><small>VALIDATE</small><h3>Know what enters</h3><p>Review aggregate CSVs, check schema and duplicates, and confirm imports before data is stored.</p></article>
+        <article class="ag-capability-card"><div class="ag-capability-icon">03</div><small>COMPARE</small><h3>Like-for-like signals</h3><p>Compare matching platforms, metrics, units, scopes and reporting periods instead of mixing unlike evidence.</p></article>
+        <article class="ag-capability-card"><div class="ag-capability-icon">04</div><small>DELIVER</small><h3>Reports with receipts</h3><p>Carry source context, review status and interpretation limits into reports and evidence handoffs.</p></article>
+      </div>
+    </section>
+
+    <section id="workflow" class="ag-workflow-section">
+      <div class="ag-section-head">
+        <span class="ag-kicker">FROM SIGNAL TO DECISION</span>
+        <h2>A workflow your team can explain.</h2>
+        <p>Each stage leaves a clearer trail for the analyst, the account lead and the client.</p>
+      </div>
+      <div class="ag-workflow-panel">
+        <div class="ag-workflow-step"><span>01 / COLLECT</span><strong>Customer-owned inputs</strong><p>Bring in authorized aggregate exports and keep ownership context with the dataset.</p></div>
+        <div class="ag-workflow-step"><span>02 / CHECK</span><strong>Validate before import</strong><p>Review fields, dates, duplicates and reporting scope before confirming a batch.</p></div>
+        <div class="ag-workflow-step"><span>03 / INTERPRET</span><strong>Compare with context</strong><p>Separate observed change from unsupported conclusions, causation or market-wide claims.</p></div>
+        <div class="ag-workflow-step"><span>04 / HAND OFF</span><strong>Review before delivery</strong><p>Package findings with provenance, analyst review and explicit evidence limitations.</p></div>
+      </div>
+    </section>
+
+    <section id="trust" class="ag-trust-section">
+      <div class="ag-trust-panel">
+        <div>
+          <span class="ag-kicker">TRUST IS PART OF THE PRODUCT</span>
+          <h2>Strong client work starts with clear data boundaries.</h2>
+          <p>SIL is designed around workspace isolation, customer-controlled datasets, retention-aware imports and a manual deletion-review process. It does not treat a source reference as proof of authenticity or permission.</p>
+          <p class="ag-trust-note">No customer logos, endorsements, verification claims or performance statistics are implied by this preview.</p>
+        </div>
+        <div class="ag-trust-points">
+          <div class="ag-trust-point">Tenant-isolated workspaces</div>
+          <div class="ag-trust-point">Customer-owned datasets</div>
+          <div class="ag-trust-point">Retention-aware imports</div>
+          <div class="ag-trust-point">Manual deletion review</div>
+        </div>
+      </div>
+    </section>
 
     <section id="authScreen" class="ag-auth-layout">
       <div class="ag-auth-intro">
-        <div class="ag-kicker">START WITH YOUR OWN DATA</div>
-        <h2>Build a workspace<br>around <span>evidence.</span></h2>
-        <p>Create a private agency account. Your clients, datasets and reports stay scoped to your organization.</p>
+        <div class="ag-kicker">YOUR PRIVATE AGENCY WORKSPACE</div>
+        <h2>Bring the next client engagement <span>into focus.</span></h2>
+        <p>Create a private agency account to organize client work, validate authorized datasets and prepare evidence-linked reports.</p>
         <div class="ag-value-list">
-          <div><b>01</b><span>Organize client work by brand</span></div>
-          <div><b>02</b><span>Validate and normalize data</span></div>
-          <div><b>03</b><span>Trace every metric to its source</span></div>
-          <div><b>04</b><span>Deliver reviewed client reports</span></div>
+          <div><b>01</b><span>Keep every client and dataset in its own workspace context</span></div>
+          <div><b>02</b><span>Review aggregate imports before they enter the data layer</span></div>
+          <div><b>03</b><span>Carry evidence, permissions and limitations into reports</span></div>
+          <div><b>04</b><span>Keep analyst review between an insight and client delivery</span></div>
         </div>
       </div>
       <div class="ag-panel ag-auth-panel">
@@ -77,10 +188,12 @@
           <button class="ag-button ag-button-primary ag-button-full" type="submit">Verify email <span>→</span></button>
           <button class="ag-text-button" id="resendOtp" type="button">Send a new code</button>
         </form>
-        <p class="ag-auth-foot" id="authFoot">By continuing, you agree to use only data you are authorized to provide. We do not retain raw post text in customer imports.</p>
-        <div class="ag-beta-note"><span>i</span><p>Early access uses shared email delivery and may be rate-limited. A dedicated email provider is required before broad public signup.</p></div>
+        <p class="ag-auth-foot" id="authFoot">Use only data you are authorized to provide. Customer imports are designed around aggregate metrics, not raw post text.</p>
+        <div class="ag-beta-note"><span>i</span><p>Controlled pilot: account email delivery may be rate-limited. A dedicated email provider is required before broad public signup.</p></div>
       </div>
     </section>
+    </div>
+    <div class="ag-toast" id="agencyToast" role="status" aria-live="polite"></div>
 
     <section id="setupScreen" class="ag-panel ag-setup-panel" hidden>
       <div class="ag-panel-heading"><div><span class="ag-kicker">FIRST-RUN SETUP</span><h3>Set up your agency</h3><p class="ag-muted">Create your organization and its first private workspace.</p></div><span class="ag-panel-mark">✳</span></div>
@@ -99,6 +212,9 @@
             <select id="organizationSwitcher" class="ag-workspace-select" aria-label="Switch organization" hidden></select>
             <select id="workspaceSwitcher" class="ag-workspace-select" aria-label="Switch workspace" hidden></select>
           </div>
+          <button class="ag-workspace-command-trigger" id="workspaceCommandTrigger" type="button" aria-haspopup="dialog" aria-controls="workspaceCommandDialog" aria-expanded="false">
+            <span aria-hidden="true">⌕</span><b>Quick actions</b><kbd id="workspaceCommandShortcut">Ctrl K</kbd>
+          </button>
           <span class="ag-secure"><i></i> Tenant isolated</span>
           <span class="ag-access-chip" id="workspaceRoleChip">Checking access…</span>
           <span class="ag-user-chip" id="userEmailChip"></span>
@@ -122,6 +238,20 @@
         </section>
       </div>
     </section>
+
+    <dialog class="ag-command-dialog" id="workspaceCommandDialog" aria-labelledby="workspaceCommandTitle">
+      <div class="ag-command-palette">
+        <div class="ag-command-search-row">
+          <span class="ag-command-search-icon" aria-hidden="true">⌕</span>
+          <label class="ag-sr-only" for="workspaceCommandSearch">Search workspace actions and records</label>
+          <input id="workspaceCommandSearch" type="search" placeholder="Search pages, clients, datasets and reports…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="workspaceCommandList" aria-expanded="true">
+          <button class="ag-command-escape" id="workspaceCommandClose" type="button" aria-label="Close quick actions">ESC</button>
+        </div>
+        <div class="ag-command-heading"><span id="workspaceCommandTitle">QUICK ACTIONS</span><small>Search this workspace · results stay inside the active workspace</small></div>
+        <div class="ag-command-list" id="workspaceCommandList" role="listbox" aria-label="Workspace actions and records"></div>
+        <div class="ag-command-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>ESC</kbd> Close</span></div>
+      </div>
+    </dialog>
 
     <footer class="ag-footer"><span>Social Intelligence Lab <i>·</i> Agency Desk</span><span>Data rights and provenance travel with every dataset.</span></footer>
   </main>

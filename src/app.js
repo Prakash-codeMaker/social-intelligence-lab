@@ -52,17 +52,37 @@
 
   function setNotice(){
     const el=$("#statusNotice"), text=$("#statusNoticeText");
-    if(state.errors.length){el.className="notice-strip warning";text.textContent=state.errors.join(" · ");return;}
+    if(state.errors.length){
+      el.className="notice-strip warning";
+      const allUnavailable=!state.snapshot&&!state.brief&&!state.feeds;
+      text.textContent=allUnavailable
+        ?"Research API unavailable in this preview. No historical or live values are being displayed."
+        :state.errors.join(" · ");
+      return;
+    }
     const obs=n(state.brief?.observation_count), feeds=Array.isArray(state.feeds?.sources)?state.feeds.sources:[];
+    const held=feeds.filter(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
+    const enabled=feeds.filter(s=>s.enabled);
     if(obs>0){el.className="notice-strip success";text.textContent=obs.toLocaleString()+" live aggregate observations currently retained. Historical snapshot remains separate.";}
-    else{el.className="notice-strip";text.textContent="Historical research snapshot verified. Live Bluesky and Mastodon feeds are configured; no live observations have been recorded yet.";}
+    else if(held.length){
+      const names=held.map(s=>s.platform).filter(Boolean);
+      const subject=names.length>1?names.join(" and "):names[0]||"Live collection";
+      const verb=names.length>1?" are":" is";
+      el.className="notice-strip warning";text.textContent=subject+verb+" on hold under policy controls; no live observations have been recorded. The verified historical snapshot remains separate.";
+    }else if(enabled.length){el.className="notice-strip";text.textContent="Live feeds are configured, but no live observations have been recorded yet. The verified historical snapshot remains separate.";}
+    else{el.className="notice-strip warning";text.textContent="No live collectors are enabled. The verified historical snapshot remains available separately.";}
   }
   function updateHeader(){
     $("#breadcrumbCurrent").textContent=NAV_NAMES[state.view]||"Overview";
     $("#navSignalCount").textContent=fmt(state.brief?.signals?.length||0);
     const obs=n(state.brief?.observation_count), p=$("#livePill");
-    p.className="live-pill"+(state.errors.length?" offline":obs===0?" loading":"");
-    p.innerHTML=state.errors.length?'<span class="tiny-pulse"></span><span>DATA CHECK</span>':obs>0?'<span class="tiny-pulse"></span><span>LIVE DATA</span>':'<span class="tiny-pulse"></span><span>FEEDS READY</span>';
+    const feeds=Array.isArray(state.feeds?.sources)?state.feeds.sources:[];
+    const policyHold=feeds.some(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
+    const enabled=feeds.some(s=>s.enabled);
+    const allUnavailable=!state.snapshot&&!state.brief&&!state.feeds&&state.errors.length>0;
+    const label=allUnavailable?"API UNAVAILABLE":state.errors.length?"DATA CHECK":obs>0?"LIVE DATA":policyHold?"COLLECTION ON HOLD":enabled?"NO LIVE DATA":"COLLECTORS OFF";
+    p.className="live-pill"+(state.errors.length||policyHold&&obs===0?" offline":obs===0?" loading":"");
+    p.innerHTML='<span class="tiny-pulse"></span><span>'+label+'</span>';
     $("#footerUpdated").textContent="Last refresh "+(state.lastRefresh?state.lastRefresh.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}):"—");
     setNotice();
   }
@@ -97,13 +117,17 @@
   function liveSourceBlock(){
     const sources=state.feeds?.sources||[];
     const enabled=sources.filter(s=>s.enabled).length;
+    const observationCount=n(state.brief?.observation_count);
+    const heldSources=sources.filter(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold");
+    const collectionLabel=observationCount>0?"OBSERVING":heldSources.length?"ON HOLD":enabled>0?"NO LIVE DATA":"DISABLED";
     const latest=state.brief?.latest_observation_at;
-    let html='<div class="live-summary"><div><strong>Live collection layer</strong><small>'+enabled+' enabled public aggregate connectors · max retention 30 days</small></div>'+statusTag(n(state.brief?.observation_count)>0,"ACTIVE") .replace("ACTIVE",n(state.brief?.observation_count)>0?"OBSERVING":"READY")+'</div>';
+    let html='<div class="live-summary"><div><strong>Live collection layer</strong><small>'+enabled+' enabled public aggregate connectors · '+(latest?"latest observation "+dateFmt(latest):"no live observations recorded")+' · max retention 30 days</small></div>'+statusTag(observationCount>0,collectionLabel)+'</div>';
     if(!sources.length) return html+'<div class="empty-card"><div class="empty-icon">⌁</div><h3>Feed status unavailable</h3><p>Refresh the data connection to inspect collector status.</p></div>';
-    for(const s of sources){const run=s.latest_run;html+='<div class="source-mini"><strong>'+esc(s.platform)+'</strong><small>'+(s.enabled?"Enabled":"Disabled")+' · '+(s.policy_status||"policy unverified")+' · latest run: '+(run?.status||"none")+'</small>'+statusTag(Boolean(run&&run.status==="success"),run?.status?String(run.status).toUpperCase():"NO RUN")+'</div>';}
+    for(const s of sources){const run=s.latest_run,runStatus=String(run?.status||"").toLowerCase(),runOk=["success","succeeded","no_enabled_queries"].includes(runStatus);html+='<div class="source-mini"><strong>'+esc(s.platform)+'</strong><small>'+(s.enabled?"Enabled":"Disabled")+' · '+(s.policy_status||"policy unverified")+' · latest run: '+(run?.status||"none")+'</small>'+statusTag(Boolean(run&&runOk),run?.status?String(run.status).replaceAll("_"," ").toUpperCase():"NO RUN")+'</div>';}
     return html;
   }
   function platformSummary(){
+    if(!state.snapshot) return '<div class="empty-card"><div class="empty-icon">◫</div><h3>Historical snapshot not loaded</h3><p>The published research snapshot has not been verified in this session. Refresh the connection before interpreting platform summaries.</p><button class="btn ghost small" data-action="refresh">Retry snapshot ↻</button></div>';
     const d=state.snapshot||{}, r=d.reddit_monthly||[], ig=d.instagram||[], tt=d.tiktok||[];
     const last=r[r.length-1], sortedIG=ig.map(x=>n(x.median_views)).sort((a,b)=>a-b), medianIG=sortedIG.length?sortedIG[Math.floor(sortedIG.length/2)]:0;
     const sortedTT=tt.slice().sort((a,b)=>n(b.mean_engagement_rate)-n(a.mean_engagement_rate)), top=sortedTT[0];
@@ -118,22 +142,31 @@
     const liveObs=n(brief.observation_count), active=n(brief.active_source_count);
     const actions='<button class="btn ghost" data-action="export">↓ Export research CSV</button><button class="btn primary" data-action="refresh">↻ Refresh data</button>';
     let html=pageHead("See what is changing. Understand why.","An evidence-led view across public social data, curated research snapshots and live aggregate collectors.","SOCIAL INTELLIGENCE WORKSPACE",actions);
+    const snapshotValue=state.snapshot;
     html+='<div class="grid metric-grid">'+
-      metric("Curated observations",fmt(c.unified_observations||0),"Published historical benchmark · 3 platforms","◫")+
-      metric("Historical platforms",fmt(c.platforms||0),"Reddit · Instagram · TikTok","◎","accent-cyan")+
-      metric("Live observations",fmt(liveObs),"Bluesky + Mastodon aggregate feeds","⌁","accent-amber")+
-      metric("Qualified live signals",fmt((brief.signals||[]).length),"Evidence gates applied · source-specific","✳","accent-purple")+
+      metric("Curated observations",snapshotValue?fmt(c.unified_observations||0):"—",snapshotValue?"Published historical benchmark · 3 platforms":"Verified snapshot not loaded","◫")+
+      metric("Historical platforms",snapshotValue?fmt(c.platforms||0):"—",snapshotValue?"Reddit · Instagram · TikTok":"Verified snapshot not loaded","◎","accent-cyan")+
+      metric("Live observations",state.brief?fmt(liveObs):"—",state.brief?"Retained live aggregate rows":"Decision Brief not loaded","⌁","accent-amber")+
+      metric("Qualified live signals",state.brief?fmt((brief.signals||[]).length):"—",state.brief?"Evidence gates applied · source-specific":"Decision Brief not loaded","✳","accent-purple")+
       '</div>';
+    html+='<section class="research-start panel" aria-labelledby="research-start-title"><div class="research-start-head"><div><span class="eyebrow">MAKE YOUR NEXT STEP COUNT</span><h2 id="research-start-title">A useful next step</h2><p>Choose a task. Each path stays within the data and evidence currently available in this workspace.</p></div><span class="research-start-tag">RESEARCH GUIDE</span></div><div class="research-start-grid">'+
+      '<button type="button" data-view="communities"><span class="research-start-number">01 / EXPLORE</span><strong>Read the historical snapshots</strong><small>Understand each platform’s sampling frame before interpreting a pattern.</small><em>Explore research <b>↗</b></em></button>'+
+      '<button type="button" data-view="sources"><span class="research-start-number">02 / VERIFY CONTEXT</span><strong>Inspect sources and limits</strong><small>Check provenance, dataset periods, licence notes and collection boundaries.</small><em>Review source records <b>↗</b></em></button>'+
+      '<button type="button" data-view="watchlist"><span class="research-start-number">03 / TRACK LOCALLY</span><strong>Create a watch rule</strong><small>Set a source-specific threshold evaluated in this browser against the published snapshot.</small><em>Build a local watch rule <b>↗</b></em></button>'+
+      '<button type="button" data-view="signals"><span class="research-start-number">04 / CHECK LIVE</span><strong>Review live evidence gates</strong><small>See whether a permitted collector has enough fresh, repeated data to qualify a signal.</small><em>Open the Decision Brief <b>↗</b></em></button>'+
+      '</div><p class="research-start-note">Important: browser watch rules are not push alerts. Historical snapshots are not live feeds. A configured source is not evidence that collection is running.</p></section>';
     html+='<div class="grid overview-grid">'+
       panel("Reddit community sentiment","Monthly aggregate trend · Nov 2022 – Apr 2026",''
-        +lineChart(dataSeries(),"mean_sentiment","Reddit mean sentiment",v=>n(v).toFixed(2),-.4,.05)
+        +(state.snapshot?lineChart(dataSeries(),"mean_sentiment","Reddit mean sentiment",v=>n(v).toFixed(2),-.4,.05):'<div class="chart-empty">The verified historical snapshot is not loaded yet.</div>')
         +'<div class="chart-legend"><span><i class="legend-dot"></i>Mean sentiment score · source-specific scale</span><span>'+fmt(c.reddit_months||0)+' monthly periods</span></div>',"CURATED SNAPSHOT")+
       panel("Live collection health","Independent from the curated historical benchmark",liveSourceBlock(),"LIVE FEEDS")+
       '</div>';
     html+=platformSummary();
     const negatives=last?pct(last.pct_negative):"—";
     const trendSummary=last?"In "+last.month+", the Reddit aggregate represented "+fmt(last.item_count)+" analysis items. The monthly mean sentiment was "+n(last.mean_sentiment).toFixed(3)+" and the negative share was "+negatives+". This is a descriptive sample statistic, not a causal explanation or population estimate.":"The Reddit monthly aggregate series is not available.";
-    const liveSummary=liveObs>0?"The live collectors have retained "+fmt(liveObs)+" aggregate observations. The Decision Brief only promotes a movement when its baseline, magnitude, sample and freshness checks pass.":"Both live public-feed connectors are configured, but no retained live observations have been recorded yet. No live movement or card is being inferred from the historical snapshot.";
+    const heldPlatforms=(state.feeds?.sources||[]).filter(s=>String(s.latest_run?.status||"").toLowerCase()==="policy_hold").map(s=>s.platform).filter(Boolean);
+    const holdCopy=heldPlatforms.length>1?heldPlatforms.join(" and ")+" are on hold under policy controls":heldPlatforms.length===1?heldPlatforms[0]+" collection is on hold under policy controls":"Live collection is on hold under policy controls";
+    const liveSummary=liveObs>0?"The live collectors have retained "+fmt(liveObs)+" aggregate observations. The Decision Brief only promotes a movement when its baseline, magnitude, sample and freshness checks pass.":heldPlatforms.length?holdCopy+"; no live observations have been recorded. No live movement or card is inferred from the historical snapshot.":"Live public-feed connectors are configured, but no retained live observations have been recorded yet. No live movement or card is being inferred from the historical snapshot.";
     html+='<div class="grid bottom-grid">'+
       panel("Research read-out","Descriptive context from the published snapshot",'<div class="insight-list"><div class="insight-item"><span class="insight-label">Community conversation</span><strong>Reddit · '+esc(last?.month||"No period")+'</strong><p>'+esc(trendSummary)+'</p></div><div class="insight-item"><span class="insight-label">Creator &amp; niche benchmarks</span><strong>Instagram and TikTok are separate samples</strong><p>Group-level view summaries and search-surfaced video engagement provide context, but their units and sampling frames are not directly comparable.</p></div></div>')+
       panel("Live intelligence status","What the live feed can and cannot say",'<div class="callout"><strong><span class="tiny-pulse"></span> Collection integrity is preserved</strong><p>'+esc(liveSummary)+'</p></div><div class="divider"></div><button class="btn ghost small" data-view="signals">Open intelligence cards ↗</button>')+
@@ -172,6 +205,7 @@
   function communities(){
     const actions='<button class="btn ghost" data-action="export">↓ Export current platform</button>';
     let html=pageHead("Trend explorer","Explore each platform within its own sampling frame and metric definitions. Cross-platform scores are intentionally not blended.","CURATED RESEARCH SNAPSHOT",actions);
+    if(!state.snapshot) return html+'<div class="empty-card"><div class="empty-icon">⌁</div><h3>Historical research is not loaded</h3><p>No verified platform snapshot is available right now. Retry the connection before treating an empty chart as a zero or a lack of activity.</p><button class="btn primary" data-action="refresh">Retry data connection ↻</button></div>';
     html+='<div class="tab-row">'+[
       ["reddit","Reddit · sentiment"],
       ["instagram","Instagram · creator groups"],
@@ -184,7 +218,8 @@
   function sources(){
     const d=state.snapshot||{}, src=d.sources||[], feeds=state.feeds?.sources||[];
     let html=pageHead("Sources & data","A transparent inventory of the datasets, collection scope, licenses, recency and limitations behind each view.","DATA PROVENANCE",'<button class="btn ghost" data-action="export">↓ Export data</button>');
-    html+='<div class="grid metric-grid">'+metric("Curated platforms",fmt(d.counts?.platforms||0),"Historical benchmark datasets","◎")+metric("Source aggregate rows",fmt(d.counts?.source_aggregate_rows||0),"Rows in the published snapshot","▤","accent-cyan")+metric("Unified observations",fmt(d.counts?.unified_observations||0),"Curated normalized records","◫","accent-purple")+metric("Live connectors",fmt(feeds.filter(x=>x.enabled).length),"Enabled aggregate-only collectors","⌁","accent-amber")+'</div>';
+    html+='<div class="grid metric-grid">'+metric("Curated platforms",state.snapshot?fmt(d.counts?.platforms||0):"—",state.snapshot?"Historical benchmark datasets":"Snapshot not loaded","◎")+metric("Source aggregate rows",state.snapshot?fmt(d.counts?.source_aggregate_rows||0):"—",state.snapshot?"Rows in the published snapshot":"Snapshot not loaded","▤","accent-cyan")+metric("Unified observations",state.snapshot?fmt(d.counts?.unified_observations||0):"—",state.snapshot?"Curated normalized records":"Snapshot not loaded","◫","accent-purple")+metric("Live connectors",state.feeds?fmt(feeds.filter(x=>x.enabled).length):"—",state.feeds?"Enabled aggregate-only collectors":"Feed status not loaded","⌁","accent-amber")+'</div>';
+    if(!state.snapshot) html+='<div class="empty-card"><div class="empty-icon">▤</div><h3>Published source inventory not loaded</h3><p>Feed availability may still appear below, but the historical dataset catalogue has not been verified.</p><button class="btn ghost small" data-action="refresh">Retry snapshot ↻</button></div>';
     html+='<div class="grid" style="gap:12px;margin-bottom:14px">'+src.map(s=>'<article class="panel source-card"><div class="panel-head"><div><div class="platform-name"><span class="platform-logo '+(s.platform==="Reddit"?"reddit":s.platform==="Instagram"?"instagram":"tiktok")+'">'+(s.platform==="Reddit"?"R":s.platform==="Instagram"?"◎":"♪")+'</span>'+esc(s.platform)+'</div><h3 style="margin-top:8px">'+esc(s.dataset)+'</h3></div><span class="panel-tag">'+esc(s.licence)+'</span></div><p>'+esc(s.scope)+'</p><div class="source-meta"><span>'+esc(s.period)+'</span><span>'+fmt(s.rows)+' aggregate rows</span><span>'+esc(s.represented)+'</span></div><a class="source-url" href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">Open original dataset ↗</a></article>').join("")+'</div>';
     html+='<div class="grid section-grid">'+panel("Live collection connectors","Separate from the historical snapshot",feeds.length?feeds.map(s=>'<div class="source-mini"><strong>'+esc(s.platform)+'</strong><small>'+esc(s.source_id)+' · '+(s.enabled?"enabled":"disabled")+' · '+esc(s.policy_status||"policy status unavailable")+'</small>'+statusTag(Boolean(s.enabled&&s.policy_acknowledged),"POLICY "+(s.policy_acknowledged?"OK":"REVIEW"))+'</div>').join(""):'<p class="metric-sub">Live feed status is unavailable.</p>')+panel("Retention and privacy","Live collector rules",'<div class="insight-list"><div class="insight-item"><strong>Aggregate-only storage</strong><p>Live feeds persist normalized aggregates. Raw social content is not retained by these collectors.</p></div><div class="insight-item"><strong>30-day maximum retention</strong><p>Live feed aggregate observations are retained for no more than 30 days.</p></div><div class="insight-item"><strong>Policy acknowledgement required</strong><p>Collection is enabled only when the source has an acknowledged and dated policy review.</p></div></div>')+'</div>';
     return html;
@@ -215,17 +250,39 @@
   }
   function filterCurrentView(){
     const q=state.query.trim().toLowerCase();
-    const candidates=$("#pageContent .metric-card,#pageContent .platform-card,#pageContent .insight-item,#pageContent .source-card,#pageContent .source-mini,#pageContent .bar-row,#pageContent .data-table tbody tr,#pageContent .empty-card");
+    const candidates=$$("#pageContent .metric-card,#pageContent .platform-card,#pageContent .insight-item,#pageContent .source-card,#pageContent .source-mini,#pageContent .bar-row,#pageContent .data-table tbody tr,#pageContent .empty-card");
     let visible=0;
     candidates.forEach(el=>{const match=!q||el.textContent.toLowerCase().includes(q);el.classList.toggle("hidden",!match);if(match)visible++;});
     const existing=$("#searchNoResults");if(existing)existing.remove();
     if(q&&visible===0){const note=document.createElement("div");note.id="searchNoResults";note.className="empty-card";note.innerHTML='<div class="empty-icon">⌕</div><h3>No matching research found</h3><p>Try a platform name, metric, source or topic.</p>';$("#pageContent").appendChild(note);}
   }
+  function researchApiUnavailable(){
+    const details=state.errors.length
+      ?'<ul class="api-unavailable-errors">'+state.errors.map(error=>'<li>'+esc(error)+'</li>').join("")+'</ul>'
+      :'<p>No verified response was received from the research service.</p>';
+    return '<section class="api-unavailable">'+
+      '<div class="api-unavailable-hero">'+
+        '<div class="api-unavailable-top"><span class="api-unavailable-kicker">RESEARCH WORKSPACE / PREVIEW STATUS</span><span class="api-unavailable-pill"><i></i> API UNAVAILABLE</span></div>'+
+        '<h1>Research data is not connected in this preview.</h1>'+
+        '<p>This preview is serving the frontend, but it has not received a verified research snapshot or feed-status response. We are not substituting zeros, synthetic numbers or unverified claims.</p>'+
+      '</div>'+
+      '<div class="api-unavailable-grid">'+
+        '<article><span>01 / HISTORICAL SNAPSHOT</span><strong>Not loaded</strong><small>No verified dataset was received.</small></article>'+
+        '<article><span>02 / DECISION BRIEF</span><strong>Not loaded</strong><small>No qualified live insights are available.</small></article>'+
+        '<article><span>03 / FEED STATUS</span><strong>Not loaded</strong><small>Collector health cannot be verified.</small></article>'+
+      '</div>'+
+      '<div class="api-unavailable-explainer"><div><span class="eyebrow">NO UNVERIFIED NUMBERS</span><h2>The workspace will stay honest until its data connection is available.</h2><p>You can still inspect the product workflow with the clearly-labelled fictional sample, or validate your own export locally without uploading it.</p></div><div class="api-unavailable-actions"><button class="btn primary" data-action="refresh">Retry the connection ↻</button><a class="btn ghost" href="/demo.html">Explore the fictional sample ↗</a><a class="btn ghost" href="/csv-preflight.html">Run the CSV readiness audit ↗</a></div></div>'+
+      '<details class="api-unavailable-details"><summary>Technical diagnostics</summary>'+details+'</details>'+
+    '</section>';
+  }
   function renderAll(){
     updateHeader();
     const root=$("#pageContent");
     const renderers={overview,signals:signalsPage,communities,sources,watchlist,methodology};
-    root.innerHTML=(renderers[state.view]||overview)();
+    const allUnavailable=!state.snapshot&&!state.brief&&!state.feeds&&state.errors.length>0;
+    root.innerHTML=allUnavailable&&state.view!=="methodology"
+      ?researchApiUnavailable()
+      :(renderers[state.view]||overview)();
     $$(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.view===state.view));
     filterCurrentView();
   }

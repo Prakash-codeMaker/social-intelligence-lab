@@ -255,7 +255,7 @@ test("workspace context changes never leave data from the previous workspace vis
   const agency = await read("src/agency.js");
   assert.match(agency, /function renderWorkspaceLoadError\(\)/);
   assert.match(agency, /state\.clients=\[\]; state\.datasets=\[\]; state\.metrics=\[\]/);
-  assert.match(agency, /state\.monitorEvents=\[\]; state\.monitorMembers=\[\]; state\.reportEvents=\[\]; state\.currentMemberRole=""/);
+  assert.ok(agency.includes('state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.lifecycleEvents=[]; state.currentMemberRole=""'));
   assert.match(agency, /Nothing from another workspace will be shown here/);
   assert.match(agency, /data-action="retry-workspace-load"/);
   assert.match(agency, /if\(loadSequence===workspaceLoadSequence\) renderWorkspaceLoadError\(\)/);
@@ -277,7 +277,8 @@ test("monitoring and exports describe deferred automation and row caps accuratel
   const agency = await read("src/agency.js");
   assert.match(agency, /Schedule saved · automation pending/);
   assert.match(agency, /Automatic background execution is not enabled yet/);
-  assert.match(agency, /Export up to 500 latest rows/);
+  assert.ok(agency.includes("Export all records"));
+  assert.match(agency, /Export all records as CSV plus a checksummed JSON archive/i);
 });
 
 test("long-running report and monitoring actions remain bound to their initiating workspace", async () => {

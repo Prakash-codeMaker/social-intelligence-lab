@@ -7,7 +7,30 @@ const validSampleSize = value => {
   return Number.isFinite(number) && number > 0;
 };
 
-export function buildReportInsights({ rows = [], monthBuckets = [], metricDefinitions = [], truncated = false } = {}) {
+export function buildReportInsights({
+  rows = [], monthBuckets = [], metricDefinitions = [], truncated = false,
+  expectedPeriodStart = "", expectedPeriodEnd = ""
+} = {}) {
+  const periodStart = String(expectedPeriodStart ?? "").trim();
+  const periodEnd = String(expectedPeriodEnd ?? "").trim();
+  if (Boolean(periodStart) !== Boolean(periodEnd)) {
+    throw new TypeError("Both expected reporting-period dates are required.");
+  }
+  if (periodStart && (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(periodEnd) ||
+      !Number.isFinite(Date.parse(periodStart + "T00:00:00.000Z")) ||
+      !Number.isFinite(Date.parse(periodEnd + "T00:00:00.000Z")) ||
+      new Date(periodStart + "T00:00:00.000Z").toISOString().slice(0, 10) !== periodStart ||
+      new Date(periodEnd + "T00:00:00.000Z").toISOString().slice(0, 10) !== periodEnd)) {
+    throw new TypeError("Expected reporting-period dates must be real YYYY-MM-DD calendar dates.");
+  }
+  if (periodStart && periodStart > periodEnd) {
+    throw new RangeError("The expected reporting-period end cannot precede its start.");
+  }
+  const expectedWindow = periodStart ? {
+    firstMonth: periodStart.slice(0, 7),
+    lastMonth: periodEnd.slice(0, 7)
+  } : null;
   const data = Array.isArray(rows) ? rows : [];
   const total = data.length;
   const metricKeys = new Set(metricDefinitions.map(item => String(item?.metric_key || "")));
@@ -47,10 +70,61 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   const series = new Map();
   for (const bucket of monthBuckets) {
     if (!/^\d{4}-\d{2}$/.test(String(bucket.month || ""))) continue;
-    const key = [bucket.platform, bucket.metric, bucket.unit, bucket.scope, bucket.method].map(v => String(v ?? "")).join("|");
+    const key = [bucket.platform, bucket.metric, bucket.unit, bucket.scope, bucket.method, bucket.entityType, bucket.entityKey].map(v => String(v ?? "")).join("|");
     if (!series.has(key)) series.set(key, []);
     series.get(key).push(bucket);
   }
+  // Detect missing months over the requested report window when one is set.
+  // Legacy reports without a window remain limited to their observed range.
+  const periodGaps = [];
+  for (const items of series.values()) {
+    const observedMonths = Array.from(new Set(items
+      .map(item => String(item.month || ""))
+      .filter(month => /^\d{4}-(0[1-9]|1[0-2])$/.test(month))))
+      .sort();
+    if (!observedMonths.length || (observedMonths.length < 2 && !expectedWindow)) continue;
+    const toIndex = month => {
+      const [year, monthNumber] = month.split("-").map(Number);
+      return year * 12 + monthNumber - 1;
+    };
+    const fromIndex = index => {
+      const year = Math.floor(index / 12);
+      const month = (index % 12) + 1;
+      return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0");
+    };
+    const firstIndex = toIndex(expectedWindow?.firstMonth || observedMonths[0]);
+    const lastIndex = toIndex(expectedWindow?.lastMonth || observedMonths[observedMonths.length - 1]);
+    const observedIndexes = new Set(observedMonths.map(toIndex)
+      .filter(index => index >= firstIndex && index <= lastIndex));
+    const missingMonthCount = Math.max(0, lastIndex - firstIndex + 1 - observedIndexes.size);
+    if (!missingMonthCount) continue;
+    const missingMonths = [];
+    for (let index = firstIndex; index <= lastIndex && missingMonths.length < 12; index++) {
+      if (!observedIndexes.has(index)) missingMonths.push(fromIndex(index));
+    }
+    const first = items[0];
+    periodGaps.push({
+      platform: String(first.platform || "Unspecified"),
+      metricKey: String(first.metric || "Unspecified"),
+      unit: String(first.unit || ""),
+      scope: String(first.scope || "Unspecified"),
+      method: String(first.method || "Unspecified"),
+      entityType: String(first.entityType || "other"),
+      entityKey: String(first.entityKey || first.entityName || "unknown"),
+      entityName: String(first.entityName || first.entityKey || "Unknown entity"),
+      firstMonth: fromIndex(firstIndex),
+      latestMonth: fromIndex(lastIndex),
+      observedMonthCount: observedIndexes.size,
+      missingMonthCount,
+      missingMonths
+    });
+  }
+  periodGaps.sort((a, b) =>
+    b.missingMonthCount - a.missingMonthCount ||
+    a.platform.localeCompare(b.platform) ||
+    a.metricKey.localeCompare(b.metricKey)
+  );
+
   const movements = Array.from(series.values()).filter(items => items.length >= 2).map(items => {
     items.sort((a, b) => String(a.month).localeCompare(String(b.month)));
     const first = items[0], last = items[items.length - 1];
@@ -68,6 +142,9 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
       unit: String(last.unit || ""),
       scope: String(last.scope || "Unspecified"),
       method: String(last.method || "Unspecified"),
+      entityType: String(last.entityType || "other"),
+      entityKey: String(last.entityKey || last.entityName || "unknown"),
+      entityName: String(last.entityName || last.entityKey || "Unknown entity"),
       firstMonth: String(first.month),
       latestMonth: String(last.month),
       startMean, latestMean, delta,
@@ -86,6 +163,21 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   const add = (severity, title, detail) => warnings.push({ severity, title, detail });
   if (syntheticDemoRows) add("hold", "Synthetic demo observations are included", "Remove fabricated demo rows before using this report as a client deliverable.");
   if (truncated) add("hold", "The report reached its observation review limit", "Only the first 10,000 matching observations are included in this report. Review the full dataset before drawing conclusions.");
+  if (periodGaps.length) {
+    const missingMonthCount = periodGaps.reduce((sum, item) => sum + item.missingMonthCount, 0);
+    const examples = periodGaps.slice(0, 4).map(item =>
+      item.entityName + " / " + item.metricKey + " / " + item.platform + ": " +
+      item.missingMonths.join(", ") +
+      (item.missingMonthCount > item.missingMonths.length ? " and additional gap(s)" : "")
+    ).join("; ");
+    add(
+      "review",
+      expectedWindow ? "Missing months inside requested reporting window" : "Missing months inside observed reporting ranges",
+      periodGaps.length + " comparable monthly series contain " + missingMonthCount +
+      " unobserved month(s) " + (expectedWindow ? "within the requested reporting window. " : "between their first and last supplied month. ") +
+      examples + ". Confirm whether each gap is an absent export, an out-of-scope period or a period with no supplied observation. A gap is not zero activity."
+    );
+  }
   const sourceField = fields.find(item => item.key === "source_reference");
   const sampleField = fields.find(item => item.key === "sample_size");
   const rightsField = fields.find(item => item.key === "rights_status");
@@ -102,6 +194,8 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   const nextSteps = {
     "Synthetic demo observations are included": "Remove fabricated demo rows from the selected dataset, then rerun the report review.",
     "The report reached its observation review limit": "Narrow the reporting slice or split the review into complete, clearly scoped datasets before approval.",
+    "Missing months inside observed reporting ranges": "Check each gap against the agreed reporting window and source export. Recover the missing export or document the limitation; never fill a gap with zero or interpolate it.",
+    "Missing months inside requested reporting window": "Check each missing month against the agreed reporting window and source export. Recover the missing export or document the limitation; never fill a gap with zero or interpolate it.",
     "Rights and permitted-use labels are incomplete": "Verify the source agreement and record a valid rights status plus the allowed uses for every affected row.",
     "Some records have no source reference": "Add an export ID, source URL or other durable reference so reviewers can trace the affected observations.",
     "Some metric keys lack a dictionary match": "Map each unmatched metric key to a documented definition and unit, or exclude it from comparison.",
@@ -130,6 +224,6 @@ export function buildReportInsights({ rows = [], monthBuckets = [], metricDefini
   return {
     total, platformCount: platforms.size, entityCount: entities.size, metricGroupCount: metricGroups.size,
     minDate: starts[0] || "", maxDate: ends[ends.length - 1] || "",
-    syntheticDemoRows, rawContentRetainedRows, truncated, fields, warnings, movements, actions
+    syntheticDemoRows, rawContentRetainedRows, truncated, fields, warnings, movements, periodGaps, actions
   };
 }

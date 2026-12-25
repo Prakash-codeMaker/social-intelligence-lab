@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Social Intelligence Lab</title>
+  <rect width="64" height="64" rx="16" fill="#14271f"/>
+  <path d="M18 43V29h7v14zm11 0V19h7v24zm11 0V25h7v18z" fill="#d8e96a"/>
+  <path d="M16 48h32" stroke="#8fa68b" stroke-width="2" stroke-linecap="round"/>
+</svg>

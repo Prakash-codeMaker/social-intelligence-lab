@@ -21,6 +21,12 @@ The main journey is:
 
 The interface should keep the next unfinished step visible and avoid asking users to understand the database or implementation vocabulary.
 
+## Independent dataset portability
+
+Data Studio must let an agency take its normalized evidence with it. The dataset action exports all records—not just a recent sample—as a CSV for analysis and a checksummed JSON archive for exact, machine-readable preservation. The archive includes safe dataset/workspace identity, normalized record fields, linked import hashes, linked source-connection metadata and matching metric definitions. Each page is scoped to the active organization, workspace and dataset. The download is assembled in the browser and can be verified offline at `/verify.html` without uploading customer data.
+
+The export has a hard 50,000-record self-serve limit. If more rows exist, the boundary check must fail closed and explain that the dataset needs to be split; it must never label a partial file as complete. The digest is an internal consistency check only—not a digital signature, source-authenticity claim, license certificate or proof of issuer identity. See [the portability contract](./data-portability.md).
+
 ## Product object model
 
 The classification hierarchy is:
@@ -66,6 +72,16 @@ Use language that communicates the user's next decision:
 - Where counts are capped, say **“at least N”** or **“latest N”** instead of presenting a capped result as a total.
 
 Every dataset and report should make these dimensions findable: owner, source, platform, metric, unit, entity, scope, time period, method, sample size, usage rights and quality limitations.
+
+## Temporal coverage checks
+
+Monthly reporting analysis must detect missing months across the report's explicit requested window for each exact series of entity, platform, metric, unit, data scope and collection method. The report brief's start and end dates define the expected month range.
+
+- Report an internal gap as a review item and an analyst acknowledgement, not as zero activity or an automatic estimate.
+- Do not interpolate, carry forward, backfill or silently remove missing months from the interpretation.
+- Ask the analyst to check whether the period was outside scope, the export is missing, or no observation was supplied.
+- When the report brief defines an expected reporting window, include leading and trailing missing months inside that window. Never infer gaps beyond its boundaries.
+- Keep gap detection isolated to exact series dimensions. Data from another platform, metric, unit, scope or collection method must not fill the gap.
 
 ## Interaction principles
 

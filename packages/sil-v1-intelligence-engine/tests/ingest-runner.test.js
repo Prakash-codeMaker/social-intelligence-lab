@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FeedError } from "../../../research-api/src/lib/feed-engine.js";
-import { processSourceRun, runEnabledSources } from "../../../research-api/src/lib/ingest-runner.js";
+import { createScheduledRunId, createNeonIngestStore, processSourceRun, runEnabledSources } from "../../../research-api/src/lib/ingest-runner.js";
 
 function validBlueskySource(overrides = {}) {
   return {
@@ -242,4 +242,81 @@ test("preserves safe SQLSTATE codes for persistence failures", async () => {
   assert.equal(result.error.code, "42501");
   assert.doesNotMatch(result.error.message, /permission denied/);
   assert.equal(store.state.completed[0].errorCode, "42501");
+});
+
+
+test("repeated same-day observations refresh only when the incoming measurement is newer", async () => {
+  const { createNeonIngestStore } = await import("../../../research-api/src/lib/ingest-runner.js");
+  let statement = "";
+  const fakeSql = async (strings) => {
+    statement = strings.join(" ").replace(/\s+/g, " ");
+    return [{ observation_id: "existing-observation" }];
+  };
+  const store = createNeonIngestStore(fakeSql);
+  const written = await store.writeObservations(
+    validBlueskySource(),
+    aggregateBatch,
+    new Date("2026-12-22T00:00:00.000Z")
+  );
+
+  assert.equal(written, 1);
+  assert.match(statement, /ON CONFLICT \(source_id, segment_key, metric_key, period_start\) DO UPDATE SET/);
+  assert.match(statement, /metric_value = EXCLUDED\.metric_value/);
+  assert.match(statement, /observed_at = EXCLUDED\.observed_at/);
+  assert.match(statement, /WHERE EXCLUDED\.observed_at > public\.feed_observations\.observed_at/);
+  assert.match(statement, /quality_flags_json = EXCLUDED\.quality_flags_json/);
+  assert.match(statement, /retention_expires_at = EXCLUDED\.retention_expires_at/);
+});
+
+
+test("scheduled run IDs are stable per execution/source and isolate different runs", () => {
+  const first = createScheduledRunId("vercel-execution-123", "bluesky_public_search");
+  const duplicate = createScheduledRunId("vercel-execution-123", "bluesky_public_search");
+  const otherSource = createScheduledRunId("vercel-execution-123", "youtube_public_search");
+  const nextExecution = createScheduledRunId("vercel-execution-456", "bluesky_public_search");
+
+  assert.equal(first, duplicate);
+  assert.notEqual(first, otherSource);
+  assert.notEqual(first, nextExecution);
+  assert.match(first, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("duplicate scheduled execution skips collection when the idempotent run insert already exists", async () => {
+  const store = {
+    async countRunsToday() { return 0; },
+    async createRun() { return false; },
+    async completeRun() { throw new Error("duplicate run must not be completed again"); },
+    async writeObservations() { throw new Error("duplicate run must not write observations"); },
+  };
+  let collected = 0;
+  const runId = createScheduledRunId("execution-1", "bluesky_public_search");
+  const result = await processSourceRun({
+    source: validBlueskySource(),
+    store,
+    runId,
+    skipIfAlreadyExists: true,
+    collect: async () => { collected++; return aggregateBatch; },
+    now: new Date("2026-12-25T12:00:00.000Z"),
+  });
+
+  assert.equal(result.status, "duplicate_run_skipped");
+  assert.equal(result.run_id, runId);
+  assert.equal(collected, 0);
+});
+
+test("database run creation ignores duplicate run IDs atomically", async () => {
+  let statement = "";
+  const fakeSql = async (strings) => {
+    statement = strings.join(" ").replace(/\s+/g, " ");
+    return [];
+  };
+  const store = createNeonIngestStore(fakeSql);
+  const created = await store.createRun({
+    runId: createScheduledRunId("execution-2", "bluesky_public_search"),
+    sourceId: "bluesky_public_search",
+    startedAt: "2026-12-25T12:00:00.000Z",
+  });
+
+  assert.equal(created, false);
+  assert.match(statement, /ON CONFLICT \(run_id\) DO NOTHING RETURNING run_id/);
 });

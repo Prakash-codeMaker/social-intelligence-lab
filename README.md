@@ -4,6 +4,10 @@ Evidence-first social reporting, research and analyst workflows.
 
 Production site: https://social-intelligence-lab.vercel.app/
 
+## Current project direction
+
+The current product strategy, verified engineering status and next release gates are maintained in [PROJECT_STATE.md](./PROJECT_STATE.md). The chosen near-term path is a narrow, evidence-first agency pilot using customer-authorized aggregate data—not a broad social-listening connector build.
+
 ## Repository recovery
 
 This repository is a source-control recovery of the deployed Vercel application. The original Vercel deployments were created from CLI uploads and had no Git repository attached. Source files are being restored from the deployment artifacts and public static assets.
