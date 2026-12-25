@@ -167,7 +167,8 @@ async function waitForOtp(mailbox, afterMs) {
   while (Date.now() < deadline) {
     const url = mailbox.baseUrl + "/inbox/" + encodeURIComponent(mailbox.address) + "/otp?wait=30";
     const { response, body } = await requestJson(url, {
-      headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/json" }
+      headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/json" },
+      signal: AbortSignal.timeout(35000)
     }, [200, 408]);
     if (response.status === 408) continue;
     if (body && typeof body.code === "string" && /^\\d{4,10}$/.test(body.code)) return body.code;
