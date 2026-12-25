@@ -1566,23 +1566,24 @@ async function importCSV(form,preflight) {
     atomicCompletionCommitted=true;
     assertWorkspaceContext(importWorkspaceContext);
   } catch(error) {
-    if(!atomicCompletionCommitted) {
-      const failed=await neon.from("dataset_imports").update({
-        import_status:"failed",imported_rows:0,rejected_rows:errors.length,
-        validation_report:{
-          reason:String(error.message||"Atomic import failed").slice(0,1000),
-          imported_rows:0,
-          duplicate_rows_skipped:duplicateRowsSkipped,
-          rejected_rows:errors.length,
-          atomic_import_rolled_back:true,
-          ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
-        }
-      }).eq("import_id",importRow.import_id);
-      if(failed?.error) {
-        throw new Error("Atomic import failed and its status could not be finalized. It remains excluded from report evidence; refresh import history before retrying. "+String(error.message||""));
-      }
+    if(atomicCompletionCommitted) {
+      throw new Error("The import was committed to its original workspace, but the active workspace changed before the screen refreshed. Reopen that workspace and verify the completed import in Data Studio.");
     }
-    throw new Error("Atomic import stopped. No partial observation batch was committed. "+String(error.message||""));
+    const failed=await neon.from("dataset_imports").update({
+      import_status:"failed",imported_rows:0,rejected_rows:errors.length,
+      validation_report:{
+        reason:String(error.message||"Atomic import failed").slice(0,1000),
+        imported_rows:0,
+        duplicate_rows_skipped:duplicateRowsSkipped,
+        rejected_rows:errors.length,
+        atomic_import_rolled_back:true,
+        ...(preflight.sourceHandoff?{source_handoff:preflight.sourceHandoff}:{})
+      }
+    }).eq("import_id",importRow.import_id);
+    if(failed?.error) {
+      throw new Error("Atomic import failed and its status could not be finalized. It remains excluded from report evidence; refresh import history before retrying. "+String(error.message||""));
+    }
+    throw new Error("Atomic import rolled back. No partial observation batch was committed. "+String(error.message||""));
   }
   assertWorkspaceContext(importWorkspaceContext);
   await loadWorkspace(); navTo("data");
@@ -2367,8 +2368,12 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
   const importDiagnostics=records.importDiagnostics||{};
   const failedImportRows=Number(importDiagnostics.uncompleted_import_rows_excluded||0);
   const failedImportBatches=Number(importDiagnostics.failed_import_batches||0);
-  const importNotice=failedImportRows>0||failedImportBatches>0
-    ? '<div class="ag-preflight-alert review"><b>Incomplete import rows excluded</b><span>'+failedImportRows.toLocaleString("en-IN")+' observation(s) from '+failedImportBatches.toLocaleString("en-IN")+' failed import batch(es) were excluded. Reports and comparisons use only completed imports.</span></div>'
+  const pendingImportBatches=Number(importDiagnostics.pending_import_batches||0);
+  const unknownImportBatches=Number(importDiagnostics.unknown_import_batches||0);
+  const orphanImportRows=Number(importDiagnostics.orphan_records_excluded||0);
+  const unresolvedImportGate=pendingImportBatches>0||unknownImportBatches>0||orphanImportRows>0||importDiagnostics.registry_truncated===true;
+  const importNotice=failedImportRows>0||failedImportBatches>0||unresolvedImportGate
+    ? '<div class="ag-preflight-alert '+(unresolvedImportGate?"hold":"review")+'"><b>Import integrity review</b><span>'+failedImportRows.toLocaleString("en-IN")+' observation(s) from '+failedImportBatches.toLocaleString("en-IN")+' failed import batch(es) were excluded; '+pendingImportBatches.toLocaleString("en-IN")+' pending, '+unknownImportBatches.toLocaleString("en-IN")+' unknown batch(es) and '+orphanImportRows.toLocaleString("en-IN")+' unlinked observation(s). Only completed imports are evidence-eligible. '+(unresolvedImportGate?"Approval and report generation stay locked until unresolved imports are reconciled.":"Failed-batch rows remain excluded; use a clean dataset or request operator reconciliation before retrying an old partial import.")+'</span></div>'
     : "";
   const reviewGuidance=workflowStatus==="approved"
     ?"This approval matches the current report brief and complete dataset snapshot."
