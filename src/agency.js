@@ -2610,6 +2610,59 @@ async function recordAnalystReview(form) {
   await openClientWorkflow(reportId);
   toast(decision==="approved"?"Internal analyst approval recorded with the current evidence checklist.":"Changes requested and recorded.");
 }
+async function recordGrowthPlan(form) {
+  const context=captureWorkspaceContext();
+  if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
+  if(!["workspace_admin","analyst"].includes(state.currentMemberRole)) {
+    throw new Error("Only a workspace admin or analyst can save a growth plan.");
+  }
+  const fd=new FormData(form);
+  const reportId=String(fd.get("report_id")||"");
+  const report=state.reports.find(item=>item.report_id===reportId);
+  if(!report)throw new Error("Saved report not found.");
+  const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
+  if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  await assertDatasetNotPendingDeletion(dataset,"save a growth plan for it",context);
+
+  const plan=validateGrowthPlan({
+    objective:fd.get("objective"),metric:fd.get("metric"),unit:fd.get("unit"),
+    direction:fd.get("direction"),baseline:fd.get("baseline"),target:fd.get("target"),
+    periodStart:fd.get("period_start"),periodEnd:fd.get("period_end"),
+    evidenceObservation:fd.get("evidence_observation"),
+    evidenceInterpretation:fd.get("evidence_interpretation"),
+    evidenceLimitations:fd.get("evidence_limitations"),
+    action:fd.get("action"),hypothesis:fd.get("hypothesis"),owner:fd.get("owner"),
+    status:fd.get("status"),dueDate:fd.get("due_date"),reviewDate:fd.get("review_date")
+  });
+  const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
+  assertWorkspaceContext(context);
+  if(records.truncated)throw new Error("The current evidence snapshot is incomplete. Reduce the dataset size or narrow the report scope before saving an evidence-linked growth plan.");
+  if(!records.rows.length)throw new Error("This report has no observations. Import and review dataset evidence before saving a growth plan.");
+  if(records.rows.some(row=>row?.data_scope==="synthetic_demo_only"||String(row?.source_reference||"").startsWith("SYNTHETIC-DEMO-NOT-REAL"))) {
+    throw new Error("Synthetic demonstration rows cannot support an authenticated customer growth plan.");
+  }
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+  assertWorkspaceContext(context);
+  await assertDatasetNotPendingDeletion(dataset,"save a growth plan for it",context);
+  const inserted=await query(neon.from("audit_events").insert({
+    org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
+    action:"report.growth.plan_saved",target_type:"saved_report",target_id:reportId,
+    metadata:{
+      growth_plan_schema:"sil/growth-plan/v1",plan,
+      dataset_id:dataset.dataset_id,
+      dataset_snapshot_sha256:snapshotHash,
+      snapshot_schema:"sil/report-review-snapshot/v1",
+      snapshot_record_count:records.rows.length,
+      actor_role:state.currentMemberRole,
+      interpretation_guardrail:"Analyst-authored interpretation and proposed action. This record does not independently verify source authenticity, usage rights, causality or expected revenue impact."
+    }
+  }).select("audit_event_id,action,target_type,target_id,metadata,occurred_at").single());
+  assertWorkspaceContext(context);
+  await openClientWorkflow(reportId);
+  toast("Growth plan saved and linked to the current evidence snapshot.");
+  return inserted;
+}
+
 async function recordOutcome(form) {
   const context=captureWorkspaceContext();
   if(!context.orgId||!context.workspaceId||!context.userId)throw new Error("A signed-in workspace is required.");
@@ -2621,22 +2674,72 @@ async function recordOutcome(form) {
     outcome:fd.get("outcome"),metric:fd.get("metric"),baseline:fd.get("baseline"),
     current:fd.get("current"),measuredOn:fd.get("measured_on"),notes:fd.get("notes")
   });
-  const difference=outcome.current-outcome.baseline;
-  const percent=outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null;
+  const confounders=String(fd.get("confounders")||"").trim();
+  if(confounders.length>1200)throw new Error("Other-change notes must be 1,200 characters or fewer.");
+  const planEventId=String(fd.get("growth_plan_event_id")||"").trim();
+  let linkedPlan=null,linkedPlanEvent=null,assessment=null;
+  let metricUnit=String(fd.get("unit")||"count");
+  if(!["count","percent","currency"].includes(metricUnit))throw new Error("Choose a valid KPI unit.");
+
+  if(planEventId) {
+    if(!["workspace_admin","analyst"].includes(state.currentMemberRole)) {
+      throw new Error("Only a workspace admin or analyst can record a linked growth outcome.");
+    }
+    const planEvents=await query(neon.from("audit_events").select("audit_event_id,action,target_type,target_id,metadata,occurred_at")
+      .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+      .eq("audit_event_id",planEventId).eq("target_type","saved_report")
+      .eq("target_id",reportId).eq("action","report.growth.plan_saved").limit(1));
+    assertWorkspaceContext(context);
+    linkedPlanEvent=planEvents[0]||null;
+    const meta=linkedPlanEvent?.metadata||{};
+    linkedPlan=meta.plan?.schema==="sil/growth-plan/v1"?meta.plan:null;
+    if(!linkedPlan)throw new Error("The linked growth plan could not be verified in this workspace.");
+    const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
+    if(!dataset||String(meta.dataset_id)!==String(dataset.dataset_id))throw new Error("The growth plan does not belong to this report's current dataset.");
+    await assertDatasetNotPendingDeletion(dataset,"record an outcome for it",context);
+    const records=await fetchReportRows(dataset.dataset_id,10000,report.report_config);
+    assertWorkspaceContext(context);
+    if(records.truncated)throw new Error("The current evidence snapshot is incomplete. Refresh or narrow the dataset before recording a linked outcome.");
+    const currentSnapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows);
+    assertWorkspaceContext(context);
+    if(meta.dataset_snapshot_sha256!==currentSnapshotHash) {
+      throw new Error("The dataset changed after this growth plan was saved. Reopen the workflow, review the new evidence and save a fresh plan before recording the outcome.");
+    }
+    if(String(outcome.metric).trim().toLocaleLowerCase("en")!==String(linkedPlan.metric).trim().toLocaleLowerCase("en")) {
+      throw new Error("The outcome KPI must match the KPI in the saved growth plan.");
+    }
+    if(Math.abs(outcome.baseline-Number(linkedPlan.baseline))>1e-9) {
+      throw new Error("The outcome baseline must match the baseline in the saved growth plan.");
+    }
+    metricUnit=linkedPlan.unit;
+    if(String(fd.get("unit")||metricUnit)!==metricUnit)throw new Error("The outcome KPI unit must match the saved growth plan.");
+    assessment=assessGrowthOutcome(linkedPlan,outcome.current);
+  }
+
+  const difference=assessment?.difference??Number((outcome.current-outcome.baseline).toFixed(4));
+  const percent=assessment?.relativeChange??(outcome.baseline>0?Number((difference/outcome.baseline*100).toFixed(2)):null);
   assertWorkspaceContext(context);
   await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.outcome.recorded",target_type:"saved_report",target_id:reportId,
     metadata:{
       outcome_schema:"sil/client-outcome/v1",...outcome,measured_on:outcome.measuredOn,
-      absolute_change:Number(difference.toFixed(4)),percent_change:percent,
+      metric_unit:metricUnit,absolute_change:difference,percent_change:percent,
+      ...(assessment?{
+        growth_plan_event_id:linkedPlanEvent.audit_event_id,
+        growth_plan_snapshot_sha256:linkedPlanEvent.metadata.dataset_snapshot_sha256,
+        target:assessment.target,target_reached:assessment.targetReached,
+        direction:assessment.direction,movement:assessment.movement,
+        percentage_point_change:metricUnit==="percent"?difference:null
+      }:{}),
+      confounders,
       evidence_type:"client_reported_first_party_kpi",
       attribution_note:"This is a reported before/after measurement. It does not establish that the report or action caused the change."
     }
   }).select("audit_event_id").single());
   assertWorkspaceContext(context);
   await openClientWorkflow(reportId);
-  toast("Client outcome recorded in the private audit history.");
+  toast(linkedPlanEvent?"Outcome recorded and linked to the current growth plan.":"Client outcome recorded in the private audit history.");
 }
 
 async function refreshBillingStatus() {
@@ -2928,6 +3031,7 @@ document.addEventListener("submit",async event=>{
     else if(form.id==="monitorRuleForm") await createMonitoringRule(form);
     else if(form.id==="monitorStagingBridgeForm") await submitMonitoringBridgeRule(form);
     else if(form.id==="analystReviewForm") await recordAnalystReview(form);
+    else if(form.id==="growthPlanForm") await recordGrowthPlan(form);
     else if(form.id==="outcomeForm") await recordOutcome(form);
     else if(form.dataset.monitoringForm==="assignment") await recordMonitoringAssignment(form);
     else if(form.dataset.monitoringForm==="outcome") await recordMonitoringOutcome(form);
