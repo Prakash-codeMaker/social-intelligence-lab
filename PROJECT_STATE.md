@@ -97,6 +97,19 @@ Verified facts:
 - All 14 tables in `sil` have RLS enabled and forced.
 - The feature-branch database was empty at the last read-only check (no organizations, workspaces, clients, datasets, dataset records, reports or audit events).
 
+### Current Render UI preview inspected — 25 December 2026
+
+A separate static Render preview provides a lower-cost way to inspect the merged UI without using a Vercel build:
+
+- Service: `sil-product-preview-v1` (`srv-dcn6lcdckfvc73cvcphg`), public static site at `https://sil-product-preview-v1.onrender.com`, repository branch `feature/sil-data-engine-v1`, root directory `agency-preview`.
+- Its latest confirmed live deployment is commit `90079d9235bd1d99faa0c2f479e2744614fd2f12`, the code merge containing both PR #16 and PR #17.
+- Read-only page extraction confirmed `/agency.html` and `/growth-workspace.html` are served with the expected product titles and content. The Growth Decision page explicitly identifies itself as a browser-local prototype, not the authenticated SIL workspace.
+- This is a static UI preview, not the protected Node staging service; its `/healthz` returning 404 is expected and must not be interpreted as a health failure.
+- The Render page is not a Neon-trusted browser origin. The isolated Neon Auth trusted-origin list and Data API CORS list currently contain only `https://sil-agency-ui-preview.vercel.app`. Anonymous `get-session` returns null and anonymous Data API access returns 401, as expected. No sign-up or write was attempted from the Render origin.
+- Do not add the public static preview to Auth/CORS merely to make the test pass. Use a protected, aligned origin or an explicitly reviewed temporary staging origin with the required authentication boundary.
+
+The hosted browser-automation attempt could not run because the available browser-service credits were insufficient. No top-up was made. The live authenticated browser write/read journey therefore remains unverified.
+
 ### What is not yet verified
 
 - A real browser session has signed up and established a Neon Auth session before, but the first organization write failed RLS before the JWT helper correction.
