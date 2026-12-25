@@ -143,14 +143,26 @@ This is supplemental database authorization evidence only. Gate 1 remains **pend
 
 ## Repository-native authenticated CI acceptance — 2026-12-25
 
-A replacement for the metered third-party browser runner has been added on this non-production feature branch:
+A replacement for the metered third-party browser runner is implemented on the feature branch:
 
 - Browser runner: `scripts/sil-authenticated-staging-acceptance.cjs` (commit `ce826c42aa2616c487b7396d697fab124eeeca4a`).
-- GitHub Actions workflow: `.github/workflows/sil-authenticated-staging-acceptance.yml` (commit `a27ee3b7f43db88cc84b8b0e893ef8ca8b5c1288`).
-- Setup/runbook: `docs/sil-authenticated-staging-acceptance.md` (commit `49b5d638d7defb6542042e212597ceab28dc9d34`).
+- Integrated CI workflow: `.github/workflows/sil-v1-intelligence-engine.yml` (current acceptance integration commit `62edcc89cfccd6f0225376124ca9f360db5e3254`; syntax-check step is unconditional in the follow-up CI workflow edit).
+- Setup/runbook: `docs/sil-authenticated-staging-acceptance.md`.
 
-The workflow is push-triggered only on `feature/sil-v1-intelligence-engine`; it does not run on PRs or `main`. It requires five repository Actions secrets: one project-scoped Vercel automation bypass value and two separate, pre-verified non-production Neon Auth email/password identities. Missing secrets cause a visible skip; their values are never printed. Vercel protection remains enabled. The bypass header is added only to requests for the protected Agency Desk UI origin, not Neon Auth or the Data API.
+The acceptance is embedded in the existing working SIL CI job, reuses its Playwright/Chromium installation, and is gated to push events on `feature/sil-v1-intelligence-engine`. It is skipped on pull requests and does not modify `main`. The Vercel automation bypass value is sent only to the protected Agency Desk UI origin; Vercel SSO protection remains enabled. Neon email verification, trusted origins, Data API CORS and RLS remain unchanged.
 
-**Important product-integrity boundary:** the browser test uses a one-row CSV explicitly marked `synthetic_demo_only` and `SYNTHETIC-DEMO-NOT-REAL`. It verifies sign-in, tenant creation, client/dataset persistence, completed import manifest persistence, analyst review, synthetic-evidence delivery blocking, absence of Passport/version-receipt generation for synthetic data, and two-user cross-tenant read/write denial. The product's deliberate synthetic-data blocker must not be bypassed. Consequently this CI workflow is a negative-path delivery-safety test; it does not claim successful Passport generation.
+**Latest pipeline check:** GitHub Actions run [#51825143538](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825143538) completed successfully. It passed **266/266** engine tests, **27/27** standalone monitoring-runner integration tests, the secret-free public-preview Playwright regression, syntax checks and the synthetic demo. The authenticated-staging credential gate also executed successfully but found all five required Actions secrets absent, so the real browser acceptance steps were skipped.
 
-No live authenticated CI run has passed yet. The workflow file was added before the required account and Vercel bypass secrets were supplied, so the initial workflow execution is expected to skip. After the two dedicated accounts are verified and all five secrets are configured, a new push to one of the watched paths will exercise the job. A successful real-customer Passport/version-receipt acceptance still requires a separately authorized aggregate export; no such customer export is currently present.
+Required secret names:
+
+- `VERCEL_AUTOMATION_BYPASS_SECRET`
+- `SIL_STAGING_TEST_USER_A_EMAIL`
+- `SIL_STAGING_TEST_USER_A_PASSWORD`
+- `SIL_STAGING_TEST_USER_B_EMAIL`
+- `SIL_STAGING_TEST_USER_B_PASSWORD`
+
+Two separate, dedicated, email-verified non-production Neon Auth accounts are required. Identity A must begin without an organization/workspace; Identity B is used only to test cross-tenant denial. Never add secrets to source files, chat, issues or logs.
+
+**Important product-integrity boundary:** the browser runner imports one row explicitly marked `synthetic_demo_only` and `SYNTHETIC-DEMO-NOT-REAL`. It verifies authenticated persistence, blocks synthetic evidence approval and client report generation, and expects no Evidence Passport/version receipt for this fixture. This is a negative-path delivery-safety test; successful Passport generation is intentionally not claimed for synthetic data.
+
+No real Neon Auth session or two-user browser test has passed yet. After all five secrets are stored, the next push to the feature branch that matches the SIL CI path filters will perform the real browser test. A positive client-report/Passport/version-receipt acceptance still requires a customer-authorized aggregate export and documented client-sharing authority; no such customer export is currently present.
