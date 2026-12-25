@@ -77,3 +77,16 @@ GitHub Actions run [#51825143538](https://github.com/Prakash-codeMaker/social-in
 - The authenticated-staging credential check executed; all five required repository secrets were absent, so the real account browser test was intentionally skipped.
 
 The next code push on the feature branch will run the script syntax check unconditionally, then execute the real sign-in, import, safety-block and two-user tenant-isolation journey only after the five secrets are present. This successful CI result validates the pipeline and its skip behavior; it does not mean real Neon Auth sign-in or two-user browser acceptance has passed.
+
+A further runner correction preserves the PostgREST schema negotiation on direct verification reads and writes: the captured Neon request profile is propagated as `Accept-Profile: sil` and `Content-Profile: sil`. The repository CI workflow now watches this acceptance script path in both push and pull-request filters, so future runner changes execute the syntax and regression checks.
+
+## Latest pipeline verification — 2026-12-25
+
+Both runs for the schema-profile correction commit completed successfully:
+
+- [Push run #51825798439](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825798439)
+- [Pull-request run #51825805549](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51825805549)
+
+Each passed 266/266 engine tests, 27/27 standalone monitoring-runner tests, Playwright public-preview regression, Chromium installation, application/API syntax checks, synthetic demo, and the acceptance runner's unconditional `node --check`. The push run also executed the credential gate; all five Actions secrets were absent, so the real browser journey was correctly skipped.
+
+This validates the runner's syntax and CI integration, not a real Neon Auth session. No staging login, data import or two-user browser isolation result is claimed yet.
