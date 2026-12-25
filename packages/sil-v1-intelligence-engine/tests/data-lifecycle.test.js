@@ -337,6 +337,16 @@ test("import completion is a terminal, database-reconciled state transition", as
   assert.match(agency, /neon\.rpc\("complete_dataset_import"/);
 });
 
+test("observation inserts are limited to the authenticated owner of a queued import", async () => {
+  const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_import_record_write_guard.sql");
+  assert.match(migration, /v_import_status IS DISTINCT FROM 'queued'/);
+  assert.match(migration, /v_import_created_by IS DISTINCT FROM sil\.current_user_id\(\)/);
+  assert.match(migration, /completed and failed imports are closed/);
+  assert.match(migration, /Only the authenticated creator of the queued import may add its observations/);
+  assert.match(migration, /BEFORE INSERT/);
+  assert.match(migration, /SET search_path TO 'pg_catalog', 'sil'/);
+});
+
 test("database lifecycle hardening makes expiry and deletion controls authoritative", async () => {
   const migration = await read("packages/sil-v1-intelligence-engine/migrations/20261225_database_lifecycle_enforcement_hardening.sql");
   assert.match(migration, /NEW\.created_at := clock_timestamp\(\)/);
