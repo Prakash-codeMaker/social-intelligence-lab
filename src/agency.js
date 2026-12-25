@@ -2696,6 +2696,7 @@ async function recordAnalystReview(form) {
       reviewer_label:state.user.email||"Workspace analyst",
       dataset_id:dataset.dataset_id,
       dataset_snapshot_sha256:snapshotHash,
+      import_diagnostics:records.importDiagnostics||{},
       snapshot_schema:"sil/report-review-snapshot/v1",
       snapshot_record_count:records.rows.length,
       approval_acknowledged:decision==="approved",
