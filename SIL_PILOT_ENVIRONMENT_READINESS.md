@@ -178,3 +178,17 @@ This is direct database RLS evidence; it is not an actual Neon Auth login. Test 
 
 
 **Scope note:** the exact committed SQL probe file was executed successfully through Neon on 2026-12-25; all 12 statements completed and final persisted probe counts were zero. The probe seeded the organization/workspace fixture as the staging owner, then evaluated client-level insert/read and tenant-isolation policies under the authenticated role. A separate organization-insert attempt using the manually injected subject was rejected; because that subject was not a signed Neon Auth session, the application’s real organization-creation path remains unverified rather than marked failed or passed.
+
+
+## Local interactive authenticated acceptance runner — 2026-12-25
+
+A credential-free local route has been added on branch `feature/sil-local-auth-acceptance`:
+
+- `scripts/sil-local-authenticated-acceptance.cjs` reuses the established synthetic Agency Desk workflow, but runs Chromium in headed mode so the operator enters Vercel SSO, Neon credentials and email OTP directly in the browser.
+- The runner sends no Vercel bypass header and reads no password or OTP from environment variables. It is hard-bound to the approved non-production Agency Desk origin.
+- `scripts/neon-jwt-verifier.cjs` verifies the captured bearer JWT signature against the configured Neon Auth JWKS, requires a matching key ID and signing use, checks issuer origin and time claims, and returns only non-secret identity metadata.
+- `scripts/neon-jwt-verifier.test.cjs` contains offline cryptographic tests for valid RS256 and ES256 tokens, tampering, expiry, wrong issuer and unknown key ID.
+- The runner then exercises Identity A's organization/workspace, client, dataset, synthetic CSV import and report review; it confirms synthetic-only evidence cannot be approved or delivered and no Passport/version receipt is written. Identity B must be unable to read A's organization/client/dataset or insert a cross-tenant client.
+- The workflow no longer depends on the five stored GitHub Actions secrets for the authenticated browser run. CI runs the offline JWT verifier tests and syntax-checks the local runner. The actual headed browser journey remains an operator-run local acceptance step.
+
+**Current status:** implementation and offline tests are committed to the isolated feature branch; the real headed browser run has not yet been performed. The staging database and production/main were not modified for this implementation. The runner creates explicitly synthetic records under a disposable Identity A account and does not automatically delete that account or its tenant data. Preserve this limitation and complete cleanup through the approved staging operator procedure after a successful run.
