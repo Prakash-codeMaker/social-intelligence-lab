@@ -1,4 +1,4 @@
-import { createNeonIngestStore, runEnabledSources } from "../lib/ingest-runner.js";
+import { createNeonIngestStore, createScheduledRunId, runEnabledSources } from "../lib/ingest-runner.js";
 import { collectSource } from "../lib/feed-engine.js";
 import { isAuthorizedIngestRequest } from "../lib/ingest-auth.js";
 
@@ -41,6 +41,7 @@ export function createIngestHandler({
   collectReal = collectSource,
   now = () => new Date(),
   trustedSchedule = false,
+  scheduleExecutionId = null,
 } = {}) {
   return async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
@@ -145,6 +146,9 @@ export function createIngestHandler({
         store,
         collect: wantsMock ? createMockCollector() : collectReal,
         now: now(),
+        runIdForSource: stagingScheduleEnabled && scheduleExecutionId
+          ? (source) => createScheduledRunId(scheduleExecutionId, source.source_id)
+          : null,
       });
 
       const failed = runs.filter((run) => run.status === "failed").length;
