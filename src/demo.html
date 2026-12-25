@@ -9,7 +9,6 @@
   <link rel="stylesheet" href="/demo.css">
   <link rel="stylesheet" href="/demo-refresh.css">
   <link rel="stylesheet" href="/demo-studio.css">
-  <link rel="stylesheet" href="/demo-studio.css">
   <script type="module" src="/demo.js"></script>
 </head>
 <body>
@@ -48,6 +47,9 @@
         <div class="breadcrumb">NORTHSTAR STUDIO <span>/</span> <b id="crumbLabel">Overview</b></div>
         <div class="topbar-actions">
           <span class="sample-badge"><i></i> FICTIONAL SAMPLE DATA</span>
+          <button class="command-trigger" id="commandTrigger" type="button" aria-label="Open quick actions (Control or Command plus K)" aria-haspopup="dialog" aria-controls="commandDialog" aria-expanded="false">
+            <span class="command-mark" aria-hidden="true">⌘</span><span>Quick actions</span><kbd id="commandShortcut">Ctrl K</kbd>
+          </button>
           <button class="tour-button" id="tourButton" type="button"><span>✧</span> Guided tour</button>
           <a class="topbar-cta" href="/agency.html">Use my own data <span>→</span></a>
         </div>
@@ -187,6 +189,19 @@
     </main>
   </div>
 
+  <dialog class="command-dialog" id="commandDialog" aria-labelledby="commandDialogTitle">
+    <div class="command-palette">
+      <div class="command-input-row">
+        <span class="command-search-symbol" aria-hidden="true">⌕</span>
+        <label class="sr-only" for="commandSearch">Search quick actions</label>
+        <input id="commandSearch" type="search" placeholder="Search pages and actions…" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="commandList" aria-expanded="true">
+        <button class="command-close" id="commandClose" type="button" aria-label="Close quick actions">ESC</button>
+      </div>
+      <div class="command-heading"><span id="commandDialogTitle">QUICK ACTIONS</span><small>Navigate this demo workspace</small></div>
+      <div class="command-list" id="commandList" role="listbox" aria-label="Quick actions"></div>
+      <div class="command-help"><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>ESC</kbd> Close</span></div>
+    </div>
+  </dialog>
   <div class="demo-toast" id="demoToast" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -106,6 +106,102 @@ function openSampleReport() {
   $("reportPreview").hidden = false;
   $("reportPreview").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+
+const commandDialog = $("commandDialog");
+const commandSearch = $("commandSearch");
+const commandList = $("commandList");
+let filteredCommands = [];
+let selectedCommandIndex = 0;
+const commandCatalog = [
+  { id: "overview", title: "Open overview", detail: "Return to your agency workspace summary", group: "NAVIGATE", icon: "◫", keywords: "home dashboard start", run: () => { closeTour(); setView("overview"); } },
+  { id: "clients", title: "Open clients", detail: "Review client workspaces and ownership", group: "NAVIGATE", icon: "▦", keywords: "accounts customers brands", run: () => { closeTour(); setView("clients"); } },
+  { id: "data", title: "Open Data Studio", detail: "Inspect the synthetic dataset and preflight checks", group: "NAVIGATE", icon: "⌘", keywords: "csv imports metrics evidence", run: () => { closeTour(); setView("data"); } },
+  { id: "reports", title: "Open reports", detail: "Review the sample brief and report workflow", group: "NAVIGATE", icon: "▤", keywords: "insights brief delivery", run: () => { closeTour(); setView("reports"); } },
+  { id: "tour", title: "Start guided tour", detail: "Walk through the four core product stages", group: "LEARN", icon: "✧", keywords: "help onboarding walkthrough", run: startTour },
+  { id: "csv", title: "Download sample CSV", detail: "Export 18 clearly labelled fictional rows", group: "ACTIONS", icon: "↓", keywords: "download export spreadsheet data", run: downloadSampleCsv },
+  { id: "report", title: "Open sample report", detail: "See the evidence summary and its limitations", group: "ACTIONS", icon: "↗", keywords: "preview analyst review", run: () => { closeTour(); setView("reports"); openSampleReport(); showToast("This report is fictional. No approval or client record is created."); } },
+  { id: "workspace", title: "Create your workspace", detail: "Go to the private Agency Desk sign-in", group: "WORKSPACE", icon: "＋", keywords: "account sign in register own data", run: () => { window.location.href = "/agency.html"; } }
+];
+function setCommandSelection(index) {
+  const options = Array.from(commandList.querySelectorAll("[data-command-index]"));
+  if (!options.length) {
+    selectedCommandIndex = 0;
+    commandSearch.removeAttribute("aria-activedescendant");
+    return;
+  }
+  selectedCommandIndex = (index + options.length) % options.length;
+  options.forEach((option, optionIndex) => option.setAttribute("aria-selected", String(optionIndex === selectedCommandIndex)));
+  commandSearch.setAttribute("aria-activedescendant", options[selectedCommandIndex].id);
+}
+function renderCommandList(query = "") {
+  const needle = query.trim().toLowerCase();
+  filteredCommands = commandCatalog.filter(command =>
+    [command.title, command.detail, command.group, command.keywords].join(" ").toLowerCase().includes(needle)
+  );
+  commandList.innerHTML = filteredCommands.length
+    ? filteredCommands.map((command, index) =>
+      '<button class="command-option" id="command-option-' + index + '" type="button" role="option" aria-selected="' + String(index === 0) + '" data-command-index="' + index + '">' +
+        '<span class="command-option-icon" aria-hidden="true">' + escapeHtml(command.icon) + '</span>' +
+        '<span class="command-option-copy"><b>' + escapeHtml(command.title) + '</b><small>' + escapeHtml(command.detail) + '</small></span>' +
+        '<span class="command-option-group">' + escapeHtml(command.group) + '</span>' +
+      '</button>'
+    ).join("")
+    : '<div class="command-empty"><b>No matching actions</b><span>Try “reports”, “tour” or “CSV”.</span></div>';
+  setCommandSelection(0);
+}
+function closeCommandPalette() {
+  if (commandDialog?.open) commandDialog.close();
+}
+function openCommandPalette() {
+  if (!commandDialog || commandDialog.open || typeof commandDialog.showModal !== "function") return;
+  commandDialog.showModal();
+  commandSearch.value = "";
+  renderCommandList();
+  $("commandTrigger").setAttribute("aria-expanded", "true");
+  commandSearch.focus();
+}
+function runCommand(index) {
+  const command = filteredCommands[index];
+  if (!command) return;
+  closeCommandPalette();
+  command.run();
+}
+$("commandTrigger").addEventListener("click", openCommandPalette);
+$("commandClose").addEventListener("click", closeCommandPalette);
+commandSearch.addEventListener("input", () => renderCommandList(commandSearch.value));
+commandSearch.addEventListener("keydown", event => {
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    setCommandSelection(selectedCommandIndex + 1);
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    setCommandSelection(selectedCommandIndex - 1);
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    runCommand(selectedCommandIndex);
+  }
+});
+commandList.addEventListener("click", event => {
+  const option = event.target.closest("[data-command-index]");
+  if (option) runCommand(Number(option.dataset.commandIndex));
+});
+commandDialog.addEventListener("click", event => {
+  if (event.target === commandDialog) closeCommandPalette();
+});
+commandDialog.addEventListener("close", () => {
+  $("commandTrigger").setAttribute("aria-expanded", "false");
+  $("commandTrigger").focus({ preventScroll: true });
+});
+const commandPlatform = navigator.userAgentData?.platform || navigator.platform || "";
+if (/Mac|iPhone|iPad/i.test(commandPlatform)) $("commandShortcut").textContent = "⌘ K";
+document.addEventListener("keydown", event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    if (commandDialog.open) closeCommandPalette();
+    else openCommandPalette();
+  }
+});
+
 document.addEventListener("click", event => {
   const nav = event.target.closest("[data-view]");
   if (nav) {
