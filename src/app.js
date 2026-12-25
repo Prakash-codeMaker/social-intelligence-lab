@@ -250,7 +250,7 @@
   }
   function filterCurrentView(){
     const q=state.query.trim().toLowerCase();
-    const candidates=$("#pageContent .metric-card,#pageContent .platform-card,#pageContent .insight-item,#pageContent .source-card,#pageContent .source-mini,#pageContent .bar-row,#pageContent .data-table tbody tr,#pageContent .empty-card");
+    const candidates=$$("#pageContent .metric-card,#pageContent .platform-card,#pageContent .insight-item,#pageContent .source-card,#pageContent .source-mini,#pageContent .bar-row,#pageContent .data-table tbody tr,#pageContent .empty-card");
     let visible=0;
     candidates.forEach(el=>{const match=!q||el.textContent.toLowerCase().includes(q);el.classList.toggle("hidden",!match);if(match)visible++;});
     const existing=$("#searchNoResults");if(existing)existing.remove();
