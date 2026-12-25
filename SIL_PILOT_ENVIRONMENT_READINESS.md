@@ -107,3 +107,19 @@ Vercel status contexts for the attempted API and monitoring-runner rebuilds rema
 - Do not enable the Mastodon or Bluesky source, scheduled feed collection or monitoring bridge during the first manual-first pilot.
 - Do not claim source authenticity, causal impact, ROI, compliance certification or complete erasure without independent evidence.
 - Automatic purge and backup/object-storage erasure are not implemented; deletion remains operator-reviewed.
+
+
+## Auth and Data API configuration audit — 2026-12-25 17:28 UTC
+
+Read-only inspection of the deployed UI's target Neon branch `sil-data-engine-v1` confirmed:
+
+- Neon Auth is enabled; email/password sign-up is enabled and sign-up verification is required.
+- Email verification uses OTP; automatic sign-in after successful verification is configured.
+- A shared email provider is configured. Actual delivery has not been tested because no test-recipient address was supplied.
+- The sole trusted origin is `https://sil-agency-ui-preview.vercel.app`; localhost is not trusted.
+- Neon Data API is active for database `social_intelligence`. It exposes only schema `sil`, with `anonymous` as the anonymous role, a 500-row maximum, OpenAPI disabled and CORS restricted to the protected Agency Desk origin.
+- Exact-schema catalog inspection confirms **14/14** application tables have RLS enabled and forced, with 44 policies across 13 tables. The `sil.api_keys` table currently has no RLS policies and no SELECT/INSERT/UPDATE/DELETE grants for either `authenticated` or `anonymous`; API-key issuance therefore remains unavailable, consistent with the first-pilot scope.
+- The `authenticated` role has schema USAGE; `anonymous` does not.
+- Application data remains empty: zero organizations, workspaces, clients, datasets, imports, records, reports or audit events.
+
+This is configuration/catalog evidence, not authenticated acceptance. No browser-issued user JWT has yet created a tenant, imported data or generated a report. The real sign-up, OTP delivery/verification, session, tenant write/read, cross-tenant denial and report/Passport workflow remain **pending**.
