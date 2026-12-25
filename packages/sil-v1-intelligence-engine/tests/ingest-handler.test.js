@@ -81,7 +81,6 @@ test("preview mock mode authenticates and stores synthetic aggregates without ca
   let realCollectorCalls = 0;
   let databaseUrlUsed;
   const handler = createIngestHandler({
-    trustedSchedule: true,
     neonClient: (url) => { databaseUrlUsed = url; return sql; },
     env: {
       VERCEL_ENV: "preview",
