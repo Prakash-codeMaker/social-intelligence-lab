@@ -119,7 +119,7 @@ async function main() {
     ];
 
     for (const [route, expectedTitle] of routes) {
-      const response = await page.goto(baseUrl + route, { waitUntil: "networkidle", timeout: 30000 });
+      const response = await page.goto(baseUrl + route, { waitUntil: "domcontentloaded", timeout: 30000 });
       assert.equal(response?.status(), 200, route + " must return HTTP 200.");
       assert.match(await page.title(), expectedTitle, route + " must render the expected page title.");
       if (route === "/workspace.html") {
@@ -129,7 +129,7 @@ async function main() {
     }
 
     // Exercise the browser-local Growth Decision Workspace using synthetic values only.
-    await page.goto(baseUrl + "/growth-workspace.html", { waitUntil: "networkidle", timeout: 30000 });
+    await page.goto(baseUrl + "/growth-workspace.html", { waitUntil: "domcontentloaded", timeout: 30000 });
     await page.locator('[name="client"]').fill("SIL CI Synthetic Client");
     await page.locator('[name="objective"]').selectOption("increase_qualified_leads");
     await page.locator('[name="metric"]').fill("Qualified leads");
@@ -148,7 +148,7 @@ async function main() {
       return Boolean(raw && raw.includes("SIL CI Synthetic Client"));
     }, null, { timeout: 10000 });
 
-    await page.reload({ waitUntil: "networkidle" });
+    await page.reload({ waitUntil: "domcontentloaded" });
     assert.equal(await page.locator('[name="client"]').inputValue(), "SIL CI Synthetic Client");
     assert.equal(await page.locator('[name="metric"]').inputValue(), "Qualified leads");
 
