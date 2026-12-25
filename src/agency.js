@@ -3,7 +3,7 @@ import { buildReportInsights } from "./report-insights.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
-import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, applyRetentionExpiry, excludeExpiredObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata, buildDatasetDeletionCancellationMetadata } from "./data-lifecycle.js";
+import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDays, applyRetentionExpiry, excludeExpiredObservations, excludeUncompletedImportObservations, latestDatasetDeletionRequest, buildDatasetDeletionRequestMetadata, buildDatasetDeletionCancellationMetadata } from "./data-lifecycle.js";
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
@@ -1786,10 +1786,23 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
   const periodStart=String(reportConfig?.report_period_start||"").trim();
   const periodEnd=String(reportConfig?.report_period_end||"").trim();
   const period=periodStart||periodEnd?validateReportPeriod(periodStart,periodEnd):null;
-  const rows=[];
+  const importBatches=[];
+  const importPageSize=500;
+  let importRegistryTruncated=false;
+  for(let offset=0;offset<5000;offset+=importPageSize){
+    const batch=await query(neon.from("dataset_imports").select("import_id,import_status")
+      .eq("dataset_id",datasetId)
+      .order("created_at",{ascending:true})
+      .range(offset,Math.min(offset+importPageSize,5000)-1));
+    importBatches.push(...batch);
+    if(batch.length<importPageSize)break;
+    if(offset+importPageSize>=5000)importRegistryTruncated=true;
+  }
+
+  const rawRows=[];
   const pageSize=500;
   const reportReadAt=new Date().toISOString();
-  let expiredRowsExcluded=0;
+  let rawRowsTruncated=false;
   for(let offset=0;offset<cap;offset+=pageSize){
     let request=neon.from("dataset_records").select(fields)
       .eq("dataset_id",datasetId);
@@ -1798,16 +1811,40 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
       // the selected report window; boundary-spanning periods are not prorated.
       request=request.gte("period_start",period.start).lte("period_end",period.end);
     }
+    const requestedRows=Math.min(pageSize,cap-offset);
     const page=await query(request
       .order("period_start",{ascending:false})
       .order("observed_at",{ascending:false})
-      .range(offset,Math.min(offset+pageSize,cap)-1));
-    const activePage=excludeExpiredObservations(page,reportReadAt);
-    rows.push(...activePage.rows);
-    expiredRowsExcluded+=activePage.expiredRowsExcluded;
-    if(page.length<pageSize) return {rows,truncated:false,expiredRowsExcluded,reportReadAt};
+      .range(offset,offset+requestedRows-1));
+    rawRows.push(...page);
+    if(page.length<requestedRows)break;
+    if(offset+requestedRows>=cap)rawRowsTruncated=true;
   }
-  return {rows,truncated:true,expiredRowsExcluded,reportReadAt};
+
+  const importGate=excludeUncompletedImportObservations(rawRows,importBatches);
+  const activeRows=excludeExpiredObservations(importGate.rows,reportReadAt);
+  const importDiagnostics={
+    total_import_batches:importBatches.length,
+    completed_import_batches:importGate.completedImportBatches,
+    failed_import_batches:importGate.failedImportBatches,
+    pending_import_batches:importGate.pendingImportBatches,
+    unknown_import_batches:importGate.unknownImportBatches,
+    uncompleted_import_rows_excluded:importGate.excludedRows,
+    orphan_records_excluded:importGate.orphanRecordsExcluded,
+    excluded_rows_by_status:importGate.excludedRowsByStatus,
+    registry_truncated:importRegistryTruncated
+  };
+  const importGateUnresolved=importDiagnostics.pending_import_batches>0
+    ||importDiagnostics.unknown_import_batches>0
+    ||importDiagnostics.orphan_records_excluded>0
+    ||importDiagnostics.registry_truncated;
+  return {
+    rows:activeRows.rows,
+    truncated:rawRowsTruncated||importGateUnresolved,
+    expiredRowsExcluded:activeRows.expiredRowsExcluded,
+    reportReadAt,
+    importDiagnostics
+  };
 }
 
 function uniqueValues(values) {
