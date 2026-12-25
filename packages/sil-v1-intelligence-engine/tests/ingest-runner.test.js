@@ -249,7 +249,7 @@ test("repeated same-day observations refresh only when the incoming measurement 
   const { createNeonIngestStore } = await import("../../../research-api/src/lib/ingest-runner.js");
   let statement = "";
   const fakeSql = async (strings) => {
-    statement = strings.join(" ").replace(/\\s+/g, " ");
+    statement = strings.join(" ").replace(/\s+/g, " ");
     return [{ observation_id: "existing-observation" }];
   };
   const store = createNeonIngestStore(fakeSql);
