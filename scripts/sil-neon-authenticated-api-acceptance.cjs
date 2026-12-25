@@ -1,0 +1,500 @@
+#!/usr/bin/env node
+"use strict";
+
+// Real Neon Auth + Data API acceptance using ephemeral mailbox accounts.
+// No passwords, mailbox tokens, OTPs, JWTs or customer data are logged.
+
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const { verifyNeonJwt } = require("./neon-jwt-verifier.cjs");
+
+const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
+const JWKS_URL = AUTH_URL + "/.well-known/jwks.json";
+const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
+const MAIL_API_URL = "https://api.mail.tm";
+const APP_ORIGIN = "https://sil-agency-ui-preview.vercel.app";
+const RUN_TAG = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9a-z]/gi, "").toLowerCase().slice(-18);
+const TEST_MARKER = "SIL-API-ACCEPTANCE-" + RUN_TAG;
+const SOURCE_MARKER = "SYNTHETIC-DEMO-NOT-REAL-" + RUN_TAG;
+
+const results = [];
+const mailboxes = [];
+const users = [];
+const tenants = [];
+const startedAt = Date.now();
+
+function logPass(name, detail) {
+  results.push({ name, detail: detail || "passed" });
+  console.log("PASS: " + name + (detail ? " — " + detail : ""));
+}
+function safeErrorLabel(error) {
+  const status = error && error.status ? " (HTTP " + error.status + ")" : "";
+  return String(error && error.message || "unknown error").split(/[\r\n]/)[0].slice(0, 180) + status;
+}
+function randomPassword() {
+  return crypto.randomBytes(32).toString("base64url") + "A9!";
+}
+function sha256(value) {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+function slug(value) {
+  return value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 62);
+}
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+async function requestJson(url, options = {}, expectedStatuses = [200]) {
+  const response = await fetch(url, {
+    ...options,
+    signal: options.signal || AbortSignal.timeout(20000)
+  });
+  const text = await response.text();
+  let body = null;
+  if (text) {
+    try { body = JSON.parse(text); } catch { body = { text }; }
+  }
+  if (!expectedStatuses.includes(response.status)) {
+    const error = new Error("Request to " + new URL(url).host + new URL(url).pathname + " failed");
+    error.status = response.status;
+    error.responseBody = body;
+    throw error;
+  }
+  return { response, body };
+}
+
+function cookieHeader(jar) {
+  return Array.from(jar.entries()).map(([name, value]) => name + "=" + value).join("; ");
+}
+function absorbCookies(response, jar) {
+  let values = [];
+  if (typeof response.headers.getSetCookie === "function") {
+    values = response.headers.getSetCookie();
+  } else {
+    const combined = response.headers.get("set-cookie");
+    if (combined) values = combined.split(/, (?=[^;,=]+=[^;,]*)/g);
+  }
+  for (const item of values) {
+    const first = item.split(";")[0];
+    const i = first.indexOf("=");
+    if (i > 0) jar.set(first.slice(0, i).trim(), first.slice(i + 1).trim());
+  }
+}
+
+class NeonAuthClient {
+  constructor() {
+    this.cookies = new Map();
+  }
+  async call(method, route, body) {
+    const headers = {
+      Accept: "application/json",
+      Origin: APP_ORIGIN,
+      Referer: APP_ORIGIN + "/agency.html"
+    };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const cookie = cookieHeader(this.cookies);
+    if (cookie) headers.Cookie = cookie;
+    const { response, body: data } = await requestJson(AUTH_URL + route, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    absorbCookies(response, this.cookies);
+    return { response, body: data };
+  }
+  async signUp(email, password, name) {
+    const result = await this.call("POST", "/sign-up/email", {
+      email, password, name, callbackURL: APP_ORIGIN + "/agency.html"
+    });
+    assert.ok(result.body && (result.body.user || result.body.token || result.body.session || result.body.id),
+      "Neon sign-up did not return an account response.");
+    const user = result.body.user || result.body;
+    return { id: String(user.id || ""), email: String(user.email || email) };
+  }
+  async verifyEmail(email, otp) {
+    const result = await this.call("POST", "/email-otp/verify-email", { email, otp });
+    assert.ok(result.body && !result.body.error, "Neon rejected the email verification OTP.");
+    return result.body;
+  }
+  async signIn(email, password) {
+    const result = await this.call("POST", "/sign-in/email", {
+      email, password, rememberMe: true, callbackURL: APP_ORIGIN + "/agency.html"
+    });
+    assert.ok(result.body && (result.body.user || result.body.session || result.body.token),
+      "Neon sign-in did not return a session.");
+  }
+  async getJwt() {
+    const { response, body } = await this.call("GET", "/get-session");
+    assert.equal(response.status, 200, "Neon get-session did not succeed.");
+    const jwt = response.headers.get("set-auth-jwt")
+      || response.headers.get("x-neon-auth-jwt")
+      || body?.session?.token
+      || body?.token
+      || "";
+    assert.ok(jwt && jwt.split(".").length === 3, "Neon get-session did not return the signed Data API JWT.");
+    return jwt;
+  }
+}
+
+async function createMailbox() {
+  const domainsResult = await requestJson(MAIL_API_URL + "/domains", {}, [200]);
+  const domainList = domainsResult.body && domainsResult.body["hydra:member"];
+  assert.ok(Array.isArray(domainList) && domainList.length, "Mail.tm returned no available mailbox domains.");
+  const domain = domainList.find(item => item.isActive && !item.isPrivate) || domainList[0];
+  assert.ok(domain && domain.domain, "Mail.tm did not return a usable mailbox domain.");
+  const address = "sil" + crypto.randomBytes(9).toString("hex") + "@" + domain.domain;
+  const password = randomPassword();
+  const created = await requestJson(MAIL_API_URL + "/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/ld+json" },
+    body: JSON.stringify({ address, password })
+  }, [201, 200]);
+  const accountId = created.body && created.body.id;
+  assert.ok(accountId, "Mail.tm did not create a disposable inbox.");
+  const tokenResult = await requestJson(MAIL_API_URL + "/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ address, password })
+  }, [200]);
+  assert.ok(tokenResult.body && tokenResult.body.token, "Mail.tm did not issue an inbox access token.");
+  const mailbox = { address, password, accountId, token: tokenResult.body.token };
+  mailboxes.push(mailbox);
+  return mailbox;
+}
+
+function findOtp(text) {
+  const normalized = String(text || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ");
+  const preferred = normalized.match(/(?:verification\s*code|one[- ]time\s*password|otp|code)\D{0,24}(\d{6})/i);
+  if (preferred) return preferred[1];
+  const matches = normalized.match(/\b\d{6}\b/g) || [];
+  return matches.length === 1 ? matches[0] : "";
+}
+
+async function waitForOtp(mailbox, afterMs) {
+  const deadline = Date.now() + 120000;
+  while (Date.now() < deadline) {
+    const list = await requestJson(MAIL_API_URL + "/messages", {
+      headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/ld+json" }
+    }, [200]);
+    const messages = list.body && list.body["hydra:member"] || [];
+    const candidates = messages.filter(message => new Date(message.createdAt).getTime() >= afterMs)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    for (const message of candidates) {
+      const detail = await requestJson(MAIL_API_URL + "/messages/" + encodeURIComponent(message.id), {
+        headers: { Authorization: "Bearer " + mailbox.token, Accept: "application/ld+json" }
+      }, [200]);
+      const content = [
+        detail.body.subject,
+        detail.body.text,
+        ...(Array.isArray(detail.body.html) ? detail.body.html : [])
+      ].join("\n");
+      if (!/neon|verification|verify/i.test(content)) continue;
+      const otp = findOtp(content);
+      if (otp) return otp;
+    }
+    await delay(2500);
+  }
+  throw new Error("Timed out waiting for the Neon verification email in the disposable test inbox.");
+}
+
+async function provisionVerifiedUser(label) {
+  const mailbox = await createMailbox();
+  const password = randomPassword();
+  const auth = new NeonAuthClient();
+  const sentAt = Date.now();
+  const account = await auth.signUp(mailbox.address, password, "SIL Automated " + label);
+  const otp = await waitForOtp(mailbox, sentAt);
+  await auth.verifyEmail(mailbox.address, otp);
+  await auth.signIn(mailbox.address, password);
+  const jwt = await auth.getJwt();
+  const verified = await verifyNeonJwt(jwt, { jwksUrl: JWKS_URL });
+  assert.ok(verified.subject, "Verified Neon JWT has no subject.");
+  if (account.id) assert.equal(account.id, verified.subject, "JWT subject does not match the newly registered Neon user.");
+  const user = { label, email: mailbox.address, password, subject: verified.subject, jwt, auth, mailbox, accountId: account.id || verified.subject };
+  users.push(user);
+  logPass(label + " Neon email verification and sign-in", "real OTP delivery, verification, password sign-in and Neon-issued JWT");
+  logPass(label + " cryptographic JWT validation", "signature, key ID, issuer origin and expiry validated against Neon JWKS");
+  return user;
+}
+
+async function dataApi(user, method, tableOrRpc, query = {}, body = undefined, expected = [200, 201, 204]) {
+  const url = new URL(DATA_API_URL + "/" + tableOrRpc);
+  for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
+  const headers = {
+    Authorization: "Bearer " + user.jwt,
+    Accept: "application/json",
+    "Accept-Profile": "sil",
+    "Content-Profile": "sil"
+  };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method === "POST") headers.Prefer = "return=representation";
+  if (method === "DELETE") headers.Prefer = "return=representation";
+  const { response, body: payload } = await requestJson(url.href, {
+    method, headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }, expected);
+  return { response, body: payload };
+}
+async function insert(user, table, record, select) {
+  const result = await dataApi(user, "POST", table, { select }, record, [201]);
+  const rows = Array.isArray(result.body) ? result.body : result.body ? [result.body] : [];
+  assert.equal(rows.length, 1, "Expected one row to be inserted into " + table + ".");
+  return rows[0];
+}
+async function readRows(user, table, query) {
+  const result = await dataApi(user, "GET", table, query, undefined, [200]);
+  assert.ok(Array.isArray(result.body), "Data API read from " + table + " did not return a row array.");
+  return result.body;
+}
+async function createTenant(user, label) {
+  const org = await insert(user, "organizations", {
+    name: "SIL API Acceptance " + label + " " + RUN_TAG,
+    slug: slug("sil-api-" + label + "-" + RUN_TAG),
+    owner_subject: user.subject,
+    plan_key: "free"
+  }, "org_id,name");
+  tenants.push({ user, orgId: org.org_id, label });
+  await insert(user, "organization_members", {
+    org_id: org.org_id,
+    user_subject: user.subject,
+    member_role: "owner",
+    joined_at: new Date().toISOString()
+  }, "org_id,user_subject,member_role");
+
+  const workspace = await insert(user, "workspaces", {
+    org_id: org.org_id,
+    name: "SIL API Test Workspace " + label,
+    slug: slug("workspace-" + RUN_TAG + "-" + label),
+    timezone: "Asia/Kolkata",
+    created_by: user.subject
+  }, "workspace_id,org_id,name");
+  await insert(user, "workspace_members", {
+    org_id: org.org_id,
+    workspace_id: workspace.workspace_id,
+    user_subject: user.subject,
+    member_role: "workspace_admin",
+    added_by: user.subject
+  }, "workspace_id,user_subject,member_role");
+  logPass(label + " created organization and workspace", "both rows created with the real JWT subject");
+  return { org, workspace };
+}
+async function runDataApiJourney(userA, userB) {
+  const { org, workspace } = await createTenant(userA, "A");
+  const client = await insert(userA, "clients", {
+    org_id: org.org_id,
+    workspace_id: workspace.workspace_id,
+    name: "SIL Synthetic Test Brand " + RUN_TAG,
+    industry: "Internal acceptance fixture",
+    market_region: "Non-customer test",
+    created_by: userA.subject
+  }, "client_id,org_id,workspace_id,name,created_by");
+  assert.equal(client.created_by, userA.subject);
+  logPass("A created a client", "creator claim reconciles to the verified JWT subject");
+
+  const configuredAt = new Date().toISOString();
+  const dataset = await insert(userA, "datasets", {
+    org_id: org.org_id,
+    workspace_id: workspace.workspace_id,
+    client_id: client.client_id,
+    name: "SIL Synthetic Dataset " + RUN_TAG,
+    description: "Explicitly synthetic CI fixture. Not customer evidence.",
+    dataset_kind: "customer_owned",
+    access_scope: "workspace",
+    status: "active",
+    methodology: {
+      origin: "customer_upload",
+      created_in: "automated_api_acceptance",
+      raw_content_stored: false,
+      retention_policy: {
+        schema: "sil/dataset-retention/v1",
+        retention_days: 30,
+        effective_scope: "future_imports_only",
+        configured_at: configuredAt,
+        configured_by: userA.subject
+      }
+    },
+    created_by: userA.subject
+  }, "dataset_id,client_id,org_id,workspace_id,methodology");
+  logPass("A created a retention-controlled dataset", "30-day future-import policy persisted");
+
+  const csv = [
+    "platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference",
+    "instagram,brand,SIL Synthetic Test Brand,sil-ci-brand,brand-awareness,post_views,123,views,2026-12-01,2026-12-07,2026-12-07T23:59:59Z,25,synthetic_demo_only," + SOURCE_MARKER
+  ].join("\n") + "\n";
+  const now = Date.now();
+  const fileHash = sha256(csv);
+  const importRow = await insert(userA, "dataset_imports", {
+    org_id: org.org_id,
+    workspace_id: workspace.workspace_id,
+    client_id: client.client_id,
+    dataset_id: dataset.dataset_id,
+    created_by: userA.subject,
+    file_name: "sil-synthetic-" + RUN_TAG + ".csv",
+    file_sha256: fileHash,
+    file_format: "csv",
+    import_status: "queued",
+    total_rows: 1,
+    imported_rows: 0,
+    rejected_rows: 0,
+    validation_report: {
+      new_rows: 1,
+      duplicate_rows_in_file: 0,
+      duplicate_rows_already_in_dataset: 0,
+      duplicate_rows_skipped: 0,
+      rejected_rows: 0,
+      raw_csv_not_stored: true,
+      synthetic_demo_rows: 1
+    }
+  }, "import_id,retention_expires_at,import_status,file_name");
+  assert.ok(importRow.retention_expires_at, "Database did not generate the import retention expiry.");
+
+  const normalized = {
+    record_fingerprint: sha256("SIL-API-ACCEPTANCE|" + RUN_TAG + "|" + userA.subject),
+    platform: "instagram",
+    entity_type: "brand",
+    entity_key: "sil-ci-brand",
+    entity_name: "SIL Synthetic Test Brand",
+    topic_key: "brand-awareness",
+    metric_key: "post_views",
+    metric_value: 123,
+    metric_unit: "views",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    observed_at: "2026-12-07T23:59:59Z",
+    sample_size: 25,
+    data_scope: "synthetic_demo_only",
+    collection_method: "customer_upload",
+    coverage_note: "Synthetic CI fixture; source not independently verified.",
+    quality_score: null,
+    rights_status: "customer_owned",
+    permitted_uses: ["workspace_analysis"],
+    license_reference: null,
+    source_reference: SOURCE_MARKER,
+    raw_content_retained: false,
+    expires_at: importRow.retention_expires_at,
+    dimensions: {},
+    quality_flags: { origin: "ci_synthetic", source_claims_unverified: true }
+  };
+  const rpc = await dataApi(userA, "POST", "rpc/complete_dataset_import", {}, {
+    p_import_id: importRow.import_id,
+    p_records: [normalized]
+  }, [200]);
+  assert.equal(Number(rpc.body), 1, "Atomic import RPC did not confirm exactly one inserted row.");
+  const [storedImport] = await readRows(userA, "dataset_imports", {
+    select: "import_id,import_status,imported_rows,completed_at,retention_expires_at",
+    import_id: "eq." + importRow.import_id
+  });
+  assert.equal(storedImport.import_status, "completed");
+  assert.equal(Number(storedImport.imported_rows), 1);
+  const records = await readRows(userA, "dataset_records", {
+    select: "record_id,import_id,data_scope,source_reference,expires_at",
+    dataset_id: "eq." + dataset.dataset_id
+  });
+  assert.equal(records.length, 1);
+  assert.equal(records[0].import_id, importRow.import_id);
+  assert.equal(records[0].data_scope, "synthetic_demo_only");
+  assert.equal(records[0].source_reference, SOURCE_MARKER);
+  assert.equal(records[0].expires_at, importRow.retention_expires_at);
+  logPass("Atomic CSV import persistence", "completed manifest, exact row count, synthetic marker and DB-generated expiry reconciled");
+
+  const report = await insert(userA, "saved_reports", {
+    org_id: org.org_id,
+    workspace_id: workspace.workspace_id,
+    client_id: client.client_id,
+    report_name: "SIL Synthetic Delivery Guard " + RUN_TAG,
+    report_type: "brand_performance",
+    report_config: {
+      dataset_id: dataset.dataset_id,
+      report_period_start: "2026-12-01",
+      report_period_end: "2026-12-07",
+      business_question: "Confirm a synthetic-only snapshot cannot be approved or delivered.",
+      primary_entity: "SIL Synthetic Test Brand",
+      ci_fixture: true
+    },
+    report_status: "draft",
+    created_by: userA.subject
+  }, "report_id,org_id,workspace_id,client_id,report_name,report_config,report_status,created_by");
+  const reportRead = await readRows(userA, "saved_reports", { select: "report_id,report_config", report_id: "eq." + report.report_id });
+  assert.equal(reportRead.length, 1);
+  assert.equal(reportRead[0].report_config.dataset_id, dataset.dataset_id);
+  logPass("A created and retrieved a report brief", "report remains draft and is linked to the test dataset");
+
+  const bOwn = await createTenant(userB, "B");
+  const crossOrg = await readRows(userB, "organizations", { select: "org_id", org_id: "eq." + org.org_id });
+  const crossClient = await readRows(userB, "clients", { select: "client_id", client_id: "eq." + client.client_id });
+  const crossDataset = await readRows(userB, "datasets", { select: "dataset_id", dataset_id: "eq." + dataset.dataset_id });
+  assert.deepEqual(crossOrg, []);
+  assert.deepEqual(crossClient, []);
+  assert.deepEqual(crossDataset, []);
+  logPass("B cannot read A's organization, client or dataset", "actual signed B token returns RLS-filtered empty results");
+
+  const forbidden = await dataApi(userB, "POST", "clients", {}, {
+    org_id: org.org_id,
+    workspace_id: workspace.workspace_id,
+    name: "SIL unauthorized write " + RUN_TAG,
+    industry: "Should be denied",
+    market_region: "Cross-tenant",
+    created_by: userB.subject
+  }, [401, 403]);
+  assert.ok([401, 403].includes(forbidden.response.status), "Cross-tenant insert unexpectedly succeeded.");
+  const leaked = await readRows(userA, "clients", {
+    select: "client_id,name",
+    name: "eq.SIL unauthorized write " + RUN_TAG
+  });
+  assert.deepEqual(leaked, []);
+  logPass("B's cross-tenant client write is denied", "PostgREST rejected the insert and A verified no row was created");
+
+  return { aOrgId: org.org_id, bOrgId: bOwn.org.org_id, subjects: [userA.subject, userB.subject] };
+}
+
+async function cleanupMailbox(mailbox) {
+  if (!mailbox) return;
+  try {
+    await fetch(MAIL_API_URL + "/accounts/" + encodeURIComponent(mailbox.accountId), {
+      method: "DELETE",
+      headers: { Authorization: "Bearer " + mailbox.token },
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch {}
+}
+async function cleanupTenant(tenant) {
+  if (!tenant) return;
+  try {
+    const result = await dataApi(tenant.user, "DELETE", "organizations", { org_id: "eq." + tenant.orgId }, undefined, [200, 204]);
+    const returned = Array.isArray(result.body) ? result.body : [];
+    if (returned.length) logPass(tenant.label + " synthetic tenant cleanup", "organization deleted; cascaded workspace, import, record, report and audit rows");
+  } catch (error) {
+    console.error("CLEANUP_WARNING " + tenant.label + ": " + safeErrorLabel(error));
+  }
+}
+async function main() {
+  assert.equal(new URL(APP_ORIGIN).origin, "https://sil-agency-ui-preview.vercel.app");
+  console.log("SIL authenticated API acceptance — staging branch only; disposable email identities and synthetic records.");
+  let userA, userB;
+  try {
+    userA = await provisionVerifiedUser("Identity A");
+    userB = await provisionVerifiedUser("Identity B");
+    const ids = await runDataApiJourney(userA, userB);
+    logPass("Full signed-identity RLS acceptance", "two independent Neon Auth users exercised the real Data API");
+    const result = {
+      completed_at: new Date().toISOString(),
+      elapsed_seconds: Math.round((Date.now() - startedAt) / 1000),
+      results,
+      test_auth_subjects: ids.subjects,
+      test_tenants: [ids.aOrgId, ids.bOrgId],
+      cleanup: "tenant cleanup performed by the job; Neon Auth user deletion must be finalized by the Neon staging operator"
+    };
+    fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
+    fs.writeFileSync(path.join(process.cwd(), "test-results/sil-neon-authenticated-api-acceptance.json"), JSON.stringify(result, null, 2));
+    console.log("ACCEPTANCE_RESULT " + JSON.stringify(result));
+  } finally {
+    for (const tenant of tenants.slice().reverse()) await cleanupTenant(tenant);
+    for (const mailbox of mailboxes) await cleanupMailbox(mailbox);
+  }
+}
+
+main().catch(error => {
+  console.error("SIL authenticated API acceptance failed: " + safeErrorLabel(error));
+  process.exitCode = 1;
+});
