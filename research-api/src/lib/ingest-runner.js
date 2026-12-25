@@ -47,7 +47,14 @@ function safeError(error) {
   return { code: sqlState || "collector_error", message: "The collector or persistence step failed; detailed error omitted." };
 }
 
-export async function processSourceRun({ source, store, collect, now = new Date(), runId = randomUUID() }) {
+export async function processSourceRun({
+  source,
+  store,
+  collect,
+  now = new Date(),
+  runId = randomUUID(),
+  skipIfAlreadyExists = false,
+}) {
   if (!source || !store || typeof collect !== "function") {
     throw new TypeError("source, store and collect are required");
   }
@@ -70,7 +77,7 @@ export async function processSourceRun({ source, store, collect, now = new Date(
     sourceId: source.source_id,
     startedAt,
   });
-  if (created === false) {
+  if (skipIfAlreadyExists && created === false) {
     return {
       source_id: source.source_id,
       run_id: runId,
@@ -145,6 +152,7 @@ export async function runEnabledSources({ sources, store, collect, now = new Dat
       collect,
       now,
       runId: typeof runIdForSource === "function" ? runIdForSource(source) : undefined,
+      skipIfAlreadyExists: typeof runIdForSource === "function",
     }));
   }
   return results;
