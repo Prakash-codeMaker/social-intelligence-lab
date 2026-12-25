@@ -321,6 +321,7 @@ function renderWorkspace() {
   document.querySelectorAll(".ag-nav-item").forEach(btn=>btn.classList.toggle("active",btn.dataset.tab===state.tab));
   const views={overview:renderOverview,clients:renderClients,data:renderDataStudio,reports:renderReports,monitoring:renderMonitoring,api:renderApi};
   $("workspaceContent").innerHTML=(views[state.tab]||renderOverview)();
+  applyWorkspaceFilters();
   if(state.tab==="api") refreshBillingStatus();
   if(state.tab==="monitoring") refreshMonitoringEvents().catch(error=>toast(error.message||"Could not load monitoring history.",true));
 }
@@ -372,10 +373,79 @@ function renderOverview() {
       </div>
     </div>`;
 }
+function renderClientDetails(clientId) {
+  const panel=$("clientDetailPanel");
+  const client=state.clients.find(item=>String(item.client_id)===String(clientId));
+  if(!panel||!client){toast("That client is no longer available in this workspace.",true);return;}
+  const datasets=state.datasets.filter(item=>String(item.client_id||"")===String(client.client_id));
+  const datasetIds=new Set(datasets.map(item=>String(item.dataset_id)));
+  const imports=state.imports.filter(item=>datasetIds.has(String(item.dataset_id)));
+  const reports=state.reports.filter(item=>!isMonitoringRule(item)&&datasetIds.has(String(item.report_config?.dataset_id||"")));
+  const importedRows=imports.reduce((sum,item)=>sum+Number(item.imported_rows||0),0);
+  const pendingImports=imports.filter(item=>item.import_status!=="completed").length;
+  const datasetHtml=datasets.length?datasets.map(dataset=>{
+    const retention=datasetRetentionDays(dataset);
+    const latestImport=imports.find(item=>String(item.dataset_id)===String(dataset.dataset_id));
+    return '<div class="ag-detail-list-row"><div><b>'+esc(dataset.name)+'</b><small>'+esc(dataset.dataset_kind||"Customer-owned")+' · '+esc(dataset.status||"status unavailable")+'</small></div><div class="ag-detail-row-meta"><small>'+(retention?retention+' days retention':'Retention not configured')+'</small><small>'+(latestImport?'Last import: '+formatDate(latestImport.created_at):'No imports yet')+'</small></div><button class="ag-button ag-button-quiet" data-action="open-dataset-details" data-id="'+esc(dataset.dataset_id)+'" type="button">Details →</button></div>';
+  }).join(""):empty("No linked datasets","Create a dataset and connect it to this client to build a traceable research history.");
+  const reportHtml=reports.length?reports.slice(0,6).map(report=>'<div class="ag-detail-list-row"><div><b>'+esc(report.report_name)+'</b><small>'+esc(report.report_type||"Research report")+'</small></div><div class="ag-detail-row-meta"><span class="ag-pill">'+esc(report.report_status||"draft")+'</span><small>'+formatDate(report.created_at)+'</small></div><button class="ag-button ag-button-quiet" data-action="open-client-workflow" data-id="'+esc(report.report_id)+'" type="button">Review →</button></div>').join(""):empty("No saved report briefs","Create a brief against one of this client's datasets to connect analysis to the engagement.");
+  panel.innerHTML='<div class="ag-detail-header"><div><span class="ag-kicker">CLIENT / WORKSPACE RECORD</span><h3>'+esc(client.name)+'</h3><p>'+esc([client.industry,client.market_region].filter(Boolean).join(" · ")||"Industry and market not specified")+'</p></div><button class="ag-button ag-button-quiet" data-action="close-record-detail" data-panel="clientDetailPanel" type="button" aria-label="Close client details">Close ×</button></div>'+
+    '<div class="ag-detail-stats"><div><small>LINKED DATASETS</small><b>'+datasets.length+'</b></div><div><small>SAVED REPORTS</small><b>'+reports.length+'</b></div><div><small>IMPORTED ROWS</small><b>'+importedRows.toLocaleString("en-IN")+'</b></div><div><small>IMPORTS NEEDING REVIEW</small><b>'+pendingImports+'</b></div></div>'+
+    '<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Client context</h4><span class="ag-pill">CLIENT RECORD</span></div><dl class="ag-detail-facts"><div><dt>Website</dt><dd>'+esc(client.website||"Not provided")+'</dd></div><div><dt>Industry</dt><dd>'+esc(client.industry||"Not provided")+'</dd></div><div><dt>Market / region</dt><dd>'+esc(client.market_region||"Not provided")+'</dd></div><div><dt>Added</dt><dd>'+formatDate(client.created_at)+'</dd></div></dl></div><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Linked datasets</h4><small>'+datasets.length+' collections</small></div>'+datasetHtml+'</div></div>'+
+    '<div class="ag-detail-block ag-detail-reports"><div class="ag-detail-block-head"><h4>Research reports</h4><small>'+reports.length+' briefs</small></div>'+reportHtml+'</div>';
+  panel.hidden=false;panel.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function renderDatasetDetails(datasetId) {
+  const panel=$("datasetDetailPanel");
+  const dataset=state.datasets.find(item=>String(item.dataset_id)===String(datasetId));
+  if(!panel||!dataset){toast("That dataset is no longer available in this workspace.",true);return;}
+  const client=state.clients.find(item=>String(item.client_id)===String(dataset.client_id));
+  const imports=state.imports.filter(item=>String(item.dataset_id)===String(dataset.dataset_id));
+  const reports=state.reports.filter(item=>!isMonitoringRule(item)&&String(item.report_config?.dataset_id||"")===String(dataset.dataset_id));
+  const retention=datasetRetentionDays(dataset);
+  const deletion=latestDatasetDeletionRequest(state.lifecycleEvents,dataset.dataset_id);
+  const importedRows=imports.reduce((sum,item)=>sum+Number(item.imported_rows||0),0);
+  const duplicateRows=imports.reduce((sum,item)=>sum+Number(item.validation_report?.duplicate_rows_skipped||0),0);
+  const rejectedRows=imports.reduce((sum,item)=>sum+Number(item.rejected_rows||0),0);
+  const importHtml=imports.length?imports.slice(0,6).map(item=>'<div class="ag-detail-list-row"><div><b>'+esc(item.file_name)+'</b><small>'+formatDate(item.created_at)+' · '+Number(item.imported_rows||0).toLocaleString("en-IN")+' imported</small></div><div class="ag-detail-row-meta"><span class="ag-pill '+(item.import_status==="completed"?"":"warn")+'">'+esc(item.import_status)+'</span><small>'+Number(item.rejected_rows||0)+' rejected · '+Number(item.validation_report?.duplicate_rows_skipped||0)+' duplicates</small></div></div>').join(""):empty("No import history","No aggregate CSV imports have been recorded for this dataset.");
+  const reportHtml=reports.length?reports.slice(0,6).map(report=>'<div class="ag-detail-list-row"><div><b>'+esc(report.report_name)+'</b><small>'+esc(report.report_type||"Research report")+'</small></div><div class="ag-detail-row-meta"><span class="ag-pill">'+esc(report.report_status||"draft")+'</span><small>'+formatDate(report.created_at)+'</small></div><button class="ag-button ag-button-quiet" data-action="open-client-workflow" data-id="'+esc(report.report_id)+'" type="button">Review →</button></div>').join(""):empty("No reports use this dataset","Create a report brief to connect a business question to this collection.");
+  panel.innerHTML='<div class="ag-detail-header"><div><span class="ag-kicker">DATA / COLLECTION RECORD</span><h3>'+esc(dataset.name)+'</h3><p>'+esc(client?.name||"Workspace-level dataset")+' · '+esc(dataset.dataset_kind||"Customer-owned")+'</p></div><button class="ag-button ag-button-quiet" data-action="close-record-detail" data-panel="datasetDetailPanel" type="button" aria-label="Close dataset details">Close ×</button></div>'+
+    '<div class="ag-detail-stats"><div><small>IMPORTED ROWS</small><b>'+importedRows.toLocaleString("en-IN")+'</b></div><div><small>IMPORTS</small><b>'+imports.length+'</b></div><div><small>DUPLICATES SKIPPED</small><b>'+duplicateRows.toLocaleString("en-IN")+'</b></div><div><small>REJECTED ROWS</small><b>'+rejectedRows.toLocaleString("en-IN")+'</b></div></div>'+
+    '<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Collection context</h4><span class="ag-pill">'+esc(dataset.status||"status unavailable")+'</span></div><dl class="ag-detail-facts"><div><dt>Client</dt><dd>'+esc(client?.name||"Workspace-level")+'</dd></div><div><dt>Created</dt><dd>'+formatDate(dataset.created_at)+'</dd></div><div><dt>Description</dt><dd>'+esc(dataset.description||"No description provided")+'</dd></div><div><dt>Access scope</dt><dd>'+esc(dataset.access_scope||"Not recorded")+'</dd></div><div><dt>Retention policy</dt><dd>'+(retention?retention+' days for future imports':'Not configured')+'</dd></div><div><dt>Deletion workflow</dt><dd>'+esc(deletion.status||"No request")+'</dd></div></dl></div><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Import history</h4><small>'+imports.length+' recent jobs</small></div>'+importHtml+'</div></div>'+
+    '<div class="ag-detail-block ag-detail-reports"><div class="ag-detail-block-head"><h4>Linked reports</h4><small>'+reports.length+' briefs</small></div>'+reportHtml+'</div>'+
+    '<div class="ag-detail-actions"><button class="ag-button ag-button-secondary" data-action="export-dataset" data-id="'+esc(dataset.dataset_id)+'" type="button">Export dataset →</button><span class="ag-help">Exports remain workspace-scoped and use the existing export controls.</span></div>';
+  panel.hidden=false;panel.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function applyWorkspaceFilters() {
+  const clientSearch=$("clientSearch");
+  if(clientSearch){
+    const query=clientSearch.value.trim().toLowerCase(),industry=$("clientIndustryFilter")?.value||"";
+    const rows=Array.from(document.querySelectorAll('[data-filter-row="client"]'));let visible=0;
+    rows.forEach(row=>{const match=(!query||String(row.dataset.filterText||"").toLowerCase().includes(query))&&(!industry||row.dataset.filterIndustry===industry);row.hidden=!match;if(match)visible++;});
+    const count=$("clientFilterCount");if(count)count.textContent=visible+" of "+rows.length+" shown";
+    const emptyState=$("clientFilterEmpty");if(emptyState)emptyState.hidden=visible>0||rows.length===0;
+  }
+  const datasetSearch=$("datasetSearch");
+  if(datasetSearch){
+    const query=datasetSearch.value.trim().toLowerCase(),clientId=$("datasetClientFilter")?.value||"",status=$("datasetStatusFilter")?.value||"";
+    const rows=Array.from(document.querySelectorAll('[data-filter-row="dataset"]'));let visible=0;
+    rows.forEach(row=>{const match=(!query||String(row.dataset.filterText||"").toLowerCase().includes(query))&&(!clientId||row.dataset.filterClient===clientId)&&(!status||row.dataset.filterStatus===status);row.hidden=!match;if(match)visible++;});
+    const count=$("datasetFilterCount");if(count)count.textContent=visible+" of "+rows.length+" shown";
+    const emptyState=$("datasetFilterEmpty");if(emptyState)emptyState.hidden=visible>0||rows.length===0;
+  }
+}
 function renderClients() {
-  const rows=state.clients.map(c=>'<tr data-palette-record="client" data-palette-id="'+esc(c.client_id)+'" tabindex="-1"><td><b>'+esc(c.name)+'</b><small>'+esc(c.website||"No website added")+'</small></td><td>'+esc(c.industry||"—")+'</td><td>'+esc(c.market_region||"—")+'</td><td>'+formatDate(c.created_at)+'</td></tr>').join("");
+  const industries=[...new Set(state.clients.map(client=>String(client.industry||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const industryOptions=industries.map(industry=>'<option value="'+esc(industry)+'">'+esc(industry)+'</option>').join("");
+  const rows=state.clients.map(c=>{
+    const filterText=[c.name,c.website,c.industry,c.market_region].filter(Boolean).join(" ");
+    return '<tr data-filter-row="client" data-filter-text="'+esc(filterText)+'" data-filter-industry="'+esc(c.industry||"")+'" data-palette-record="client" data-palette-id="'+esc(c.client_id)+'" tabindex="-1"><td><b>'+esc(c.name)+'</b><small>'+esc(c.website||"No website added")+'</small></td><td>'+esc(c.industry||"—")+'</td><td>'+esc(c.market_region||"—")+'</td><td>'+formatDate(c.created_at)+'</td><td><button class="ag-button ag-button-quiet" data-action="open-client-details" data-id="'+esc(c.client_id)+'" type="button">Open details</button></td></tr>';
+  }).join("");
+  const datasetCount=state.datasets.filter(dataset=>Boolean(dataset.client_id&&state.clients.some(client=>client.client_id===dataset.client_id))).length;
+  const reportCount=state.reports.filter(report=>!isMonitoringRule(report)&&state.datasets.some(dataset=>dataset.client_id&&report.report_config?.dataset_id===dataset.dataset_id)).length;
   return `
-    <div class="ag-view-head"><div><h3>Client portfolio</h3><p>Keep each brand or customer organized inside your agency workspace.</p></div><span class="ag-pill">${state.clients.length} CLIENTS</span></div>
+    <div class="ag-view-head"><div><h3>Client portfolio</h3><p>Keep every brand, dataset and report connected to the right client engagement.</p></div><span class="ag-pill">${state.clients.length} CLIENTS</span></div>
+    <div class="ag-card-grid ag-portfolio-stats">${statCard("CLIENTS",state.clients.length,"In this workspace")}${statCard("CLIENT DATASETS",datasetCount,"Linked to a client")}${statCard("CLIENT REPORTS",reportCount,"Saved report briefs")}</div>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Add a client</h4><small>Private to your organization</small></div>
       <form id="clientForm" class="ag-inline-form">
         <label class="ag-field">Client or brand name<input name="name" required placeholder="e.g. Meridian Foods"></label>
@@ -385,9 +455,12 @@ function renderClients() {
         <div class="span-two ag-form-actions"><span class="ag-help">Client records are separated by organization and workspace.</span><button class="ag-button ag-button-primary" type="submit">Add client →</button></div>
       </form>
     </div>
-    <div class="ag-section-card"><div class="ag-section-title"><h4>Your clients</h4><small>Name, category and market</small></div>
-      ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Client</th><th>Industry</th><th>Region</th><th>Added</th></tr></thead><tbody>'+rows+'</tbody></table></div>':empty("No clients added","Create your first client to start organizing research and datasets by brand.")}
-    </div>`;
+    <div class="ag-section-card">
+      <div class="ag-section-title"><div><h4>Your clients</h4><small>Search and narrow the client portfolio</small></div><span class="ag-filter-count" id="clientFilterCount" aria-live="polite">${state.clients.length} shown</span></div>
+      <div class="ag-filter-bar"><label class="ag-filter-search"><span aria-hidden="true">⌕</span><input id="clientSearch" type="search" placeholder="Search client, website, industry or region…" autocomplete="off"></label><label class="ag-filter-select"><span>Industry</span><select id="clientIndustryFilter" class="ag-select"><option value="">All industries</option>${industryOptions}</select></label></div>
+      ${rows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Client</th><th>Industry</th><th>Region</th><th>Added</th><th>Details</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-filter-empty" id="clientFilterEmpty" hidden>No clients match these filters. Try a different search or industry.</p>':empty("No clients added","Create your first client to start organizing research and datasets by brand.")}
+    </div>
+    <section class="ag-record-detail" id="clientDetailPanel" hidden role="region" aria-live="polite" aria-label="Client details"></section>`;
 }
 function metricOptions() {
   return state.metrics.map(m=>'<option value="'+esc(m.metric_key)+'">'+esc(m.display_name)+' · '+esc(m.metric_key)+'</option>').join("");
@@ -399,6 +472,8 @@ function clientOptions(includeAll=false) {
   return (includeAll?'<option value="">No specific client</option>':"")+state.clients.map(c=>'<option value="'+esc(c.client_id)+'">'+esc(c.name)+'</option>').join("");
 }
 function renderDataStudio() {
+  const datasetClientOptions=state.clients.map(client=>'<option value="'+esc(client.client_id)+'">'+esc(client.name)+'</option>').join("");
+  const datasetStatusOptions=[...new Set(state.datasets.map(dataset=>String(dataset.status||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)).map(status=>'<option value="'+esc(status)+'">'+esc(status)+'</option>').join("");
   const dsRows=state.datasets.map(d=>{
     const retentionDays=datasetRetentionDays(d);
     const deletion=latestDatasetDeletionRequest(state.lifecycleEvents,d.dataset_id);
@@ -409,7 +484,9 @@ function renderDataStudio() {
     const canRequest=state.currentMemberRole==="workspace_admin"&&
       !["pending_operator_review","completed"].includes(deletion.status);
     const canCancel=state.currentMemberRole==="workspace_admin"&&deletion.status==="pending_operator_review";
-    return '<tr data-palette-record="dataset" data-palette-id="'+esc(d.dataset_id)+'" tabindex="-1"><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+' · '+esc(deletionLabel)+'</small></td><td>'+esc(d.client_id? (state.clients.find(c=>c.client_id===d.client_id)?.name||"Client"):"Workspace")+'</td><td>'+formatDate(d.created_at)+'</td><td>'+ (retentionDays?retentionDays+' days · future imports': '<span class="ag-pill warn">Not configured</span>')+'</td><td><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export all records</button> '+(canRequest?'<button class="ag-button ag-button-quiet" data-action="request-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Request deletion</button>':deletion.status==="pending_operator_review"?(canCancel?'<button class="ag-button ag-button-quiet" data-action="cancel-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Cancel request</button>':'<button class="ag-button ag-button-quiet" type="button" disabled>Awaiting operator</button>'):state.currentMemberRole==="workspace_admin"&&deletion.status==="completed"?'<span class="ag-pill">Completed</span>':'<span class="ag-help">Admin request only</span>')+'</td></tr>';
+    const clientName=state.clients.find(c=>c.client_id===d.client_id)?.name||"Workspace";
+    const filterText=[d.name,d.dataset_kind,d.status,clientName,deletionLabel].filter(Boolean).join(" ");
+    return '<tr data-filter-row="dataset" data-filter-text="'+esc(filterText)+'" data-filter-client="'+esc(d.client_id||"")+'" data-filter-status="'+esc(d.status||"")+'" data-palette-record="dataset" data-palette-id="'+esc(d.dataset_id)+'" tabindex="-1"><td><b>'+esc(d.name)+'</b><small>'+esc(d.dataset_kind)+' · '+esc(d.status)+' · '+esc(deletionLabel)+'</small></td><td>'+esc(clientName)+'</td><td>'+formatDate(d.created_at)+'</td><td>'+ (retentionDays?retentionDays+' days · future imports': '<span class="ag-pill warn">Not configured</span>')+'</td><td><div class="ag-dataset-row-actions"><button class="ag-button ag-button-quiet" data-action="open-dataset-details" data-id="'+esc(d.dataset_id)+'" type="button">Details</button><button class="ag-button ag-button-quiet" data-action="export-dataset" data-id="'+esc(d.dataset_id)+'" type="button">Export</button> '+(canRequest?'<button class="ag-button ag-button-quiet" data-action="request-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Request deletion</button>':deletion.status==="pending_operator_review"?(canCancel?'<button class="ag-button ag-button-quiet" data-action="cancel-dataset-deletion" data-id="'+esc(d.dataset_id)+'" type="button">Cancel request</button>':'<button class="ag-button ag-button-quiet" type="button" disabled>Awaiting operator</button>'):state.currentMemberRole==="workspace_admin"&&deletion.status==="completed"?'<span class="ag-pill">Completed</span>':'<span class="ag-help">Admin request only</span>')+'</div></td></tr>';
   }).join("");
   const retentionPolicyForms=state.datasets.map(d=>{
     const currentDays=datasetRetentionDays(d)||365;
@@ -450,9 +527,12 @@ ${handoffImportCard}    <div class="ag-section-card"><div class="ag-section-titl
       <p class="ag-help">Retention dates are recorded on future imports and observations. Expired data is flagged for operator review; no automatic purge is enabled. A deletion request records intent only and does not erase data or backups.</p>
       ${retentionPolicyForms||empty("No datasets available","Create a dataset to configure a retention period.")}
     </div>
-    <div class="ag-section-card"><div class="ag-section-title"><h4>Datasets</h4><small>${state.datasets.length} collections</small></div>
-      ${dsRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Dataset</th><th>Client</th><th>Created</th><th>Retention</th><th>Actions</th></tr></thead><tbody>'+dsRows+'</tbody></table></div>':empty("No datasets yet","Create a customer-owned dataset before importing metrics.")}
+    <div class="ag-section-card">
+      <div class="ag-section-title"><div><h4>Datasets</h4><small>${state.datasets.length} collections · search by name, client or status</small></div><span class="ag-filter-count" id="datasetFilterCount" aria-live="polite">${state.datasets.length} shown</span></div>
+      <div class="ag-filter-bar"><label class="ag-filter-search"><span aria-hidden="true">⌕</span><input id="datasetSearch" type="search" placeholder="Search dataset, client or status…" autocomplete="off"></label><label class="ag-filter-select"><span>Client</span><select id="datasetClientFilter" class="ag-select"><option value="">All clients</option>${datasetClientOptions}</select></label><label class="ag-filter-select"><span>Status</span><select id="datasetStatusFilter" class="ag-select"><option value="">All statuses</option>${datasetStatusOptions}</select></label></div>
+      ${dsRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Dataset</th><th>Client</th><th>Created</th><th>Retention</th><th>Actions</th></tr></thead><tbody>'+dsRows+'</tbody></table></div><p class="ag-filter-empty" id="datasetFilterEmpty" hidden>No datasets match these filters. Try a different search, client or status.</p>':empty("No datasets yet","Create a customer-owned dataset before importing metrics.")}
     </div>
+    <section class="ag-record-detail" id="datasetDetailPanel" hidden role="region" aria-live="polite" aria-label="Dataset details"></section>
     <div class="ag-section-card"><div class="ag-section-title"><h4>Import history</h4><small>${state.imports.length} recent jobs</small></div>
       ${importRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>File / dataset</th><th>Status</th><th>Imported</th><th>Duplicates skipped</th><th>Rejected</th><th>Retention expiry</th></tr></thead><tbody>'+importRows+'</tbody></table></div>':empty("No imports yet","Every upload will appear here with its accepted, duplicate and rejected row counts.")}
     </div>
@@ -1206,7 +1286,11 @@ document.addEventListener("click",event=>{
     toast(error.message||"Could not recheck the correction.",true);
   });
 });
+document.addEventListener("input",event=>{
+  if(event.target.matches("#clientSearch,#datasetSearch"))applyWorkspaceFilters();
+});
 document.addEventListener("change",event=>{
+  if(event.target.matches("#clientIndustryFilter,#datasetClientFilter,#datasetStatusFilter"))applyWorkspaceFilters();
   const packForm=event.target.closest("#evidencePackForm");
   if(packForm){
     if(event.target.matches('input[type="file"][name="file"]')||event.target.matches('select[name="dataset_id"]')){previewEvidencePackSelection(packForm);return;}
@@ -2604,6 +2688,9 @@ function handleClick(event) {
   const action=event.target.closest("[data-action]");
   if(!action)return;
   const name=action.dataset.action;
+  if(name==="open-client-details")renderClientDetails(action.dataset.id);
+  if(name==="open-dataset-details")renderDatasetDetails(action.dataset.id);
+  if(name==="close-record-detail"){const panel=$(action.dataset.panel);if(panel)panel.hidden=true;}
   if(name==="retry-workspace-load")loadWorkspace().catch(error=>toast(error.message||"Could not load this workspace.",true));
   if(name==="go-clients")navTo("clients");
   if(name==="go-data")navTo("data");
