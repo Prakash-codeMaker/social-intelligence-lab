@@ -189,3 +189,13 @@ Do not add a connector because it is technically interesting. Add it when a real
 ## 8. Working rule
 
 For the next engineering cycle, prefer **one end-to-end proof over several new features**. Reuse the current Agency Desk, Data API, RLS, import preflight, review and reporting objects. Fix only defects that block Gate 1 or Gate 2. Keep production and customer data separate from staging, and update this file whenever the verified branch, test or deployment state changes.
+
+## Public preview origin guard and refreshed CI — 2026-12-25
+
+The public Render static Agency Desk now enters an explicit read-only mode on every origin except the exact Neon-trusted protected UI origin. The browser regression checks that the static origin hides sign-in and OTP forms and sends no requests to Neon Auth or the Data API. The source and static-preview JavaScript files remain byte-for-byte identical.
+
+- Current code head: `10bc3f3cf29c73ae1cd37a3e840b50424e0451fa`.
+- GitHub Actions run [#51819173354](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51819173354) passed: 266/266 engine tests, 27/27 standalone runner integration tests, public-preview Playwright regression, syntax checks and synthetic demo.
+- Render static preview deployment `dep-dcna4qm1egvs73a7oepg` is live on UI asset commit `a7b45f6be44a843c75ac4b2d4c0b00f3f07f3d36`. This remains a public static walkthrough, not the authenticated staging application.
+
+The Vercel UI/API preview pair is still not aligned to the current data-engine head; the daily deployment quota remains a hard blocker. Real browser-issued Neon JWT acceptance and the first customer pilot remain not passed.
