@@ -310,21 +310,47 @@ async function createTenant(user, label) {
     joined_at: new Date().toISOString()
   }, "org_id,user_subject,member_role");
 
-  const workspace = await insert(user, "workspaces", {
+  const workspaceId = crypto.randomUUID();
+  const workspacePayload = {
+    workspace_id: workspaceId,
     org_id: org.org_id,
     name: "SIL API Test Workspace " + label,
     slug: slug("workspace-" + RUN_TAG + "-" + label),
     timezone: "Asia/Kolkata",
     created_by: user.subject
-  }, "workspace_id,org_id,name");
+  };
+  const workspaceWrite = await fetch(DATA_API_URL + "/workspaces", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + user.jwt,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "Content-Profile": "sil",
+      Prefer: "return=minimal"
+    },
+    body: JSON.stringify(workspacePayload),
+    signal: AbortSignal.timeout(20000)
+  });
+  const workspaceWriteBody = await workspaceWrite.text();
+  if (![201, 204].includes(workspaceWrite.status)) {
+    const error = new Error("Workspace insert without RETURNING failed: HTTP " + workspaceWrite.status +
+      " " + workspaceWriteBody.replace(/[\\r\\n]+/g, " ").slice(0, 300));
+    error.status = workspaceWrite.status;
+    throw error;
+  }
   await insert(user, "workspace_members", {
     org_id: org.org_id,
-    workspace_id: workspace.workspace_id,
+    workspace_id: workspaceId,
     user_subject: user.subject,
     member_role: "workspace_admin",
     added_by: user.subject
   }, "workspace_id,user_subject,member_role");
-  logPass(label + " created organization and workspace", "both rows created with the real JWT subject");
+  const [workspace] = await readRows(user, "workspaces", {
+    select: "workspace_id,org_id,name",
+    workspace_id: "eq." + workspaceId
+  });
+  assert.ok(workspace, "Creator could not read back the workspace after membership was added.");
+  logPass(label + " created organization and workspace", "workspace inserted minimally, membership added, then row read back");
   return { org, workspace };
 }
 async function runDataApiJourney(userA, userB) {
