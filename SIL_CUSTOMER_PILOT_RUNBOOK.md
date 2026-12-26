@@ -14,6 +14,8 @@ Prove that a small agency or brand team can independently complete one useful cu
 5. Save a report brief around a real customer question.
 6. Review the evidence, record an analyst decision and generate a versioned report with an Evidence Passport.
 7. Explain what the evidence does and does not support.
+8. Record a client-reported first-party KPI outcome after delivery, including the measurement date and other changes that may have influenced the result.
+9. Review what the result supports, what remains uncertain and what the next reporting period should test.
 
 The pilot succeeds when a customer can complete this workflow with limited assistance, understands the limitations, and can use the result in a real decision discussion.
 
@@ -34,7 +36,7 @@ The additive migrations `packages/sil-v1-intelligence-engine/migrations/20261225
 
 GitHub Actions run [#51818650625](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51818650625) passed on commit `1cf76a9e3ee6241dee336a3baab3caa3b8fdfbb8`: 266/266 engine tests, 27/27 standalone runner tests, secret-free public-preview browser checks across seven routes, syntax checks and the synthetic demo. These checks do not replace the protected, authenticated Neon browser acceptance journey.
 
-Do not invite pilot customers yet. The latest Vercel deployment gate remains subject to the daily build-rate limit, and a real authenticated sign-up/write/read/report/tenant-isolation browser run has not passed.
+The no-browser real Neon Auth and Data API acceptance has since passed in GitHub Actions (run [#51895107191](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51895107191)): two verified users, cryptographically checked JWTs, real Data API writes, atomic import, report read-back and cross-tenant read/write denial. This does not replace a protected headed browser journey through the deployed Agency Desk UI. Keep the customer pilot invitation-only and do not upload customer data until the reviewed UI/API builds are aligned on the isolated pilot branch and that final browser workflow is verified.
 
 ## What is in scope
 
