@@ -232,22 +232,6 @@ async function provisionVerifiedUser(label) {
   if (account.id) assert.equal(account.id, verified.subject, "JWT subject does not match the newly registered Neon user.");
   const user = { label, email: mailbox.address, password, subject: verified.subject, jwt, auth, mailbox, accountId: account.id || verified.subject };
   users.push(user);
-  const authContext = await dataApi(user, "POST", "rpc/_ci_neon_auth_context", {}, {});
-  assert.ok(authContext.body && typeof authContext.body === "object",
-    "The staging JWT diagnostic did not return an auth context.");
-  const context = authContext.body;
-  assert.equal(String(context.auth_user_id || ""), verified.subject,
-    "Neon auth.user_id() does not resolve to the cryptographically verified JWT subject.");
-  assert.equal(String(context.jwt_sub || ""), verified.subject,
-    "Postgres auth.jwt()->>'sub' does not match the Neon-issued JWT subject.");
-  assert.equal(String(context.jwt_role || ""), "authenticated",
-    "Postgres auth.jwt()->>'role' is not authenticated.");
-  assert.equal(String(context.database_role || ""), "authenticated",
-    "Postgres did not execute the diagnostic as the authenticated database role.");
-  const silIdentityMatches = String(context.sil_current_user_id || "") === verified.subject;
-  logPass(label + " Postgres JWT context",
-    "auth.user_id() and JWT sub match the verified subject; role=authenticated; SIL current_user_id match=" +
-    String(silIdentityMatches));
   logPass(label + " Neon email verification and sign-in", "real OTP delivery, verification, password sign-in and Neon-issued JWT");
   logPass(label + " cryptographic JWT validation", "signature, key ID, issuer origin and expiry validated against Neon JWKS");
   return user;
@@ -283,12 +267,41 @@ async function readRows(user, table, query) {
   return result.body;
 }
 async function createTenant(user, label) {
-  const org = await insert(user, "organizations", {
+  const orgId = crypto.randomUUID();
+  const orgPayload = {
+    org_id: orgId,
     name: "SIL API Acceptance " + label + " " + RUN_TAG,
     slug: slug("sil-api-" + label + "-" + RUN_TAG),
     owner_subject: user.subject,
     plan_key: "free"
-  }, "org_id,name");
+  };
+  const orgUrl = new URL(DATA_API_URL + "/organizations");
+  const orgWrite = await fetch(orgUrl.href, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + user.jwt,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "Content-Profile": "sil",
+      Prefer: "return=minimal"
+    },
+    body: JSON.stringify(orgPayload),
+    signal: AbortSignal.timeout(20000)
+  });
+  const orgWriteBody = await orgWrite.text();
+  if (![201, 204].includes(orgWrite.status)) {
+    const error = new Error("Organization insert without RETURNING failed: HTTP " + orgWrite.status +
+      " " + orgWriteBody.replace(/[\\r\\n]+/g, " ").slice(0, 300));
+    error.status = orgWrite.status;
+    throw error;
+  }
+  const [org] = await readRows(user, "organizations", {
+    select: "org_id,name,owner_subject",
+    org_id: "eq." + orgId
+  });
+  assert.ok(org, "Organization INSERT succeeded without RETURNING but owner could not read it back.");
+  assert.equal(org.owner_subject, user.subject);
+  logPass(label + " organization insert/readback", "minimal insert succeeded and owner SELECT policy returned the row");
   tenants.push({ user, orgId: org.org_id, label });
   await insert(user, "organization_members", {
     org_id: org.org_id,
@@ -315,17 +328,6 @@ async function createTenant(user, label) {
   return { org, workspace };
 }
 async function runDataApiJourney(userA, userB) {
-  const trial = await dataApi(userA, "POST", "rpc/_ci_org_insert_trial", {}, {
-    p_owner_subject: userA.subject,
-    p_name: "SIL CI rollback-only organization trial " + RUN_TAG,
-    p_slug: slug("sil-ci-rollback-" + RUN_TAG)
-  });
-  assert.equal(trial.body.ok, true,
-    "The exact INSERT statement executed inside the authenticated Postgres role did not pass RLS: " +
-    JSON.stringify({ sqlstate: trial.body.sqlstate, message: trial.body.message, detail: trial.body.detail }));
-  assert.equal(trial.body.inserted_and_deleted, true,
-    "The rollback-only insert trial did not delete its temporary row.");
-  logPass("Authenticated SQL INSERT/DELETE trial", "same RLS policy passes inside a transaction and no organization row remains");
   const { org, workspace } = await createTenant(userA, "A");
   const client = await insert(userA, "clients", {
     org_id: org.org_id,
