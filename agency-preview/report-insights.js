@@ -78,7 +78,7 @@ export function buildReportInsights({
         const month = String(row?.period_start || "").slice(0, 7);
         const valuePresent = present(row?.metric_value);
         const value = Number(row?.metric_value);
-        if (!/^\\d{4}-(0[1-9]|1[0-2])$/.test(month) || !valuePresent || !Number.isFinite(value)) continue;
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !valuePresent || !Number.isFinite(value)) continue;
         const entityType = row.entity_type || "other";
         const entityKey = row.entity_key || row.entity_name || "unknown";
         const entityName = row.entity_name || row.entity_key || "Unknown entity";
