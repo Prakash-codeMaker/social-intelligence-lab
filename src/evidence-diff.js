@@ -66,7 +66,8 @@ export function buildReportVersionEvidenceSummary({
   rows = [],
   truncated = false,
   importDiagnostics = {},
-  manifestSha256 = ""
+  manifestSha256 = "",
+  reportingWindow = null
 } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("Evidence summary rows must be an array.");
   if (!importDiagnostics || typeof importDiagnostics !== "object" || Array.isArray(importDiagnostics)) {
@@ -95,15 +96,27 @@ export function buildReportVersionEvidenceSummary({
   };
 
   const coverage = {};
-  for (const field of COVERAGE_FIELDS) coverage[field] = coverageFor(rows, field);
+  const rowCoverageFields = {
+    source_reference: "source_reference",
+    source_connection: "source_connection_id",
+    sample_size: "sample_size",
+    observed_at: "observed_at",
+    collected_at: "collected_at",
+    rights_status: "rights_status",
+    permitted_uses: "permitted_uses",
+    license_reference: "license_reference"
+  };
+  for (const [field, rowField] of Object.entries(rowCoverageFields)) coverage[field] = coverageFor(rows, rowField);
 
   return {
     schema: SUMMARY_SCHEMA,
     record_count: rows.length,
     partial: truncated === true,
     reporting_window: {
-      start: starts[0] || null,
-      end: ends[ends.length - 1] || null
+      start: asText(reportingWindow?.start) || starts[0] || null,
+      end: asText(reportingWindow?.end) || ends[ends.length - 1] || null,
+      observed_start: starts[0] || null,
+      observed_end: ends[ends.length - 1] || null
     },
     dimensions,
     series_count: new Set(rows.map(seriesKey)).size,
