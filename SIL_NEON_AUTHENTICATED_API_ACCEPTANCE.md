@@ -38,7 +38,7 @@ The CI job deletes the two synthetic organizations in a finally cleanup path and
 
 ## One-time staging setup
 
-Apply [scripts/sql/sil-staging-ci-cleanup.sql](./scripts/sql/sil-staging-ci-cleanup.sql) to the isolated `sil-data-engine-v1` staging branch only. It creates the restricted cleanup function needed by the CI runner. Do not install this helper in production; it is a CI fixture cleanup utility, not an application API.
+Apply [scripts/sql/sil-staging-ci-cleanup.sql](./scripts/sql/sil-staging-ci-cleanup.sql) to the isolated `sil-data-engine-v1` staging branch only. Then refresh the Neon Data API schema cache (Neon Console → Data API → Refresh schema cache, or the connected Neon `update_data_api` action with only project, branch and database identifiers). This makes the new `ci_cleanup_test_org(uuid)` RPC visible to PostgREST. It creates the restricted cleanup function needed by the CI runner. Do not install this helper in production; it is a CI fixture cleanup utility, not an application API.
 
 ## Staging scope
 
