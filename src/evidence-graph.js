@@ -356,6 +356,15 @@ export function buildReportEvidenceGraph({
       type: "metric_series",
       object_id: null,
       series_key: key,
+      entity_name: text(row.entity_name || row.entity_key) || null,
+      entity_key: text(row.entity_key) || null,
+      platform: text(row.platform) || null,
+      metric_key: text(row.metric_key) || null,
+      metric_unit: text(row.metric_unit) || null,
+      data_scope: text(row.data_scope) || null,
+      collection_method: text(row.collection_method) || null,
+      period_start: text(row.period_start) || null,
+      period_end: text(row.period_end) || null,
       label: (text(row.metric_key) || "Unspecified metric") + " · " + (text(row.platform) || "Unspecified platform"),
       detail: seriesDescription(row),
       status: partial ? "partial" : "recorded",
@@ -772,4 +781,46 @@ export function buildReportEvidenceGraph({
       partial_reasons: [...new Set(partialReasons)]
     }
   };
+}
+
+
+/**
+ * Resolve an exact series or a dimension-specific mismatch to rendered graph
+ * anchors. No fuzzy/nearest match is performed and an omitted graph series is
+ * never represented as an exact node.
+ */
+export function findEvidenceGraphSeriesTargets(graph, {
+  entityName = "",
+  dimensions = {},
+  limit = 5
+} = {}) {
+  if (!graph || graph.schema !== "sil/report-evidence-graph/v1" || !Array.isArray(graph.nodes)) {
+    return [];
+  }
+  const max = Number.isInteger(limit) && limit > 0 ? Math.min(limit, 10) : 5;
+  const entityKey = normalize(entityName);
+  const entries = Object.entries(dimensions || {}).filter(([, value]) =>
+    value !== undefined && value !== null && value !== ""
+  );
+  const matches = graph.nodes.filter(node => {
+    if (node.type !== "metric_series") return false;
+    if (entityKey && normalize(node.entity_name || node.entity_key) !== entityKey) return false;
+    return entries.every(([key, expected]) => {
+      let actual;
+      if (key === "reporting_period") {
+        actual = text(node.period_start) + " → " + text(node.period_end);
+      } else {
+        actual = text(node[key]);
+      }
+      return Array.isArray(expected)
+        ? expected.map(text).includes(actual)
+        : actual === text(expected);
+    });
+  });
+  return matches.slice(0, max).map(node => ({
+    anchor: node.anchor,
+    node_id: node.id,
+    label: node.label,
+    status: node.status
+  }));
 }
