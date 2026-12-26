@@ -145,7 +145,8 @@ test("builds a bounded lineage from source through outcome with exact event bind
 test("does not copy metric values, raw source references, reviewer notes or personal identifiers into graph nodes", () => {
   const graph = build();
   const serialized = JSON.stringify(graph);
-  assert.equal(serialized.includes("12345"), false);
+  const metricValueIndex = serialized.indexOf("12345");
+  assert.equal(metricValueIndex, -1, metricValueIndex >= 0 ? serialized.slice(Math.max(0, metricValueIndex - 50), metricValueIndex + 70) : "");
   assert.equal(serialized.includes("sensitive.example"), false);
   assert.equal(serialized.includes("Private reviewer notes"), false);
   assert.equal(serialized.includes("analyst@example.com"), false);
