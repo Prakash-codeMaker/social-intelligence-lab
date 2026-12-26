@@ -20,6 +20,16 @@ The package excludes credentials, passwords, session material, API keys and acce
 - The self-serve limit is 50,000 records and 100 MB for the JSON archive. Larger datasets or archives fail with an actionable message and must be split into smaller datasets before exporting.
 - The export is assembled and downloaded in the browser. The files are not uploaded to a separate service.
 
+## Dataset-level evidence profile
+
+The authenticated Agency Desk calculates a read-only profile for the complete selected dataset. The profile reads all normalized observations in deterministic pages (maximum 50,000 records) and the linked import registry (maximum 5,000 batches). It does not use the capped recent-import or workspace overview lists. If the full observation set or import registry cannot be read inside those bounds, the UI shows **Not assessed** and does not calculate a score from partial data.
+
+The metadata coverage score is a transparent weighted completeness measure: source references (20%), explicit collection method (15%), valid observation timestamp inside a valid reporting period (20%), metric dictionary match (15%), positive safe whole-number sample size (10%), and both rights-status and permitted-use labels (20%). The default `customer_upload` method marker alone does not count as an explicitly disclosed collection method.
+
+Import reconciliation is displayed separately, including records linked to completed, pending, failed or unknown batches and records with missing import IDs or missing registry entries. Additional flags include synthetic-demo rows, retained raw content, expired rows, invalid sample sizes or measurement windows, unmatched metrics and duplicate record identities.
+
+**Interpretation boundary:** the score measures metadata coverage only. Independent upstream source verification is not performed. References and declarations do not prove authenticity, measurement accuracy, representativeness, or legal permission. A complete profile is not an analyst approval, client-sharing authorization or Evidence Passport, and it does not change or replace the existing import and report gates.
+
 ## Independent integrity check
 
 The JSON archive contains a SHA-256 digest over the compact JSON representation of every package field before the `integrity` object is appended. The Evidence Passport verifier at `/verify.html` recognizes both Evidence Passports and portable dataset archives. The dataset verifier recomputes the digest locally and checks schema, dataset identity, record count and duplicate record IDs.
