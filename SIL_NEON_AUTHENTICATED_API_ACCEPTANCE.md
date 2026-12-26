@@ -16,7 +16,7 @@ This is the no-browser, no-secret alternative to the local Playwright acceptance
    - Create and read back a report brief.
    - Prove user B cannot read user A's organization, client or dataset.
    - Prove user B's cross-tenant insert is denied and leaves no row.
-6. Deletes both synthetic organizations after the test through a narrowly scoped staging-only cleanup RPC; database cascades remove workspace, client, dataset, import, observation, report and linked audit rows. It also deletes the temporary OTP mailboxes.
+6. Emits the exact test organization IDs and Neon Auth subjects for operator cleanup; the temporary OTP mailboxes are deleted automatically. Dataset deletion remains operator-only and follows the database's audited deletion workflow.
 
 ## Why this is a different path
 
@@ -36,9 +36,9 @@ The workflow uploads a seven-day sanitized artifact at test-results/sil-neon-aut
 
 The CI job deletes the two synthetic organizations in a finally cleanup path and deletes both temporary mailbox accounts. If cleanup fails, the job prints a non-secret warning. Neon Auth user rows are intentionally not removed by SQL or by an unauthenticated endpoint; use the Neon staging user-management action with the two recorded subject IDs after the workflow completes.
 
-## One-time staging setup
+## Operator cleanup
 
-Apply [scripts/sql/sil-staging-ci-cleanup.sql](./scripts/sql/sil-staging-ci-cleanup.sql) to the isolated `sil-data-engine-v1` staging branch only. Then refresh the Neon Data API schema cache (Neon Console → Data API → Refresh schema cache, or the connected Neon `update_data_api` action with only project, branch and database identifiers). This makes the new `ci_cleanup_test_org(uuid)` RPC visible to PostgREST. It creates the restricted cleanup function needed by the CI runner. Do not install this helper in production; it is a CI fixture cleanup utility, not an application API.
+Dataset deletion is deliberately restricted to the staging database operator. The runner does not attempt to bypass that boundary. It prints `CLEANUP_REQUIRED` lines and uploads the organization IDs and Neon Auth subjects in the seven-day private Actions artifact. For each listed organization, follow the existing SIL dataset deletion protocol: record `data.deletion.requested` for each dataset, delete its linked observation and import rows as `sil_staging_owner`, delete the now-empty dataset, record `data.deletion.completed`, then remove the synthetic organization. Finally delete the listed Neon Auth users with Neon staging user management. Do not grant broad DELETE privileges to `authenticated`.
 
 ## Staging scope
 
