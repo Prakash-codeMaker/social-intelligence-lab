@@ -311,3 +311,46 @@ test("flags malformed and duplicate import registry identifiers rather than over
   assert.equal(profile.import_reconciliation.reconciled, false);
   assert.equal(profile.review_required, true);
 });
+
+test("rejects unknown rights enums from metadata coverage while preserving the review signal", () => {
+  const row = { ...completeRow, rights_status: "unreviewed_future_status" };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    metricDefinitions
+  });
+  const rights = profile.coverage.find(item => item.key === "rights_and_permitted_uses");
+  assert.equal(rights.records_present, 0);
+  assert.equal(rights.invalid, 1);
+  assert.equal(profile.metadata_coverage_score, 80);
+  assert.equal(profile.quality_signals.unknown_rights_status_rows, 1);
+  assert.equal(profile.review_required, true);
+});
+
+test("rejects malformed permitted-use arrays without guessing their legal meaning", () => {
+  const rows = [
+    { ...completeRow, record_id: "uses-1", record_fingerprint: "use-fp-1", permitted_uses: ["workspace_analysis", ""] },
+    { ...completeRow, record_id: "uses-2", record_fingerprint: "use-fp-2", permitted_uses: ["workspace_analysis", "WORKSPACE_ANALYSIS"] },
+    { ...completeRow, record_id: "uses-3", record_fingerprint: "use-fp-3", permitted_uses: ["workspace_analysis", 42] },
+    { ...completeRow, record_id: "uses-4", record_fingerprint: "use-fp-4", permitted_uses: ["x".repeat(121)] }
+  ];
+  const profile = buildDatasetEvidenceProfile({ rows, importBatches: completedImports, metricDefinitions });
+  const rights = profile.coverage.find(item => item.key === "rights_and_permitted_uses");
+  assert.equal(rights.records_present, 0);
+  assert.equal(rights.invalid, 4);
+  assert.equal(profile.quality_signals.invalid_permitted_use_rows, 4);
+  assert.equal(profile.review_required, true);
+  assert.equal(profile.independent_source_verification, "not_performed");
+});
+
+test("treats missing rights status and empty permitted-use arrays as missing metadata", () => {
+  const row = { ...completeRow, rights_status: "", permitted_uses: [] };
+  const profile = buildDatasetEvidenceProfile({ rows: [row], importBatches: completedImports, metricDefinitions });
+  const rights = profile.coverage.find(item => item.key === "rights_and_permitted_uses");
+  assert.equal(rights.records_present, 0);
+  assert.equal(rights.missing, 1);
+  assert.equal(rights.invalid, 0);
+  assert.equal(profile.quality_signals.missing_rights_status_rows, 1);
+  assert.equal(profile.quality_signals.missing_permitted_use_rows, 1);
+  assert.equal(profile.review_required, true);
+});
