@@ -51,13 +51,20 @@ Do not try to recreate the same address, recover a key from Neon, or use the mai
 
 ## Recovery prerequisites
 
-1. **Provision a dedicated, permanent, verified recovery-admin account.** Use a mailbox controlled by the authorized SIL staging operator, not a disposable inbox or customer account.
-2. In the Neon Console for this project/branch, open **Auth → Users** and use the user menu to select **Make admin** for that dedicated recovery-admin account. Neon documents that the first Admin role must be assigned through the Console.
-3. Sign in to the protected same-origin internal admin surface with that account and verify the authenticated session has the `admin` role. Do not use impersonation.
+1. **Provision a dedicated, permanent, verified recovery-admin account.** Use a mailbox controlled by the authorized SIL staging operator, not a disposable inbox or customer account. The account must be separate from the legacy owner and must not be added to the SIL workspace.
+2. **Select and verify the exact staging branch before granting admin.** In the Neon Console:
+   - Open project `curly-cherry-67942393`.
+   - Select branch `sil-data-engine-v1` and verify its ID is exactly `br-still-waterfall-biv3fw02`.
+   - Only then open **Auth → Users**. Locate the dedicated recovery-admin account by its permanent, verified email and confirm it is not the legacy owner.
+   - Open that user's three-dot menu and select **Make admin**. Neon documents this Console action as the bootstrap path for the first Admin user.
+   - Refresh the same branch's **Auth → Users** view and verify the account now has the `admin` role, `emailVerified=true`, and `banned=false`. Record only the non-secret Auth user ID and a reference to the Console attestation.
+   
+   **Branch boundary:** Managed Better Auth operates at the branch level; each branch has independent Auth configuration and user state. An Admin grant on `main`, production, or any other branch does not satisfy this staging recovery gate. Stop if the selected project or branch ID differs from the exact values above. See [Neon's branch-level Managed Better Auth documentation](https://neon.com/docs/auth/guides/manage-auth-api).
+3. Sign in to the protected same-origin internal admin surface with that account and verify the authenticated session is for this exact staging project/branch and has the `admin` role. Do not use impersonation.
 4. Open a recovery case with a unique case reference and a distinct requester and second approver. The second approver must review all three evidence classes:
    - GitHub Actions run/artifact proving the CI identity was created for the synthetic acceptance fixture.
    - A fresh read-only staging database read-back proving exact organization, workspace, client, dataset, Auth subject and sole workspace-admin linkage.
-   - Neon Console confirmation that the recovery-admin account is a separate, authenticated Auth administrator on this staging branch.
+   - Neon Console confirmation that the recovery-admin account is a separate, authenticated Auth administrator on this exact staging branch.
 5. Agree on a secure out-of-band channel controlled by the authorized recipient for the temporary password. The password must never appear in Git, a PR, an issue, a CI artifact, a log, or this recovery case file.
 
 The dedicated admin identity is an Auth administration role, not a SIL workspace membership. Do not add it to the legacy workspace or change the original owner's role.
