@@ -541,15 +541,12 @@ async function cleanupMailbox(mailbox) {
 }
 async function cleanupTenant(tenant) {
   if (!tenant) return;
-  try {
-    const result = await dataApi(tenant.user, "POST", "rpc/ci_cleanup_test_org", {}, {
-      p_org_id: tenant.orgId
-    }, [200]);
-    assert.equal(result.body, true, "Staging cleanup helper did not delete the caller-owned synthetic acceptance organization.");
-    logPass(tenant.label + " synthetic tenant cleanup", "narrow staging-only cleanup RPC deleted the owned fixture and cascaded its child rows");
-  } catch (error) {
-    console.error("CLEANUP_WARNING " + tenant.label + ": " + safeErrorLabel(error));
-  }
+  // Dataset deletion is intentionally operator-only in SIL. Never try to bypass
+  // that control with direct DELETE grants or a client-privileged RPC.
+  console.log("CLEANUP_REQUIRED " + tenant.label +
+    " org_id=" + tenant.orgId +
+    " auth_subject=" + tenant.user.subject +
+    " — remove through the staging operator deletion workflow after acceptance.");
 }
 async function main() {
   assert.equal(new URL(APP_ORIGIN).origin, "https://sil-agency-ui-preview.vercel.app");
@@ -566,7 +563,7 @@ async function main() {
       results,
       test_auth_subjects: ids.subjects,
       test_tenants: [ids.aOrgId, ids.bOrgId],
-      cleanup: "tenant cleanup performed by the job; Neon Auth user deletion must be finalized by the Neon staging operator"
+      cleanup: "operator cleanup required: use the explicit test_tenants IDs with the staging dataset-deletion workflow, then delete test_auth_subjects from Neon Auth"
     };
     fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
     fs.writeFileSync(path.join(process.cwd(), "test-results/sil-neon-authenticated-api-acceptance.json"), JSON.stringify(result, null, 2));
