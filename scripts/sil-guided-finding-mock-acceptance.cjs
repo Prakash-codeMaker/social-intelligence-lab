@@ -355,6 +355,7 @@ async function main() {
     await page.route(/^https:\/\/esm\.sh\/@neon\/neon-js@0\.10\.3/, route => route.fulfill({
       status: 200,
       contentType: "application/javascript; charset=utf-8",
+      headers: { "access-control-allow-origin": "*" },
       body: "export function createClient(){ return window.__SIL_TEST_NEON__; }"
     }));
 
@@ -382,7 +383,8 @@ async function main() {
     await findingPanel.waitFor({ state: "visible", timeout: 15000 });
     const findingText = await findingPanel.innerText();
     assert.match(findingText, /EXACT SERIES MATCH/);
-    assert.match(findingText, /2\s+loaded observation/i);
+    const findingSummary = await findingPanel.locator(".ag-ei-summary").innerText();
+    assert.match(findingSummary, /LOADED OBSERVATIONS\s+2/i);
     assert.equal(findingText.includes("synthetic.invalid"), false,
       "Raw source URLs must not be displayed in the finding detail.");
 
