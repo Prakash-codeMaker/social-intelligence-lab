@@ -85,6 +85,7 @@ function canDeleteMailboxForUser(userSubject, tenants) {
     && tenant.user.subject === userSubject);
   return owned.every(tenant =>
     tenant.organizationDeleted === true
+    || tenant.emptyTenantVerified === true
     || (Boolean(tenant.datasetId) && tenant.deletionRequestRecorded === true)
   );
 }

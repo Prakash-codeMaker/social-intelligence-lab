@@ -744,23 +744,16 @@ async function cleanupTenant(tenant) {
   });
 
   if (datasets.length === 0) {
-    const deleted = await dataApi(tenant.user, "DELETE", "organizations", {
-      org_id: "eq." + tenant.orgId
-    }, undefined, [200, 204]);
-    if (deleted.response.status === 200) {
-      const deletedRows = Array.isArray(deleted.body) ? deleted.body : [];
-      assert.equal(deletedRows.length, 1,
-        "Owner-scoped empty-organization deletion did not return exactly one deleted row.");
-      assert.equal(deletedRows[0].org_id, tenant.orgId);
-    }
-    const remaining = await readRows(tenant.user, "organizations", {
-      select: "org_id",
-      org_id: "eq." + tenant.orgId
-    });
-    assert.equal(remaining.length, 0, "Empty CI organization remained after owner-scoped deletion.");
-    tenant.organizationDeleted = true;
-    logPass(tenant.label + " empty organization cleanup",
-      "verified owner removed the tenant because it contained no datasets");
+    // The Data API role has no organization DELETE grant. Record that the
+    // verified owner sees an empty, synthetic-only tenant, then leave final
+    // organization/Auth-user removal to the isolated staging operator.
+    tenant.emptyTenantVerified = true;
+    logPass(tenant.label + " empty organization verification",
+      "verified owner read-back confirms no datasets exist; no data-deletion bypass attempted");
+    console.log("CLEANUP_REQUIRED_EMPTY " + tenant.label +
+      " org_id=" + tenant.orgId +
+      " auth_subject=" + tenant.user.subject +
+      " — remove the empty organization and Auth identity through the isolated staging operator.");
     return;
   }
 
@@ -786,6 +779,7 @@ function writeAcceptanceArtifact(status, error) {
     auth_email: tenant.user.email,
     mailbox_provider: tenant.user.mailbox.provider,
     organization_deleted: tenant.organizationDeleted,
+    empty_tenant_verified: tenant.emptyTenantVerified === true,
     organization_write_status: tenant.organizationWriteStatus,
     organization_cleanup_error: tenant.organizationCleanupError || null,
     deletion_request_recorded: tenant.deletionRequestRecorded,
@@ -806,7 +800,7 @@ function writeAcceptanceArtifact(status, error) {
     })),
     cleanup_tenants: cleanupTenants,
     failure: error ? safeErrorLabel(error) : null,
-    cleanup: "Empty organizations were removed by their verified owner sessions; data-bearing datasets require a recorded deletion request and the isolated staging operator workflow for guarded completion."
+    cleanup: "Owner-verified empty organizations and data-bearing datasets are listed for the isolated staging operator; only datasets with deletion_request_recorded=true are eligible for guarded completion."
   };
   fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
   fs.writeFileSync(
