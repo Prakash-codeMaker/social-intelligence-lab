@@ -23,6 +23,7 @@ import {
   runApprovedReportDelivery
 } from "./client-workflow.js";
 import { buildReportVersionEvidenceSummary, buildEvidenceVersionDiff } from "./evidence-diff.js";
+import { buildReportEvidenceGraph } from "./evidence-graph.js";
 
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
@@ -2082,7 +2083,8 @@ async function fetchReportRows(datasetId,cap=10000,reportConfig=null) {
     truncated:rawRowsTruncated||importGateUnresolved,
     expiredRowsExcluded:activeRows.expiredRowsExcluded,
     reportReadAt,
-    importDiagnostics
+    importDiagnostics,
+    importBatches
   };
 }
 
@@ -2692,7 +2694,108 @@ function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false) {
     requested + pairsHtml + '<p class="comparability-disclaimer">Dimension matching does not verify source authenticity, denominator quality, legal permission, representativeness or statistical equivalence.</p></section>';
 }
 
-function renderClientWorkflow(report, dataset, client, records, comparisons, comparabilityMatrix, events, snapshotHash) {
+
+function renderEvidenceGraphHtml(graph) {
+  const statusLabels = {
+    connected: "CONNECTED",
+    partial: "PARTIAL SNAPSHOT",
+    lineage_gaps: "LINEAGE GAPS",
+    stale: "STALE EVIDENCE"
+  };
+  const stateLabel = status => ({
+    recorded: "Recorded", current: "Current", linked: "Linked",
+    review: "Review", stale: "Stale", partial: "Partial",
+    missing: "Missing", unlinked: "Unlinked", aggregated: "Aggregated",
+    unbound: "Unbound"
+  }[status] || "Recorded");
+  const stageDefinitions = [
+    { title: "Source context", description: "Workspace source-connection records and any missing connection links.", types: ["source_context", "missing_source", "aggregated_source_context"] },
+    { title: "Import batches", description: "Import-registry entries associated with included observations.", types: ["import_batch", "missing_import", "aggregated_import_batches"] },
+    { title: "Normalized observations", description: "Bounded groups of observations. Individual values and raw source references are not shown.", types: ["observation_group", "aggregated_observation_groups"] },
+    { title: "Measurement series", description: "Exact platform, entity, metric, unit, scope, method and period groupings.", types: ["metric_series", "aggregated_metric_series"] },
+    { title: "Report findings", description: "Descriptive movement findings and report-wide evidence quality gates.", types: ["report_finding", "quality_gate", "missing_finding_evidence"] },
+    { title: "Review and report versions", description: "Snapshot-bound analyst reviews, Evidence Passport receipts and missing bindings.", types: ["analyst_review", "report_version", "missing_review_binding"] },
+    { title: "Actions and outcomes", description: "Analyst-authored growth actions and client-reported outcomes, linked only by exact event IDs and snapshot hashes.", types: ["growth_action", "measured_outcome", "unlinked_outcome"] }
+  ];
+  const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+  const edges = Array.isArray(graph?.edges) ? graph.edges : [];
+  const nodeMap = new Map(nodes.map(node => [node.id, node]));
+  const outbound = new Map(), inbound = new Map();
+  for (const edge of edges) {
+    if (!nodeMap.has(edge.from) || !nodeMap.has(edge.to)) continue;
+    if (!outbound.has(edge.from)) outbound.set(edge.from, []);
+    if (!inbound.has(edge.to)) inbound.set(edge.to, []);
+    outbound.get(edge.from).push(edge);
+    inbound.get(edge.to).push(edge);
+  }
+  const count = value => Number(value || 0).toLocaleString("en-IN");
+  const statusClass = value => ["missing","unlinked","partial","stale","review","unbound","aggregated","current","linked","recorded"].includes(value) ? value : "recorded";
+  const renderLinks = (items, direction) => {
+    if (!items?.length) return "";
+    const shown = items.slice(0, 8).map(edge => {
+      const other = nodeMap.get(direction === "out" ? edge.to : edge.from);
+      if (!other) return "";
+      return '<a href="#' + esc(other.anchor) + '">' + esc(other.label) + '</a>' +
+        '<small class="ag-eg-edge-state">' + esc(edge.type.replaceAll("_", " ")) +
+        ' · ' + esc(stateLabel(edge.status)) + '</small>';
+    }).join("");
+    return '<div class="ag-eg-links"><b>' + (direction === "out" ? "Trace to" : "Trace from") +
+      '</b><div>' + shown + '</div>' + (items.length > 8 ? '<small>Showing 8 of ' + items.length + ' links.</small>' : '') + '</div>';
+  };
+  const renderNode = node => {
+    const countBadge = node.record_count > 0 ? '<span class="ag-eg-count">' + count(node.record_count) + ' records</span>' : "";
+    const reason = node.reason_code ? '<code class="ag-eg-reason">' + esc(node.reason_code) + '</code>' : "";
+    return '<details class="ag-eg-node" id="' + esc(node.anchor) + '"><summary>' +
+      '<span class="ag-eg-node-title">' + esc(node.label) + '</span>' + countBadge +
+      '<span class="ag-eg-state state-' + statusClass(node.status) + '">' + esc(stateLabel(node.status)) +
+      '</span></summary><div class="ag-eg-node-body"><p>' + esc(node.detail || "No additional detail recorded.") +
+      '</p>' + reason + renderLinks(inbound.get(node.id), "in") +
+      renderLinks(outbound.get(node.id), "out") + '</div></details>';
+  };
+  const renderStage = stage => {
+    const items = nodes.filter(node => stage.types.includes(node.type));
+    if (!items.length) return "";
+    return '<section class="ag-eg-stage" aria-label="' + esc(stage.title) + '">' +
+      '<div class="ag-eg-stage-heading"><h5>' + esc(stage.title) + '</h5><span>' +
+      items.length + ' node' + (items.length === 1 ? "" : "s") + '</span></div>' +
+      '<p>' + esc(stage.description) + '</p><div class="ag-eg-node-list">' +
+      items.map(renderNode).join("") + '</div></section>';
+  };
+  const summary = graph?.summary || {};
+  const alerts = Array.isArray(graph?.alerts) ? graph.alerts : [];
+  const alertHtml = alerts.length
+    ? '<div class="ag-eg-alert"><b>Traceability limitations</b><div>' +
+      alerts.map(item => '<code>' + esc(item) + '</code>').join(" ") +
+      '</div><p>These conditions are shown explicitly. The graph does not fill missing links with inferred relationships.</p></div>'
+    : '<p class="ag-eg-clear">No structural lineage gaps were detected in the loaded graph. This does not independently verify sources, rights or representativeness.</p>';
+  const path = ["Source context","Import batch","Observation group","Metric series","Finding","Analyst review","Report version","Growth action","Measured outcome"]
+    .map((item, index) => '<span>' + esc(item) + '</span>' + (index < 8 ? '<i aria-hidden="true">→</i>' : "")).join("");
+  const status = statusLabels[graph?.status] || "LINEAGE STATUS UNKNOWN";
+  const statusDetail = graph.status === "connected"
+    ? "Every displayed link was resolved within the loaded workspace data. Connection and source claims remain unverified."
+    : graph.status === "stale"
+      ? "At least one review or plan is bound to a different dataset snapshot. Do not treat the historical approval as current."
+      : graph.status === "partial"
+        ? "The observation snapshot or graph registry is incomplete, or the graph reached a navigation limit. Missing portions are not reconstructed."
+        : "Some expected lineage links or review bindings are missing. Inspect reason codes and affected nodes before relying on the trace.";
+  return '<section class="ag-section-card ag-evidence-graph" aria-label="Report evidence graph">' +
+    '<div class="ag-section-title"><div><h4>Evidence Graph</h4><small>Report-scoped lineage · read-only · workspace-private</small></div>' +
+    '<span class="ag-eg-status status-' + statusClass(graph.status) + '">' + esc(status) + '</span></div>' +
+    '<p class="ag-help">' + esc(statusDetail) + '</p>' +
+    '<div class="ag-eg-metrics">' +
+    '<div><small>OBSERVATIONS</small><b>' + count(summary.observations_included) + '</b></div>' +
+    '<div><small>IMPORT BATCHES</small><b>' + count(summary.import_batches_referenced) + '</b></div>' +
+    '<div><small>MEASUREMENT SERIES</small><b>' + count(summary.metric_series) + '</b></div>' +
+    '<div><small>FINDINGS</small><b>' + count(summary.findings) + '</b></div>' +
+    '<div><small>REVIEW / VERSION</small><b>' + count(summary.analyst_reviews) + ' / ' + count(summary.report_versions) + '</b></div>' +
+    '<div><small>ACTIONS / OUTCOMES</small><b>' + count(summary.growth_actions) + ' / ' + count(summary.measured_outcomes) + '</b></div>' +
+    '</div>' + alertHtml + '<div class="ag-eg-path" aria-label="Evidence lineage stages">' + path + '</div>' +
+    '<div class="ag-eg-stages">' + stageDefinitions.map(renderStage).join("") + '</div>' +
+    '<p class="ag-eg-foot">The graph reuses existing report rows and append-only audit events. It is a navigation aid, not a digital signature, source-authenticity check, legal-rights assessment or causal model. Row-level metric values, raw source URLs and reviewer notes are intentionally excluded.</p>' +
+    '</section>';
+}
+
+function renderClientWorkflow(report, dataset, client, records, comparisons, comparabilityMatrix, events, snapshotHash, workspaceContext) {
   const panel=$("reportHistoryPanel");
   const config=report.report_config||{};
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
@@ -2713,6 +2816,16 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
   const reviewState=reviewStatusForSnapshot(events,snapshotHash,{
     truncated:records.truncated,syntheticDemoRows:insights.syntheticDemoRows,readiness
   });
+  const evidenceGraph=buildReportEvidenceGraph({
+    report,dataset,rows:records.rows,truncated:records.truncated,
+    importDiagnostics:records.importDiagnostics||{},
+    importBatches:records.importBatches||[],
+    sourceConnections:state.sources||[],
+    reviewEvents,versionEvents:events.filter(event=>event.action==="report.passport.generated"),
+    growthPlanEvents,outcomeEvents,movements:insights.movements,warnings:insights.warnings,
+    snapshotSha256:snapshotHash,tenantContext:workspaceContext
+  });
+  const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   const reviewLabels={
     pending_review:"pending review",
     changes_requested:"changes requested",
@@ -2913,6 +3026,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
   panel.innerHTML=`
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     ${reportContextHtml}
+    ${evidenceGraphHtml}
     ${expiryNotice}
     ${importNotice}
     ${growthPlanHtml}
@@ -2994,7 +3108,7 @@ async function openClientWorkflow(reportId) {
   });
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows,records.importDiagnostics);
   assertWorkspaceContext(context);
-  renderClientWorkflow(report,dataset,client,records,comparisons,comparabilityMatrix,events,snapshotHash);
+  renderClientWorkflow(report,dataset,client,records,comparisons,comparabilityMatrix,events,snapshotHash,context);
 }
 
 async function recordAnalystReview(form) {
