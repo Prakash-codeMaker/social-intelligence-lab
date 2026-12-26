@@ -2573,8 +2573,7 @@ function renderEvidenceDiffPanel(previousMetadata,currentMetadata,evidenceGraph=
       data_scopes:"data_scope",collection_methods:"collection_method"
     };
     const graphDimension=graphDimensionFields[change.key];
-    const currentValues=String(change.after||"").split(", ").map(value=>value.trim())
-      .filter(value=>value&&value!=="None"&&value!=="Not recorded");
+    const currentValues=Array.isArray(change.graph_values)?change.graph_values:[];
     if(evidenceGraph&&graphDimension&&currentValues.length){
       const nodeTargets=findEvidenceGraphSeriesTargets(evidenceGraph,{
         dimensions:{[graphDimension]:currentValues},limit:4
