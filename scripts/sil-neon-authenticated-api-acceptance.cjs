@@ -542,9 +542,11 @@ async function cleanupMailbox(mailbox) {
 async function cleanupTenant(tenant) {
   if (!tenant) return;
   try {
-    const result = await dataApi(tenant.user, "DELETE", "organizations", { org_id: "eq." + tenant.orgId }, undefined, [200, 204]);
-    const returned = Array.isArray(result.body) ? result.body : [];
-    if (returned.length) logPass(tenant.label + " synthetic tenant cleanup", "organization deleted; cascaded workspace, import, record, report and audit rows");
+    const result = await dataApi(tenant.user, "POST", "rpc/_ci_cleanup_test_org", {}, {
+      p_org_id: tenant.orgId
+    }, [200]);
+    assert.equal(result.body, true, "Staging cleanup helper did not delete the caller-owned synthetic acceptance organization.");
+    logPass(tenant.label + " synthetic tenant cleanup", "narrow staging-only cleanup RPC deleted the owned fixture and cascaded its child rows");
   } catch (error) {
     console.error("CLEANUP_WARNING " + tenant.label + ": " + safeErrorLabel(error));
   }
