@@ -508,15 +508,15 @@ export function buildFindingEvidenceDetail({
       limitations.add(asText(node.detail || node.label || "A supporting evidence link is incomplete."));
     }
     if (uncertainStatuses.has(asText(node.status))) {
-      limitations.add("Lineage node "" + asText(node.label || node.id) +
-        "" has status "" + asText(node.status) + "".");
+      limitations.add('Lineage node "' + asText(node.label || node.id) +
+        '" has status "' + asText(node.status) + '".');
     } else if (node.status === "stale") {
-      limitations.add("Lineage node "" + asText(node.label || node.id) + "" is stale.");
+      limitations.add('Lineage node "' + asText(node.label || node.id) + '" is stale.');
     }
     for (const edge of inbound.get(nodeId) || []) {
       if (edge.status && !["linked", "current"].includes(asText(edge.status))) {
-        limitations.add("Supporting edge "" + asText(edge.type) +
-          "" is marked "" + asText(edge.status) + "".");
+        limitations.add('Supporting edge "' + asText(edge.type) +
+          '" is marked "' + asText(edge.status) + '".');
       }
       queue.push(edge.from);
     }
