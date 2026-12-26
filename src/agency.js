@@ -44,7 +44,7 @@ const state = {
   currentMemberRole: "", sessionToken: "", tab: "overview",
   clients: [], datasets: [], metrics: [], imports: [], reports: [], sources: [],
   monitorEvents: [], monitorMembers: [], reportEvents: [], lifecycleEvents: [], monitoringBridgeRequest: null,
-  recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: ""
+  recordCount: 0, latestRecords: [], authMode: "signup", pendingEmail: "", evidenceInvestigation: null
 };
 const $ = (id) => document.getElementById(id);
 let activeCsvPreflight = null;
@@ -250,7 +250,7 @@ function syncWorkspaceIdentity() {
 async function switchOrganization(organizationId) {
   const next=state.organizations.find(item=>item.org_id===organizationId);
   if(!next||next.org_id===state.organization?.org_id) return;
-  state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview";
+  state.organization=next; state.workspace=null; state.currentMemberRole=""; state.tab="overview"; state.evidenceInvestigation=null;
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
   state.workspaces=[]; state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.lifecycleEvents=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
@@ -262,7 +262,7 @@ async function switchOrganization(organizationId) {
 async function switchWorkspace(workspaceId) {
   const next=state.workspaces.find(item=>item.workspace_id===workspaceId);
   if(!next||next.workspace_id===state.workspace?.workspace_id) return;
-  state.workspace=next; state.currentMemberRole=""; state.tab="overview";
+  state.workspace=next; state.currentMemberRole=""; state.tab="overview"; state.evidenceInvestigation=null;
   state.clients=[]; state.datasets=[]; state.metrics=[]; state.imports=[]; state.reports=[]; state.sources=[]; state.recordCount=0;
   state.monitoringBridgeRequest=null; state.monitorEvents=[]; state.monitorMembers=[]; state.reportEvents=[]; state.lifecycleEvents=[];
   workspaceSelectionSequence++; workspaceLoadSequence++;
@@ -2632,12 +2632,14 @@ async function viewReportHistory(reportId) {
     growthPlanEvents,outcomeEvents,movements:insights.movements,warnings:insights.warnings,
     snapshotSha256:snapshotHash,tenantContext:context
   });
-  const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   const impactVersions=[...events].filter(event=>event.action==="report.passport.generated").sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
   const impactDiff=impactVersions.length>=2?buildEvidenceVersionDiff(impactVersions[1]?.metadata||{},impactVersions[0]?.metadata||{}):null;
-  const evidenceImpactHtml=renderEvidenceImpactHtml(buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:context}));
+  state.evidenceInvestigation={reportId:report.report_id,orgId:context.orgId,workspaceId:context.workspaceId,userId:context.userId,graph:evidenceGraph,diff:impactDiff,tenantContext:context,selectedNodeId:""};
+  const initialImpact=buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:context});
+  const evidenceImpactHtml=renderEvidenceImpactHtml(initialImpact);
+  const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   if(!events.length){
-    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>'+evidenceImpactHtml+evidenceGraphHtml;
+    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p><div id="silEvidenceImpactMount">'+evidenceImpactHtml+'</div><div id="silEvidenceGraphMount">'+evidenceGraphHtml+'</div>';
     return;
   }
   const rows=events.map((event,index)=>{
@@ -2649,7 +2651,7 @@ async function viewReportHistory(reportId) {
   const diffPanel=events.length>=2
     ?renderEvidenceDiffPanel(events[1]?.metadata||{},events[0]?.metadata||{},evidenceGraph)
     :'<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Compare two report versions</small></div><span class="ag-pill muted">WAITING FOR NEXT VERSION</span></div><p class="ag-help">The first report version is the baseline. Generate a later report version to see changed reporting windows, metric dimensions, import diagnostics, metadata coverage and review binding here.</p></section>';
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+evidenceImpactHtml+evidenceGraphHtml+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+'<div id="silEvidenceImpactMount">'+evidenceImpactHtml+'</div><div id="silEvidenceGraphMount">'+evidenceGraphHtml+'</div>'+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {
@@ -2780,31 +2782,39 @@ function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false, e
 
 
 
-function renderEvidenceImpactHtml(analysis) {
+function renderEvidenceImpactHtml(analysis, selectedNodeId="", selectedNodeLabel="") {
   const summary=analysis?.summary||{};
   const statusLabels={action_required:"REVIEW ACTIONS IDENTIFIED",unknown:"IMPACT PARTLY UNKNOWN",clear:"NO CHANGED PATHS DETECTED",not_assessed:"VERSION COMPARISON NOT AVAILABLE"};
   const certaintyLabels={exact:"Exact selection",indirect:"Recorded lineage",stale_binding:"Stale binding",unknown:"Unknown"};
   const priorityClass=value=>value==="P0"?"warn":value==="P1"?"muted":"";
   const rows=(analysis?.items||[]).map(item=>{
-    const path=Array.isArray(item.path)?item.path.join(" → "):"";
+    const path=String(item.path_display||(Array.isArray(item.path)?item.path.join(" → "):""));
+    const direction=item.trace_direction?'<span class="ag-ei-direction">'+esc(item.trace_direction)+'</span>':"";
     const target=item.anchor?'<a class="ag-ei-open ag-eg-jump" href="#'+esc(item.anchor)+'">Inspect graph node →</a>':'<span class="ag-ei-unknown">No exact graph target</span>';
+    const investigate=item.node_id?'<button class="ag-eg-investigate" type="button" data-action="investigate-evidence-node" data-node-id="'+esc(item.node_id)+'">Investigate this item</button>':"";
     return '<article class="ag-ei-item status-'+esc(item.status)+'"><div class="ag-ei-item-head"><div><b>'+esc(item.label)+'</b><small>'+esc(item.node_type.replaceAll("_"," "))+' · '+esc(certaintyLabels[item.certainty]||"Unknown")+'</small></div><span class="ag-pill '+priorityClass(item.priority)+'">'+esc(item.priority)+'</span></div>'
       +'<p>'+esc(item.reason)+'</p>'+(path?'<small class="ag-ei-path">'+esc(path)+'</small>':"")
-      +'<p><b>Next:</b> '+esc(item.next_step)+'</p><small><b>Close when:</b> '+esc(item.close_condition)+'</small>'+target+'</article>';
+      +direction+'<p><b>Next:</b> '+esc(item.next_step)+'</p><small><b>Close when:</b> '+esc(item.close_condition)+'</small>'+target+investigate+'</article>';
   }).join("");
   const status=analysis?.status||"unknown";
-  const intro=status==="action_required"?"These are conservative review paths through recorded Evidence Graph edges. A dependency path is not an automatic decision to change or reject a report."
+  const intro=analysis?.mode==="selected_node"
+    ?"Focused investigation of the selected graph node. Supporting evidence follows recorded incoming edges; downstream decisions follow recorded outgoing edges. No relationship is inferred."
+    :status==="action_required"?"These are conservative review paths through recorded Evidence Graph edges. A dependency path is not an automatic decision to change or reject a report."
     :status==="unknown"?"SIL cannot establish a complete impact path from the available snapshot. Unknown dependencies must not be treated as unaffected."
     :status==="clear"?"No changed downstream path was identified in the available graph. This does not independently verify source authenticity, rights or representativeness."
     :"A prior report version is needed for a version-to-version impact comparison. Current graph integrity signals are still shown where available.";
+  const selectionHtml=selectedNodeId
+    ?'<div class="ag-ei-selection"><span>Investigating</span><b>'+esc(selectedNodeLabel||"Selected evidence node")+'</b><span>Upstream support and downstream decisions are shown separately.</span><button type="button" data-action="clear-evidence-investigation">Clear selection</button></div>'
+    :'<p class="ag-ei-empty">Select “Investigate impact” on a graph node to trace its supporting evidence and downstream decisions.</p>';
   return '<section class="ag-section-card ag-evidence-impact" id="sil-evidence-impact" aria-label="Evidence impact analysis"><div class="ag-section-title"><div><h4>Evidence Impact</h4><small>What may need review after an evidence change</small></div><span class="ag-eg-status status-'+esc(status)+'">'+esc(statusLabels[status]||"IMPACT STATUS UNKNOWN")+'</span></div>'
-    +'<p class="ag-help">'+intro+'</p><div class="ag-ei-summary"><div><small>REVIEW ITEMS</small><b>'+Number(summary.total_items||0)+'</b></div><div><small>P0 / P1 / P2</small><b>'+Number(summary.priority_counts?.P0||0)+' / '+Number(summary.priority_counts?.P1||0)+' / '+Number(summary.priority_counts?.P2||0)+'</b></div><div><small>STALE / UNKNOWN</small><b>'+Number(summary.stale_items||0)+' / '+Number(summary.unknown_items||0)+'</b></div><div><small>EXACT / INDIRECT</small><b>'+Number(summary.exact_relationships||0)+' / '+Number(summary.indirect_relationships||0)+'</b></div></div>'
+    +'<p class="ag-help">'+intro+'</p>'+selectionHtml
+    +'<div class="ag-ei-summary"><div><small>REVIEW ITEMS</small><b>'+Number(summary.total_items||0)+'</b></div><div><small>P0 / P1 / P2</small><b>'+Number(summary.priority_counts?.P0||0)+' / '+Number(summary.priority_counts?.P1||0)+' / '+Number(summary.priority_counts?.P2||0)+'</b></div><div><small>STALE / UNKNOWN</small><b>'+Number(summary.stale_items||0)+' / '+Number(summary.unknown_items||0)+'</b></div><div><small>EXACT / INDIRECT</small><b>'+Number(summary.exact_relationships||0)+' / '+Number(summary.indirect_relationships||0)+'</b></div></div>'
     +(rows?'<div class="ag-ei-list">'+rows+'</div>':'<p class="ag-ei-empty">No current impact items were identified. A clean result is limited to the graph and version evidence currently available.</p>')
     +(Number(summary.omitted_items||0)>0?'<p class="ag-help">Showing '+Number(summary.visible_items||0)+' of '+Number(summary.total_items||0)+' items. Narrow the review or inspect the full graph for the remaining bounded results.</p>':"")
     +'<p class="ag-ei-foot">Read-only analysis. SIL does not rewrite observations, approvals, historical receipts, comparison eligibility or delivery permissions. Unknown lineage remains unknown.</p></section>';
 }
 
-function renderEvidenceGraphHtml(graph) {
+function renderEvidenceGraphHtml(graph, selectedNodeId="", relatedNodeIds=[]) {
   const statusLabels = {
     connected: "CONNECTED",
     partial: "PARTIAL SNAPSHOT",
@@ -2829,6 +2839,7 @@ function renderEvidenceGraphHtml(graph) {
   const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
   const edges = Array.isArray(graph?.edges) ? graph.edges : [];
   const nodeMap = new Map(nodes.map(node => [node.id, node]));
+  const relatedIds = new Set(Array.isArray(relatedNodeIds)?relatedNodeIds:[]);
   const outbound = new Map(), inbound = new Map();
   for (const edge of edges) {
     if (!nodeMap.has(edge.from) || !nodeMap.has(edge.to)) continue;
@@ -2854,12 +2865,15 @@ function renderEvidenceGraphHtml(graph) {
   const renderNode = node => {
     const countBadge = node.record_count > 0 ? '<span class="ag-eg-count">' + count(node.record_count) + ' records</span>' : "";
     const reason = node.reason_code ? '<code class="ag-eg-reason">' + esc(node.reason_code) + '</code>' : "";
-    return '<details class="ag-eg-node" id="' + esc(node.anchor) + '"><summary>' +
+    const selected = String(node.id)===String(selectedNodeId);
+    const nodeClass = selected ? " is-investigation-selected" : selectedNodeId && relatedIds.has(node.id) ? " is-investigation-related" : selectedNodeId ? " is-investigation-dimmed" : "";
+    const investigateButton = '<button class="ag-eg-investigate" type="button" data-action="investigate-evidence-node" data-node-id="' + esc(node.id) + '" aria-pressed="' + (selected?"true":"false") + '">' + (selected?"Investigating this node":"Investigate impact") + '</button>';
+    return '<details class="ag-eg-node' + nodeClass + '" id="' + esc(node.anchor) + '"><summary>' +
       '<span class="ag-eg-node-title">' + esc(node.label) + '</span>' + countBadge +
       '<span class="ag-eg-state state-' + statusClass(node.status) + '">' + esc(stateLabel(node.status)) +
       '</span></summary><div class="ag-eg-node-body"><p>' + esc(node.detail || "No additional detail recorded.") +
       '</p>' + reason + renderLinks(inbound.get(node.id), "in") +
-      renderLinks(outbound.get(node.id), "out") + '</div></details>';
+      renderLinks(outbound.get(node.id), "out") + investigateButton + '</div></details>';
   };
   const renderStage = stage => {
     const items = nodes.filter(node => stage.types.includes(node.type));
@@ -2904,6 +2918,37 @@ function renderEvidenceGraphHtml(graph) {
     '</section>';
 }
 
+function refreshEvidenceInvestigation(selectedNodeId="") {
+  const current=state.evidenceInvestigation;
+  if(!current){toast("Open a report review or version history before investigating a graph node.",true);return;}
+  const active=captureWorkspaceContext();
+  if(active.orgId!==current.orgId||active.workspaceId!==current.workspaceId||active.userId!==current.userId){
+    state.evidenceInvestigation=null;
+    toast("The active workspace changed. Reopen the report before continuing this investigation.",true);
+    return;
+  }
+  const selected=String(selectedNodeId||"");
+  const node=selected?current.graph.nodes.find(item=>item.id===selected):null;
+  if(selected&&!node){toast("That graph node is not available in the current report snapshot.",true);return;}
+  current.selectedNodeId=node?.id||"";
+  const analysis=buildEvidenceImpactAnalysis({
+    graph:current.graph,
+    diff:current.diff,
+    selectedNodeId:current.selectedNodeId,
+    tenantContext:current.tenantContext
+  });
+  const impactMount=$("silEvidenceImpactMount");
+  const graphMount=$("silEvidenceGraphMount");
+  if(!impactMount||!graphMount){toast("Reopen the current report panel to refresh the investigation.",true);return;}
+  impactMount.innerHTML=renderEvidenceImpactHtml(analysis,current.selectedNodeId,node?.label||"");
+  const relatedIds=analysis.items.map(item=>item.node_id).filter(Boolean);
+  graphMount.innerHTML=renderEvidenceGraphHtml(current.graph,current.selectedNodeId,relatedIds);
+  if(node?.anchor){
+    const selectedElement=document.getElementById(node.anchor);
+    if(selectedElement){selectedElement.open=true;selectedElement.scrollIntoView({behavior:"smooth",block:"center"});}
+  }
+}
+
 function renderClientWorkflow(report, dataset, client, records, comparisons, comparabilityMatrix, events, snapshotHash, workspaceContext) {
   const panel=$("reportHistoryPanel");
   const config=report.report_config||{};
@@ -2934,10 +2979,12 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
     growthPlanEvents,outcomeEvents,movements:insights.movements,warnings:insights.warnings,
     snapshotSha256:snapshotHash,tenantContext:workspaceContext
   });
-  const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   const impactVersions=[...events].filter(event=>event.action==="report.passport.generated").sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
   const impactDiff=impactVersions.length>=2?buildEvidenceVersionDiff(impactVersions[1]?.metadata||{},impactVersions[0]?.metadata||{}):null;
-  const evidenceImpactHtml=renderEvidenceImpactHtml(buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:workspaceContext}));
+  state.evidenceInvestigation={reportId:report.report_id,orgId:workspaceContext.orgId,workspaceId:workspaceContext.workspaceId,userId:workspaceContext.userId,graph:evidenceGraph,diff:impactDiff,tenantContext:workspaceContext,selectedNodeId:""};
+  const initialImpact=buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:workspaceContext});
+  const evidenceImpactHtml=renderEvidenceImpactHtml(initialImpact);
+  const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   const reviewLabels={
     pending_review:"pending review",
     changes_requested:"changes requested",
@@ -3138,8 +3185,8 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
   panel.innerHTML=`
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     ${reportContextHtml}
-    ${evidenceImpactHtml}
-    ${evidenceGraphHtml}
+    <div id="silEvidenceImpactMount">${evidenceImpactHtml}</div>
+    <div id="silEvidenceGraphMount">${evidenceGraphHtml}</div>
     ${expiryNotice}
     ${importNotice}
     ${growthPlanHtml}
@@ -3662,7 +3709,9 @@ function handleClick(event) {
   if(name==="generate-report")generateReport(action.dataset.id).catch(e=>toast(e.message||"Report generation failed.",true));
   if(name==="view-report-history")viewReportHistory(action.dataset.id).catch(e=>toast(e.message||"Could not load report history.",true));
   if(name==="open-client-workflow")openClientWorkflow(action.dataset.id).catch(e=>toast(e.message||"Could not open client workflow.",true));
-  if(name==="close-report-history"){const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;}
+  if(name==="investigate-evidence-node")refreshEvidenceInvestigation(action.dataset.nodeId||"");
+  if(name==="clear-evidence-investigation")refreshEvidenceInvestigation("");
+  if(name==="close-report-history"){const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;state.evidenceInvestigation=null;}
   if(name==="billing-start") startAgencySubscription().catch(e=>toast(e.message||"Checkout could not start.",true));
   if(name==="billing-cancel") cancelAgencySubscription().catch(e=>toast(e.message||"Cancellation failed.",true));
 }
