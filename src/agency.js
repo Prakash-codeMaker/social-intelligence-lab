@@ -2971,6 +2971,7 @@ function refreshEvidenceInvestigation(selectedNodeId="") {
   const node=selected?current.graph.nodes.find(item=>item.id===selected):null;
   if(selected&&!node){toast("That graph node is not available in the current report snapshot.",true);return;}
   current.selectedNodeId=node?.id||"";
+  if(current.reviewFindingNodeId&&current.reviewFindingNodeId!==current.selectedNodeId)current.reviewFindingNodeId="";
   const analysis=buildEvidenceImpactAnalysis({
     graph:current.graph,
     diff:current.diff,
@@ -3028,7 +3029,7 @@ async function prepareFindingReview(nodeId="") {
     notes.value="Finding-focused review: "+finding.label+". The current graph links "+detail.summary.supporting_series_count+
       " exact metric series to "+detail.summary.matched_observation_count+
       " loaded observation(s). Evidence detail status: "+detail.status+
-      ". I inspected the supporting observation rows and lineage limitations above before recording this report-level decision.";
+      ". Confirm the linked observations and lineage limitations before recording this report-level decision.";
   }
   const contextNote=$("analystFindingReviewContext");
   if(contextNote){contextNote.hidden=false;contextNote.textContent="This report-level review will include finding "+finding.id+
