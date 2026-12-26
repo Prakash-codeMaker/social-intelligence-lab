@@ -239,6 +239,18 @@ async function provisionVerifiedUser(label) {
   users.push(user);
   logPass(label + " Neon email verification and sign-in", "real OTP delivery, verification, password sign-in and Neon-issued JWT");
   logPass(label + " cryptographic JWT validation", "signature, key ID, issuer origin and expiry validated against Neon JWKS");
+
+  // Confirm the database's own identity resolver sees the exact verified
+  // Better Auth subject before testing any RLS-protected inserts.
+  const identityRead = await dataApi(user, "POST", "rpc/current_user_id", {}, {}, [200]);
+  const resolvedSubject = typeof identityRead.body === "string"
+    ? identityRead.body
+    : identityRead.body && (identityRead.body.current_user_id
+      || (Array.isArray(identityRead.body) && identityRead.body[0] && identityRead.body[0].current_user_id));
+  assert.equal(resolvedSubject, user.subject,
+    "sil.current_user_id() did not resolve to the verified Neon Auth subject.");
+  logPass(label + " database identity resolution",
+    "sil.current_user_id() matches the cryptographically verified JWT subject");
   return user;
 }
 
