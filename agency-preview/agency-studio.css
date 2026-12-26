@@ -334,3 +334,23 @@ tr.ag-command-match td{animation:ag-command-pulse 1.4s ease-out}
 @media(prefers-reduced-motion:reduce){.ag-eg-node,.ag-ei-item{transition:none}}
 
 .ag-eg-status.status-selected{color:var(--ag-text,#344339);background:#f2f5f2;border-color:var(--ag-line,#dfe5dc)}
+
+/* Finding-scoped analyst investigation and exact observation review. */
+.ag-finding-investigation{display:grid;gap:12px}
+.ag-finding-investigation-empty{border-style:dashed}
+.ag-finding-series-list{display:grid;gap:7px}
+.ag-finding-series{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--ag-line,#dfe5dc);border-radius:9px;background:#fbfcfa}
+.ag-finding-series>div{display:grid;gap:4px;min-width:0}
+.ag-finding-series b{font-size:11px}
+.ag-finding-series small{font-size:9px;color:var(--ag-muted,#718075);overflow-wrap:anywhere}
+.ag-finding-limitations{padding:10px 12px;border:1px solid #e7d8b7;border-radius:9px;background:#fcf8ee;color:#66532f;font-size:10px}
+.ag-finding-limitations ul{margin:7px 0 0;padding-left:17px}
+.ag-finding-limitations li+li{margin-top:4px}
+.ag-finding-observations{max-height:460px;overflow:auto}
+.ag-finding-observations table{min-width:980px}
+.ag-finding-observations td small{display:block;margin-top:4px;color:var(--ag-muted,#718075);font-size:9px;max-width:180px;overflow-wrap:anywhere}
+.ag-finding-observations td b{font-size:10px}
+.ag-finding-review-action{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:4px}
+.ag-finding-review-action small{max-width:540px;color:var(--ag-muted,#718075);font-size:9px;line-height:1.5}
+#analystFindingReviewContext{margin:0 0 10px}
+@media(max-width:720px){.ag-finding-series{flex-direction:column}.ag-finding-review-action{align-items:flex-start}}
