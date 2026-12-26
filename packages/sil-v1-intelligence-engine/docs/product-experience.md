@@ -211,3 +211,20 @@ The authenticated analyst workflow and generated report methodology use the same
 - The matrix does not establish source authenticity, denominator quality, legal permission, representativeness, statistical equivalence or causality. Exact dimension matching is only a comparability precondition.
 
 The matrix is explanatory and does not override snapshot-bound analyst approval or report-delivery gates.
+
+
+## Report-scoped Evidence Graph
+
+The authenticated Agency Desk can render a bounded navigation graph from data already loaded for the active report and workspace. The graph is a read-only projection; it does not create a second object store or replace the authoritative audit events.
+
+- The lineage path is source context → import batch → normalized observation group → exact measurement series → report finding → analyst review → report-version receipt → growth action → measured outcome.
+- Observation groups are aggregated by import, source-connection and exact series dimensions. Individual metric values, raw source references, URLs, CSV contents, reviewer notes, emails and connector credentials are not copied into graph nodes.
+- Source and import nodes are connected only when their existing IDs match the observation records. Missing IDs, missing registry records, missing review-event references and unlinked outcomes are shown as explicit gaps; the graph does not infer a substitute edge.
+- A report finding is connected to series only when entity, platform, metric, unit, scope, collection method and period window match the movement evidence supplied to the graph.
+- Review and report-version edges use the exact audit-event ID and snapshot digest. Growth-action and measured-outcome edges use the exact growth-plan event ID and snapshot hash where recorded.
+- Truncated observation reads, truncated import registries, unresolved import states, orphan observations and graph navigation limits produce a Partial state. Stale snapshot hashes remain visible and do not inherit current approval.
+- Graph reads reuse the existing authenticated workspace context, Neon RLS and organization/workspace-scoped report audit query. The graph builder filters records carrying explicit tenant identifiers that do not match the active organization/workspace. This client-side filter is defence in depth, not a replacement for RLS.
+- The graph is bounded by node/edge limits and aggregates excess groups with explicit omission counts. Native disclosure controls and anchor links keep navigation keyboard accessible.
+- Connection status, permission labels and source references are customer/workspace context only. A graph edge does not establish source authenticity, legal permission, representativeness, statistical equivalence or causality.
+
+The graph must never alter analyst approval, Evidence Passport generation, report delivery, imports or observations.
