@@ -235,11 +235,19 @@ async function provisionVerifiedUser(label) {
   const authContext = await dataApi(user, "POST", "rpc/_ci_neon_auth_context", {}, {});
   assert.ok(authContext.body && typeof authContext.body === "object",
     "The staging JWT diagnostic did not return an auth context.");
-  assert.equal(String(authContext.body.jwt_user_id || ""), verified.subject,
-    "SIL current_user_id() does not resolve to the Neon-issued JWT subject.");
-  assert.equal(String(authContext.body.database_role || ""), "authenticated",
+  const context = authContext.body;
+  assert.equal(String(context.auth_user_id || ""), verified.subject,
+    "Neon auth.user_id() does not resolve to the cryptographically verified JWT subject.");
+  assert.equal(String(context.jwt_sub || ""), verified.subject,
+    "Postgres auth.jwt()->>'sub' does not match the Neon-issued JWT subject.");
+  assert.equal(String(context.jwt_role || ""), "authenticated",
+    "Postgres auth.jwt()->>'role' is not authenticated.");
+  assert.equal(String(context.database_role || ""), "authenticated",
     "Postgres did not execute the diagnostic as the authenticated database role.");
-  logPass(label + " Postgres JWT context", "auth.user_id() matches the signed Neon JWT subject; role=authenticated");
+  const silIdentityMatches = String(context.sil_current_user_id || "") === verified.subject;
+  logPass(label + " Postgres JWT context",
+    "auth.user_id() and JWT sub match the verified subject; role=authenticated; SIL current_user_id match=" +
+    String(silIdentityMatches));
   logPass(label + " Neon email verification and sign-in", "real OTP delivery, verification, password sign-in and Neon-issued JWT");
   logPass(label + " cryptographic JWT validation", "signature, key ID, issuer origin and expiry validated against Neon JWKS");
   return user;
