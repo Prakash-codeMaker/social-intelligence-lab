@@ -444,6 +444,19 @@ function renderDatasetEvidenceProfile(profile) {
   const imports=profile.import_reconciliation;
   const recordLinks=imports.records;
   const signals=profile.quality_signals;
+  const remediation=profile.remediation_plan;
+  const priorityLabel={P0:"P0 · Resolve before use",P1:"P1 · Reconcile integrity",P2:"P2 · Improve metadata"};
+  const remediationHtml=remediation.items.length
+    ?'<div class="ag-detail-block"><div class="ag-detail-block-head"><div><h4>Prioritized analyst action plan</h4><small>'+remediation.total_actions+' actions · '+remediation.priority_counts.P0+' P0 · '+remediation.priority_counts.P1+' P1 · '+remediation.priority_counts.P2+' P2</small></div><span class="ag-pill warn">ACTION REQUIRED</span></div>'
+      +'<ol class="ag-remediation-list">'+remediation.items.map(item=>
+        '<li class="ag-detail-block"><div class="ag-detail-block-head"><div><h5>'+esc(item.title)+'</h5><small>'+esc(item.suggested_owner)+'</small></div><span class="ag-pill warn">'+esc(priorityLabel[item.priority]||item.priority)+'</span></div>'
+        +'<p><b>Why this is flagged:</b> '+esc(item.why)+'</p>'
+        +'<p><b>Next action:</b> '+esc(item.next_step)+'</p>'
+        +'<p><b>Close when:</b> '+esc(item.close_when)+'</p>'
+        +'<small>'+item.flag_count.toLocaleString("en-IN")+' flag counts · '+esc(Object.entries(item.flag_counts).map(([key,count])=>key.replace(/_/g," ")+": "+count).join(" · "))+'</small></li>'
+      ).join("")+'</ol>'
+      +'<p class="ag-help">'+esc(remediation.interpretation_boundary)+'</p></div>'
+    :'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Prioritized analyst action plan</h4><small>No configured actions</small></div><p class="ag-help">No configured remediation flags were found. This is not independent source verification, legal clearance, or analyst approval.</p></div>';
   const scanWindow=profile.assessment_window;
   const scanWindowHtml=scanWindow
     ?'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Assessment read window</h4><small>Best-effort · non-atomic</small></div>'
@@ -512,6 +525,7 @@ function renderDatasetEvidenceProfile(profile) {
   return '<div class="ag-detail-block ag-dataset-evidence-profile">'
     +'<div class="ag-detail-block-head"><div><h4>Dataset evidence profile</h4><small>Complete dataset scan · '+profile.records_assessed.toLocaleString("en-IN")+' observations</small></div><span class="ag-pill '+(profile.review_required?"warn":"")+'">'+status+'</span></div>'
     +scanWindowHtml
+    +remediationHtml
     +'<div class="ag-detail-stats"><div><small>METADATA COVERAGE SCORE</small><b>'+profile.metadata_coverage_score+'/100</b></div>'
     +'<div><small>FULLY DESCRIBED RECORDS</small><b>'+profile.fully_described_records.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'
     +'<div><small>RECORDS FROM COMPLETED IMPORTS</small><b>'+recordLinks.linked_to_completed.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'

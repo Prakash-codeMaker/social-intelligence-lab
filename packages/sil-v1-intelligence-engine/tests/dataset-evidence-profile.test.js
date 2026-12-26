@@ -229,6 +229,98 @@ test("rejects malformed inputs rather than silently treating them as empty datas
   assert.throws(() => buildDatasetEvidenceProfile({ registryComplete: "yes" }), /registryComplete must be a boolean/i);
 });
 
+test("returns no remediation actions for a clean, fully described dataset", () => {
+  const profile = buildDatasetEvidenceProfile({
+    rows: [completeRow],
+    importBatches: completedImports,
+    metricDefinitions
+  });
+  assert.equal(profile.remediation_plan.status, "no_open_flags");
+  assert.equal(profile.remediation_plan.total_actions, 0);
+  assert.deepEqual(profile.remediation_plan.priority_counts, { P0: 0, P1: 0, P2: 0 });
+});
+
+test("prioritizes rights, synthetic data and retention before reconciliation and metadata fixes", () => {
+  const rows = [
+    {
+      ...completeRow,
+      record_id: "priority-1",
+      record_fingerprint: "priority-fp-1",
+      data_scope: "synthetic_demo_only",
+      raw_content_retained: true,
+      expires_at: "2026-01-01T00:00:00.000Z",
+      rights_status: "restricted",
+      source_connection_id: "source-1",
+      permitted_uses: ["workspace_analysis", "client_report_review"]
+    },
+    {
+      ...completeRow,
+      record_id: "priority-2",
+      record_fingerprint: "priority-fp-2",
+      source_connection_id: "missing-source",
+      source_reference: "",
+      collection_method: "customer_upload",
+      quality_flags: { origin: "customer_upload" },
+      period_start: "2026-02-01",
+      period_end: "2026-01-01",
+      observed_at: "2026-01-15T00:00:00.000Z",
+      metric_key: "not-in-dictionary",
+      sample_size: 0
+    }
+  ];
+  const profile = buildDatasetEvidenceProfile({
+    rows,
+    importBatches: [
+      ...completedImports,
+      { import_id: "failed-import", import_status: "failed" }
+    ],
+    sourceConnections: [{
+      source_connection_id: "source-1",
+      connection_status: "connected",
+      permission_status: "restricted",
+      permitted_uses: ["workspace_analysis"]
+    }],
+    metricDefinitions,
+    registryComplete: false,
+    assessedAt: "2026-12-26T10:00:00.000Z"
+  });
+  const items = profile.remediation_plan.items;
+  assert.equal(profile.remediation_plan.status, "action_required");
+  assert.deepEqual(items.map(item => item.priority), ["P0", "P0", "P0", "P0", "P1", "P1", "P2"]);
+  assert.deepEqual(items.map(item => item.id), [
+    "rights_and_use_review",
+    "synthetic_data_isolation",
+    "raw_content_retention",
+    "expired_evidence_review",
+    "import_registry_reconciliation",
+    "source_connection_reconciliation",
+    "metadata_completion"
+  ]);
+  assert.equal(items[0].flag_counts.restricted_rights_rows, 1);
+  assert.equal(items[0].flag_counts.records_with_use_scope_exceeding_source_connection, 1);
+  assert.match(items[0].next_step, /qualified reviewer/i);
+  assert.match(items[0].next_step, /provider terms/i);
+  assert.match(items[4].next_step, /do not manually delete/i);
+  assert.equal(items[6].flag_counts.missing_or_invalid_source_references, 1);
+  assert.equal(profile.remediation_plan.interpretation_boundary.includes("not legal advice"), true);
+});
+
+test("reports duplicate record identities as a dedicated P1 remediation action", () => {
+  const rows = [
+    completeRow,
+    { ...completeRow, record_fingerprint: "another-fingerprint" }
+  ];
+  const profile = buildDatasetEvidenceProfile({
+    rows,
+    importBatches: completedImports,
+    metricDefinitions
+  });
+  const item = profile.remediation_plan.items.find(entry => entry.id === "duplicate_record_identity");
+  assert.ok(item);
+  assert.equal(item.priority, "P1");
+  assert.equal(item.flag_counts.duplicate_record_ids, 1);
+});
+
 test("records the complete read interval and explicitly labels the assessment non-atomic", () => {
   const profile = buildDatasetEvidenceProfile({
     rows: [completeRow],

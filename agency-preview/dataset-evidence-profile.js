@@ -1,4 +1,4 @@
-export const DATASET_EVIDENCE_PROFILE_VERSION = "sil/dataset-evidence-profile/1.0";
+export const DATASET_EVIDENCE_PROFILE_VERSION = "sil/dataset-evidence-profile/1.1";
 
 const WEIGHTED_FIELDS = Object.freeze([
   { key: "source_reference", label: "Source references", weight: 20 },
@@ -100,6 +100,180 @@ function normalizeAssessmentWindow(value, readCounts) {
  * rights score. Callers must pass every dataset row and the complete import
  * registry, or mark the result incomplete.
  */
+function buildDatasetRemediationPlan({
+  coverage,
+  qualitySignals,
+  importReconciliation,
+  sourceConnectionSummary
+}) {
+  const items = [];
+  const add = (priority, id, title, why, nextStep, closeWhen, suggestedOwner, flagCounts) => {
+    const activeFlags = Object.fromEntries(
+      Object.entries(flagCounts).filter(([, count]) => Number(count) > 0)
+    );
+    const flagCount = Object.values(activeFlags).reduce((sum, count) => sum + Number(count), 0);
+    if (!flagCount) return;
+    items.push({
+      id,
+      priority,
+      title,
+      why,
+      next_step: nextStep,
+      close_when: closeWhen,
+      suggested_owner: suggestedOwner,
+      flag_counts: activeFlags,
+      flag_count: flagCount
+    });
+  };
+  const dimension = key => coverage.find(field => field.key === key);
+  const gaps = key => {
+    const field = dimension(key);
+    return field ? field.missing + field.invalid : 0;
+  };
+
+  add(
+    "P0",
+    "rights_and_use_review",
+    "Confirm rights and intended-use scope before client-facing use",
+    "Some record or source-connection declarations are restricted, missing, expired, malformed, not authorized, or inconsistent with the linked source declaration. SIL checks structure and declared labels; it does not decide what an agreement legally permits.",
+    "Keep affected records out of client-facing outputs while a qualified reviewer checks the applicable customer agreement, provider terms, source restrictions, and the exact intended use. Update declarations only after that review; do not treat an “authorized” label as independent legal clearance.",
+    "A qualified reviewer has documented the applicable terms and the intended use, and affected record/source declarations have been reconciled through the approved workflow.",
+    "Analyst with the appropriate rights or contract reviewer",
+    {
+      restricted_rights_rows: qualitySignals.restricted_rights_rows,
+      research_only_rights_rows: qualitySignals.research_only_rights_rows,
+      expired_rights_rows: qualitySignals.expired_rights_rows,
+      unknown_rights_status_rows: qualitySignals.unknown_rights_status_rows,
+      missing_rights_status_rows: qualitySignals.missing_rights_status_rows,
+      missing_permitted_use_rows: qualitySignals.missing_permitted_use_rows,
+      invalid_permitted_use_rows: qualitySignals.invalid_permitted_use_rows,
+      records_linked_to_non_authorized_permission: qualitySignals.records_linked_to_non_authorized_permission,
+      records_linked_to_invalid_permission_attestation: qualitySignals.records_linked_to_invalid_permission_attestation,
+      records_with_use_scope_exceeding_source_connection: qualitySignals.records_with_use_scope_exceeding_source_connection,
+      records_linked_to_revoked_connection: qualitySignals.records_linked_to_revoked_connection
+    }
+  );
+
+  add(
+    "P0",
+    "synthetic_data_isolation",
+    "Separate synthetic demonstration records from real evidence",
+    "Synthetic-demo markers were found in the selected dataset. Demo rows can distort analysis or be mistaken for customer observations when datasets are mixed.",
+    "Move demonstration work to a clearly labelled synthetic-only dataset and exclude those rows from real-world or customer-facing analysis.",
+    "Synthetic rows are isolated in a clearly marked demo dataset and the production-analysis dataset contains no synthetic markers.",
+    "Dataset owner or data steward",
+    { synthetic_demo_rows: qualitySignals.synthetic_demo_rows }
+  );
+
+  add(
+    "P0",
+    "raw_content_retention",
+    "Review retained raw content and its retention basis",
+    "One or more normalized observations indicate that raw content is retained. The profile does not determine whether retention is necessary or permitted.",
+    "Check the configured retention policy, source terms, and documented business need. Use the supported retention or guarded deletion workflow for any approved removal; do not directly delete records or bypass the deletion guard.",
+    "The raw-content flag is cleared through the approved workflow, or a documented and reviewed retention exception is in place.",
+    "Data steward with the authorized workspace operator",
+    { raw_content_retained_rows: qualitySignals.raw_content_retained_rows }
+  );
+
+  add(
+    "P0",
+    "expired_evidence_review",
+    "Resolve expired observations and rights declarations",
+    "Rows have reached their declared expiry date, or their rights status is explicitly expired. Expired evidence should not silently flow into current analysis.",
+    "Exclude affected observations from current analysis and review the applicable retention and rights records. Use the supported lifecycle workflow; do not remove rows with direct SQL.",
+    "Expired rows are excluded or handled through the documented lifecycle workflow, with the resulting state verified.",
+    "Analyst and data steward",
+    {
+      expired_rows: qualitySignals.expired_rows,
+      expired_rights_rows: qualitySignals.expired_rights_rows
+    }
+  );
+
+  add(
+    "P1",
+    "import_registry_reconciliation",
+    "Reconcile import batches and observation-to-import links",
+    "The import registry contains pending, failed, cancelled, unknown, missing, or duplicate states, or one or more observations do not resolve to a completed import batch.",
+    "Inspect the import's sanitized validation outcome and registry linkage. Retry or re-import through the supported import flow where appropriate; preserve failure evidence and do not manually delete or rewrite import rows.",
+    "The full import registry is available, IDs are unique, and each observation resolves to the intended completed batch or a documented non-completed disposition.",
+    "Data steward or import operator",
+    {
+      pending_import_batches: importReconciliation.statuses.pending,
+      failed_import_batches: importReconciliation.statuses.failed,
+      cancelled_import_batches: importReconciliation.statuses.cancelled,
+      unknown_import_batches: importReconciliation.statuses.unknown,
+      missing_import_id_batches: importReconciliation.registry_integrity.missing_import_id_batches,
+      duplicate_import_id_groups: importReconciliation.registry_integrity.duplicate_import_id_groups,
+      unresolved_import_records: importReconciliation.unresolved_records,
+      incomplete_import_registry: importReconciliation.registry_complete ? 0 : 1
+    }
+  );
+
+  add(
+    "P1",
+    "source_connection_reconciliation",
+    "Reconcile source-connection references and lifecycle states",
+    "Some linked source IDs are missing or duplicated, or a linked connection is errored or has an unknown lifecycle state. This makes the source-to-observation relationship incomplete.",
+    "Compare the referenced IDs with the active workspace source-connection registry and connector status. Repair the linkage through the supported workspace workflow and re-run the profile; do not retrieve secrets or inspect credential payloads.",
+    "Every referenced source ID resolves uniquely and its lifecycle state is understood; no unresolved source-link integrity flags remain.",
+    "Workspace administrator or data steward",
+    {
+      missing_source_connection_id: sourceConnectionSummary.registry_integrity.missing_source_connection_id,
+      duplicate_source_connection_id_groups: sourceConnectionSummary.registry_integrity.duplicate_source_connection_id_groups,
+      records_missing_source_connection: qualitySignals.records_missing_source_connection,
+      records_linked_to_error_connection: qualitySignals.records_linked_to_error_connection,
+      records_linked_to_unknown_connection_status: qualitySignals.records_linked_to_unknown_connection_status
+    }
+  );
+
+  add(
+    "P1",
+    "duplicate_record_identity",
+    "Investigate duplicate record identities and fingerprints",
+    "Duplicate record IDs or fingerprints can make counts, deduplication, and downstream reconciliation ambiguous.",
+    "Compare the affected import provenance and source rows, then correct duplicates through the supported import or dataset correction workflow. Preserve a traceable explanation of the chosen canonical record.",
+    "Record IDs and fingerprints are unique within the selected dataset, or each accepted exception is documented and excluded from ambiguous calculations.",
+    "Data steward or analyst",
+    {
+      duplicate_record_ids: qualitySignals.duplicate_record_ids,
+      duplicate_fingerprints: qualitySignals.duplicate_fingerprints
+    }
+  );
+
+  add(
+    "P2",
+    "metadata_completion",
+    "Complete the evidence metadata needed for reliable interpretation",
+    "One or more observations are missing or malformed in source references, collection method, measurement window, metric dictionary mapping, or sample size.",
+    "Use the original source/export and metric dictionary to complete the missing declarations. Correct dates and sample sizes from source evidence; do not invent values to improve the coverage score.",
+    "The targeted metadata dimensions are complete and structurally valid, with source-backed corrections and no guessed values.",
+    "Analyst or data steward",
+    {
+      missing_or_invalid_source_references: gaps("source_reference"),
+      missing_or_invalid_collection_methods: gaps("collection_method"),
+      missing_or_invalid_measurement_windows: gaps("measurement_window"),
+      unmatched_metric_definitions: qualitySignals.missing_metric_definition_rows,
+      missing_or_invalid_sample_sizes: gaps("sample_size")
+    }
+  );
+
+  const priorityOrder = { P0: 0, P1: 1, P2: 2 };
+  items.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+  const priorityCounts = {
+    P0: items.filter(item => item.priority === "P0").length,
+    P1: items.filter(item => item.priority === "P1").length,
+    P2: items.filter(item => item.priority === "P2").length
+  };
+  return {
+    status: items.length ? "action_required" : "no_open_flags",
+    total_actions: items.length,
+    priority_counts: priorityCounts,
+    items,
+    interpretation_boundary: "Deterministic triage from configured profile flags. Flag counts can overlap and are not unique-record counts. This plan is not legal advice, source verification, permission approval, or a change to existing report-delivery and deletion gates."
+  };
+}
+
 export function buildDatasetEvidenceProfile({
   rows = [],
   importBatches = [],
@@ -401,6 +575,42 @@ export function buildDatasetEvidenceProfile({
 
   const fullyDescribedRecords = rows.filter(row => WEIGHTED_FIELDS.every(field => checks[field.key](row))).length;
   const coverageGaps = coverage.filter(field => field.coverage_percent < 100).length;
+  const qualitySignals = {
+    failed_import_batches: importStatusCounts.failed,
+    cancelled_import_batches: importStatusCounts.cancelled,
+    missing_import_id_batches: registryIntegrity.missing_import_id_batches,
+    duplicate_import_id_groups: registryIntegrity.duplicate_import_id_groups,
+    restricted_rights_rows: restrictedRightsRows,
+    research_only_rights_rows: researchOnlyRightsRows,
+    expired_rights_rows: expiredRightsRows,
+    unknown_rights_status_rows: unknownRightsStatusRows,
+    missing_rights_status_rows: missingRightsStatusRows,
+    missing_permitted_use_rows: missingPermittedUseRows,
+    invalid_permitted_use_rows: invalidPermittedUseRows,
+    records_with_source_connection: sourceRecordLinkage.records_with_source_connection,
+    records_missing_source_connection: sourceRecordLinkage.records_missing_source_connection,
+    records_linked_to_non_authorized_permission: sourceRecordLinkage.records_linked_to_non_authorized_permission,
+    records_linked_to_revoked_connection: sourceRecordLinkage.records_linked_to_revoked_connection,
+    records_linked_to_error_connection: sourceRecordLinkage.records_linked_to_error_connection,
+    records_linked_to_unknown_connection_status: sourceRecordLinkage.records_linked_to_unknown_connection_status,
+    records_linked_to_invalid_permission_attestation: sourceRecordLinkage.records_linked_to_invalid_permission_attestation,
+    records_with_use_scope_exceeding_source_connection: sourceRecordLinkage.records_with_use_scope_exceeding_source_connection,
+    synthetic_demo_rows: syntheticRows,
+    raw_content_retained_rows: rawContentRetainedRows,
+    invalid_sample_size_rows: invalidSampleSizeRows,
+    invalid_measurement_window_rows: invalidMeasurementWindowRows,
+    missing_metric_definition_rows: missingMetricDefinitionRows,
+    expired_rows: expiredRows,
+    duplicate_record_ids: duplicateRecordIds,
+    duplicate_fingerprints: duplicateFingerprints
+  };
+  const remediationPlan = buildDatasetRemediationPlan({
+    coverage,
+    qualitySignals,
+    importReconciliation,
+    sourceConnectionSummary
+  });
+
   const reviewRequired = !importReconciliation.reconciled || importStatusCounts.failed > 0 || (total > 0 && (
     coverageGaps > 0
     || syntheticRows > 0
@@ -443,35 +653,8 @@ export function buildDatasetEvidenceProfile({
       missing_permitted_use_rows: missingPermittedUseRows,
       invalid_permitted_use_rows: invalidPermittedUseRows
     },
-    quality_signals: {
-      failed_import_batches: importStatusCounts.failed,
-      cancelled_import_batches: importStatusCounts.cancelled,
-      missing_import_id_batches: registryIntegrity.missing_import_id_batches,
-      duplicate_import_id_groups: registryIntegrity.duplicate_import_id_groups,
-      restricted_rights_rows: restrictedRightsRows,
-      research_only_rights_rows: researchOnlyRightsRows,
-      expired_rights_rows: expiredRightsRows,
-      unknown_rights_status_rows: unknownRightsStatusRows,
-      missing_rights_status_rows: missingRightsStatusRows,
-      missing_permitted_use_rows: missingPermittedUseRows,
-      invalid_permitted_use_rows: invalidPermittedUseRows,
-      records_with_source_connection: sourceRecordLinkage.records_with_source_connection,
-      records_missing_source_connection: sourceRecordLinkage.records_missing_source_connection,
-      records_linked_to_non_authorized_permission: sourceRecordLinkage.records_linked_to_non_authorized_permission,
-      records_linked_to_revoked_connection: sourceRecordLinkage.records_linked_to_revoked_connection,
-      records_linked_to_error_connection: sourceRecordLinkage.records_linked_to_error_connection,
-      records_linked_to_unknown_connection_status: sourceRecordLinkage.records_linked_to_unknown_connection_status,
-      records_linked_to_invalid_permission_attestation: sourceRecordLinkage.records_linked_to_invalid_permission_attestation,
-      records_with_use_scope_exceeding_source_connection: sourceRecordLinkage.records_with_use_scope_exceeding_source_connection,
-      synthetic_demo_rows: syntheticRows,
-      raw_content_retained_rows: rawContentRetainedRows,
-      invalid_sample_size_rows: invalidSampleSizeRows,
-      invalid_measurement_window_rows: invalidMeasurementWindowRows,
-      missing_metric_definition_rows: missingMetricDefinitionRows,
-      expired_rows: expiredRows,
-      duplicate_record_ids: duplicateRecordIds,
-      duplicate_fingerprints: duplicateFingerprints
-    },
+    quality_signals: qualitySignals,
+    remediation_plan: remediationPlan,
     independent_source_verification: "not_performed",
     review_required: reviewRequired,
     status: total === 0 && !reviewRequired ? "empty" : reviewRequired ? "review_required" : "no_profile_flags"
