@@ -753,6 +753,7 @@ function writeAcceptanceArtifact(status, error) {
     mailbox_provider: tenant.user.mailbox.provider,
     organization_deleted: tenant.organizationDeleted,
     organization_write_status: tenant.organizationWriteStatus,
+    organization_cleanup_error: tenant.organizationCleanupError || null,
     deletion_request_recorded: tenant.deletionRequestRecorded,
     deletion_request_error: tenant.deletionRequestError
   }));
@@ -809,7 +810,14 @@ async function main() {
             ": " + safeErrorLabel(error));
         }
       }
-      await cleanupTenant(tenant);
+      try {
+        await cleanupTenant(tenant);
+      } catch (error) {
+        tenant.organizationCleanupError = safeErrorLabel(error);
+        console.error("CLEANUP_BLOCKED owner-scoped tenant cleanup failed for " +
+          tenant.label + " org_id=" + tenant.orgId +
+          ": " + safeErrorLabel(error));
+      }
     }
 
     for (const mailbox of mailboxes) {
