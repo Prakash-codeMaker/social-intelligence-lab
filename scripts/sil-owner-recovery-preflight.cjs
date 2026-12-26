@@ -77,6 +77,9 @@ function evaluateOwnerRecovery(input) {
 
   const admin = input.adminSession || {};
   if (admin.authenticated !== true || admin.role !== "admin"
+      || admin.projectId !== RECOVERY_SCOPE.projectId
+      || admin.branchId !== RECOVERY_SCOPE.branchId
+      || admin.emailVerified !== true || admin.banned !== false
       || !nonEmpty(admin.userId) || admin.userId === RECOVERY_SCOPE.ownerSubject) {
     add("separate_authenticated_neon_auth_admin_required");
   }
