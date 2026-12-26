@@ -445,6 +445,7 @@ function renderDatasetEvidenceProfile(profile) {
   const recordLinks=imports.records;
   const signals=profile.quality_signals;
   const signalItems=[
+    ["Failed import batches",imports.statuses.failed],
     ["Synthetic demonstration rows",signals.synthetic_demo_rows],
     ["Raw-content-retained rows",signals.raw_content_retained_rows],
     ["Invalid sample sizes",signals.invalid_sample_size_rows],
@@ -466,13 +467,14 @@ function renderDatasetEvidenceProfile(profile) {
     +'<div><small>UNRESOLVED IMPORT LINKS</small><b>'+imports.unresolved_records.toLocaleString("en-IN")+'</b></div></div>'
     +'<p class="ag-help"><b>What the score means:</b> '+esc(profile.score_definition)+' The score weights are shown beside each dimension below.</p>'
     +'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Evidence dimension</th><th>Records covered</th><th>Coverage</th><th>Gaps</th></tr></thead><tbody>'+coverageRows+'</tbody></table></div>'
-    +'<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Import reconciliation</h4><small>'+(imports.reconciled?"Complete registry":"Needs reconciliation")+'</small></div>'
+    +'<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Import reconciliation</h4><small>'+(imports.reconciled?"Links reconciled":"Needs reconciliation")+'</small></div>'
     +'<dl class="ag-detail-facts"><div><dt>Import batches</dt><dd>'+imports.import_batch_count+'</dd></div>'
     +'<div><dt>Completed / pending / failed / unknown</dt><dd>'+imports.statuses.completed+' / '+imports.statuses.pending+' / '+imports.statuses.failed+' / '+imports.statuses.unknown+'</dd></div>'
     +'<div><dt>Linked to pending imports</dt><dd>'+recordLinks.linked_to_pending+'</dd></div>'
     +'<div><dt>Linked to failed imports</dt><dd>'+recordLinks.linked_to_failed+'</dd></div>'
     +'<div><dt>Linked to unknown imports</dt><dd>'+recordLinks.linked_to_unknown+'</dd></div>'
     +'<div><dt>Missing import ID / missing batch</dt><dd>'+recordLinks.missing_import_id+' / '+recordLinks.missing_import_batch+'</dd></div>'
+    +'<div><dt>Unresolved import batches</dt><dd>'+imports.unresolved_batches.toLocaleString("en-IN")+'</dd></div>'
     +'<div><dt>Import registry</dt><dd>'+(imports.registry_complete?"Complete within scan limit":"Incomplete — assessment held")+'</dd></div></dl></div>'
     +'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Quality signals</h4><small>'+signalItems.length+' signal types</small></div>'+reviewHtml+'</div></div>'
     +'<p class="ag-help"><b>Independent source verification:</b> Not performed. Source references, collection methods, rights labels and permitted-use labels are declarations or links supplied to SIL; their presence does not prove source authenticity, accuracy, representativeness or legal permission. Review the underlying agreement before client sharing.</p>'
