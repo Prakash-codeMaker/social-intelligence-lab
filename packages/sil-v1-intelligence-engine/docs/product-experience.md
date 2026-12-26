@@ -196,3 +196,18 @@ The no-sign-up public demo may export a sil.evidence-review-pack/1.0 JSON packag
 The Agency Desk may accept a local `sil.evidence-review-pack/1.0` file from the public preflight. The user selects the destination dataset inside the active workspace. The client verifies the file's SHA-256 body digest, then reruns the current workspace metric dictionary and import preflight before enabling an explicit confirmation.
 
 The imported observations are new customer-upload records. The source collection method and permitted-use note remain declared customer context and are not independently verified. The imported permission stays limited to workspace analysis. Do not infer client-sharing rights from the public pack. Store the handoff's schema version, digest, original decision question and aggregate counts as import validation metadata, never the source JSON contents. No report or analyst approval is created by importing a pack.
+
+
+## Explainable comparability matrix
+
+The authenticated analyst workflow and generated report methodology use the same deterministic `sil/comparability-matrix/v1` assessment.
+
+- The existing `buildCompetitorComparisons` function remains the only authority for eligible exact-match series. The matrix explains its results; it does not create a second path to comparison.
+- Each requested primary/comparator pair shows Match, Mismatch, Missing or Not assessed for platform, metric key, unit, metric-dictionary denominator, data scope, collection method and exact observation period.
+- Reason codes are stable and dimension-specific (`COMPARABILITY_<DIMENSION>_<STATE>`). `NO_EXACT_MATCHING_SERIES` explains a blocked pair even when individual dimension value sets appear to overlap.
+- A partial pair may contain some exact-match series. Only those series are listed as eligible; unmatched rows remain excluded.
+- A missing denominator in the metric dictionary is Missing, not a match. If the dictionary is not supplied to the assessment, denominator status is Not assessed, never Match.
+- Suggested next steps request source-backed correction or narrower selection. SIL never imputes, normalizes or transforms unlike measurements to make a comparison pass.
+- The matrix does not establish source authenticity, denominator quality, legal permission, representativeness, statistical equivalence or causality. Exact dimension matching is only a comparability precondition.
+
+The matrix is explanatory and does not override snapshot-bound analyst approval or report-delivery gates.
