@@ -317,6 +317,17 @@ async function runDataApiJourney(userA, userB) {
   assert.equal(orgOwnerCheck.body.authenticated_insert_privilege, true,
     "The authenticated database role lacks INSERT privilege on sil.organizations.");
   logPass("Organization INSERT RLS predicate", "request owner_subject exactly matches SIL current_user_id()");
+  const trial = await dataApi(userA, "POST", "rpc/_ci_org_insert_trial", {}, {
+    p_owner_subject: userA.subject,
+    p_name: "SIL CI rollback-only organization trial " + RUN_TAG,
+    p_slug: slug("sil-ci-rollback-" + RUN_TAG)
+  });
+  assert.equal(trial.body.ok, true,
+    "The exact INSERT statement executed inside the authenticated Postgres role did not pass RLS: " +
+    JSON.stringify({ sqlstate: trial.body.sqlstate, message: trial.body.message, detail: trial.body.detail }));
+  assert.equal(trial.body.inserted_and_deleted, true,
+    "The rollback-only insert trial did not delete its temporary row.");
+  logPass("Authenticated SQL INSERT/DELETE trial", "same RLS policy passes inside a transaction and no organization row remains");
   const { org, workspace } = await createTenant(userA, "A");
   const client = await insert(userA, "clients", {
     org_id: org.org_id,
