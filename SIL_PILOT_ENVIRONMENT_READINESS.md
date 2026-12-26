@@ -178,3 +178,35 @@ This is direct database RLS evidence; it is not an actual Neon Auth login. Test 
 
 
 **Scope note:** the exact committed SQL probe file was executed successfully through Neon on 2026-12-25; all 12 statements completed and final persisted probe counts were zero. The probe seeded the organization/workspace fixture as the staging owner, then evaluated client-level insert/read and tenant-isolation policies under the authenticated role. A separate organization-insert attempt using the manually injected subject was rejected; because that subject was not a signed Neon Auth session, the application’s real organization-creation path remains unverified rather than marked failed or passed.
+
+
+## Local interactive authenticated acceptance runner — 2026-12-25
+
+A credential-free local route has been added on branch `feature/sil-local-auth-acceptance`:
+
+- `scripts/sil-local-authenticated-acceptance.cjs` reuses the established synthetic Agency Desk workflow, but runs Chromium in headed mode so the operator enters Vercel SSO, Neon credentials and email OTP directly in the browser.
+- The runner sends no Vercel bypass header and reads no password or OTP from environment variables. It is hard-bound to the approved non-production Agency Desk origin.
+- `scripts/neon-jwt-verifier.cjs` verifies the captured bearer JWT signature against the configured Neon Auth JWKS, requires a matching key ID and signing use, checks issuer origin and time claims, and returns only non-secret identity metadata.
+- `scripts/neon-jwt-verifier.test.cjs` contains offline cryptographic tests for valid RS256 and ES256 tokens, tampering, expiry, wrong issuer and unknown key ID.
+- The runner then exercises Identity A's organization/workspace, client, dataset, synthetic CSV import and report review; it confirms synthetic-only evidence cannot be approved or delivered and no Passport/version receipt is written. Identity B must be unable to read A's organization/client/dataset or insert a cross-tenant client.
+- The workflow no longer depends on the five stored GitHub Actions secrets for the authenticated browser run. CI runs the offline JWT verifier tests and syntax-checks the local runner. The actual headed browser journey remains an operator-run local acceptance step.
+
+**Current status (2026-12-26):** the no-browser real Neon Auth/Data API acceptance has now passed in GitHub Actions; see the verified execution record below. The protected Agency Desk's interactive headed SSO/browser journey remains a separate optional UI check and is not claimed as completed. The staging branch was used; production/main were not modified.
+
+
+## Automated real Neon Auth/Data API acceptance — 2026-12-25
+
+A no-browser alternative has been added in scripts/sil-neon-authenticated-api-acceptance.cjs and wired into the SIL CI workflow:
+
+- It signs up two disposable staging users through the actual Neon Managed Better Auth endpoint, receives their real email-verification OTPs in randomly generated Mail.tm mailboxes, submits those OTPs, and signs in with test passwords generated in memory.
+- It obtains the session JWT through Managed Better Auth /get-session and validates the signature and time/issuer claims against the isolated branch's Neon JWKS.
+- It uses those JWTs against the live Data API to create independent tenants, complete an atomic one-row synthetic import, read back the import/record/report state, and assert that user B cannot read or write user A's tenant.
+- It does not turn off email verification, add trusted origins, require a Vercel SSO bypass, or use GitHub/Neon secrets. The request Origin is the already trusted Agency Desk origin.
+- Tenant records and temporary mailboxes are deleted in a finally cleanup path. The two generated Neon Auth user accounts remain for explicit cleanup via Neon user management; their subject IDs are included in the short-lived private Actions artifact.
+- Existing public-preview Playwright regression remains separate. This API test does not claim the Agency Desk browser UI was exercised.
+
+**Status — PASS (2026-12-26):** GitHub Actions run [51895107191](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51895107191) completed successfully. Both the authenticated API acceptance job and the main unit/integration, public-preview browser regression, synthetic demo, JWT verifier and syntax suite passed. This is a genuine Auth/Data API integration path using two Neon-verified email OTP identities and signed JWTs, not a synthetic JWT-claims simulation. The import is labelled synthetic_demo_only and is not client-deliverable evidence.
+
+The run verified: Identity A and B email verification/sign-in; JWT signature/key/issuer/expiry and database-role validation; organization/workspace/client/dataset setup; one atomic synthetic CSV import with database-generated retention expiry; report brief persistence; denial of B's cross-tenant read and write; and A's policy-compliant dataset deletion request using the real signed session. The final run's dataset/import/record, two organizations and two disposable Neon Auth users were subsequently removed through the staging operator deletion protocol.
+
+**Legacy staging fixtures:** earlier debugging runs predated the authenticated deletion-request step. The staging branch still contains 16 synthetic acceptance organizations, 7 synthetic datasets with 7 records and 7 import rows, and 24 disposable Neon Auth test users as of this inventory. No customer data is involved. Those older datasets do not yet have valid authenticated deletion-request events; their existing deletion guards were left intact rather than bypassed. Do not interpret the successful final run as proof that these older fixtures were also removed.

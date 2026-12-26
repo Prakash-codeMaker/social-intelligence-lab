@@ -12,6 +12,10 @@ on:
       - "agency-preview/**"
       - "scripts/public-preview-browser-smoke.cjs"
       - "scripts/sil-authenticated-staging-acceptance.cjs"
+      - "scripts/sil-local-authenticated-acceptance.cjs"
+      - "scripts/sil-neon-authenticated-api-acceptance.cjs"
+      - "scripts/neon-jwt-verifier.cjs"
+      - "scripts/neon-jwt-verifier.test.cjs"
       - "research-api/**"
       - "demo-preview/**"
       - ".github/workflows/**"
@@ -27,6 +31,10 @@ on:
       - "agency-preview/**"
       - "scripts/public-preview-browser-smoke.cjs"
       - "scripts/sil-authenticated-staging-acceptance.cjs"
+      - "scripts/sil-local-authenticated-acceptance.cjs"
+      - "scripts/sil-neon-authenticated-api-acceptance.cjs"
+      - "scripts/neon-jwt-verifier.cjs"
+      - "scripts/neon-jwt-verifier.test.cjs"
       - "research-api/**"
       - "demo-preview/**"
       - ".github/workflows/**"
@@ -39,6 +47,29 @@ permissions:
   contents: read
 
 jobs:
+  authenticated-api-acceptance:
+    name: Real Neon Auth and Data API acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check acceptance runner syntax
+        run: node --check scripts/sil-neon-authenticated-api-acceptance.cjs
+      - name: Run real Neon Auth and Data API acceptance
+        run: node scripts/sil-neon-authenticated-api-acceptance.cjs
+      - name: Upload sanitized Neon acceptance result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sil-neon-authenticated-api-acceptance
+          path: test-results/sil-neon-authenticated-api-acceptance.json
+          if-no-files-found: ignore
+          retention-days: 7
   test:
     name: Unit tests and synthetic demo
     runs-on: ubuntu-latest
@@ -122,58 +153,12 @@ jobs:
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
 
-      - name: Check authenticated staging test credentials
-        id: authenticated_staging_credentials
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/sil-v1-intelligence-engine'
-        shell: bash
-        env:
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          SIL_STAGING_TEST_USER_A_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_A_EMAIL }}
-          SIL_STAGING_TEST_USER_A_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_A_PASSWORD }}
-          SIL_STAGING_TEST_USER_B_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_B_EMAIL }}
-          SIL_STAGING_TEST_USER_B_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_B_PASSWORD }}
+      - name: Test cryptographic Neon JWT verifier
+        run: node --test scripts/neon-jwt-verifier.test.cjs
+
+      - name: Check authenticated acceptance runner syntax
         run: |
-          missing=()
-          [[ -n "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]] || missing+=("VERCEL_AUTOMATION_BYPASS_SECRET")
-          [[ -n "${SIL_STAGING_TEST_USER_A_EMAIL:-}" ]] || missing+=("SIL_STAGING_TEST_USER_A_EMAIL")
-          [[ -n "${SIL_STAGING_TEST_USER_A_PASSWORD:-}" ]] || missing+=("SIL_STAGING_TEST_USER_A_PASSWORD")
-          [[ -n "${SIL_STAGING_TEST_USER_B_EMAIL:-}" ]] || missing+=("SIL_STAGING_TEST_USER_B_EMAIL")
-          [[ -n "${SIL_STAGING_TEST_USER_B_PASSWORD:-}" ]] || missing+=("SIL_STAGING_TEST_USER_B_PASSWORD")
-          if (( ${#missing[@]} > 0 )); then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "## SIL authenticated staging acceptance"
-              echo
-              echo "SKIPPED — required repository Actions secrets are not all configured."
-              echo
-              echo "Missing secret names (values are never printed):"
-              for item in "${missing[@]}"; do echo "- $item"; done
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::Authenticated staging acceptance skipped because required GitHub Actions secrets are missing."
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-            echo "All required secret names are present. Secret values remain masked."
-          fi
+          node --check scripts/sil-authenticated-staging-acceptance.cjs
+          node --check scripts/sil-local-authenticated-acceptance.cjs
+          node --check scripts/sil-neon-authenticated-api-acceptance.cjs
 
-      - name: Check authenticated acceptance script syntax
-        run: node --check scripts/sil-authenticated-staging-acceptance.cjs
-
-      - name: Run authenticated staging acceptance
-        if: steps.authenticated_staging_credentials.outputs.configured == 'true'
-        env:
-          SIL_STAGING_APP_URL: https://sil-agency-ui-preview.vercel.app/agency.html
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-          SIL_STAGING_TEST_USER_A_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_A_EMAIL }}
-          SIL_STAGING_TEST_USER_A_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_A_PASSWORD }}
-          SIL_STAGING_TEST_USER_B_EMAIL: ${{ secrets.SIL_STAGING_TEST_USER_B_EMAIL }}
-          SIL_STAGING_TEST_USER_B_PASSWORD: ${{ secrets.SIL_STAGING_TEST_USER_B_PASSWORD }}
-        run: NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/sil-authenticated-staging-acceptance.cjs
-
-      - name: Upload sanitized authenticated acceptance result
-        if: always() && steps.authenticated_staging_credentials.outputs.configured == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sil-authenticated-staging-acceptance
-          path: test-results/sil-authenticated-staging-acceptance.json
-          if-no-files-found: ignore
-          retention-days: 7

@@ -29,6 +29,14 @@ The recovered production web app is a static HTML/ESM application with a small N
 
 For an initial local smoke test, serve the `src/` directory with a static server. The original application was deployed with Vercel-specific rewrites to a separately deployed research API host; those deployment aliases and project settings must be reviewed before using this repository as a Vercel production source.
 
+#### Automated Neon Auth acceptance
+
+The preferred no-browser acceptance path runs real Neon email sign-up/OTP verification, cryptographic JWT checks, Data API import and two-user RLS tests in GitHub Actions without stored credentials. See [SIL_NEON_AUTHENTICATED_API_ACCEPTANCE.md](./SIL_NEON_AUTHENTICATED_API_ACCEPTANCE.md). The interactive Playwright route remains available for separate UI testing.
+
+#### Local authenticated acceptance
+
+The credential-free, headed Playwright workflow for real Neon Auth sign-in, JWKS-verified JWTs, tenant isolation and synthetic-evidence safeguards is documented in [SIL_LOCAL_AUTHENTICATED_ACCEPTANCE.md](./SIL_LOCAL_AUTHENTICATED_ACCEPTANCE.md). It uses manual Vercel SSO and email OTP entry; it does not require GitHub secrets or a browser-automation wallet.
+
 #### Customer pilot
 
 The manual-first, invitation-only customer pilot is documented in [SIL_CUSTOMER_PILOT_RUNBOOK.md](./SIL_CUSTOMER_PILOT_RUNBOOK.md). The execution kit includes a [customer brief](./SIL_PILOT_CUSTOMER_BRIEF.md), [session playbook](./SIL_PILOT_SESSION_PLAYBOOK.md), [measurement protocol](./SIL_PILOT_MEASUREMENT_PROTOCOL.md), [scorecard template](./SIL_PILOT_SCORECARD_TEMPLATE.csv) and [decision record](./SIL_PILOT_DECISION_RECORD_TEMPLATE.md). These templates are for controlled pilot execution; completed customer evidence must stay in a customer-approved private location.

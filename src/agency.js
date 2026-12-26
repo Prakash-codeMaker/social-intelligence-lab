@@ -293,15 +293,20 @@ async function createOrganizationAndWorkspace(form) {
         org_id:org.org_id,user_subject:state.user.id,member_role:"owner",joined_at:new Date().toISOString()
       }).select("*"));
     }
-    const ws=await query(neon.from("workspaces").insert({
+    // The workspace SELECT policy is membership-scoped. Insert without RETURNING,
+    // add the creator as workspace admin, then read the row back after access exists.
+    const workspaceId=crypto.randomUUID();
+    await query(neon.from("workspaces").insert({
+      workspace_id:workspaceId,
       org_id:state.organization.org_id,name:workspaceName,slug:uniqueSlug(slugify(workspaceName)),
       timezone:"Asia/Kolkata",created_by:state.user.id
-    }).select("*").single());
-    state.workspace=ws;
+    }));
     await query(neon.from("workspace_members").insert({
-      org_id:state.organization.org_id,workspace_id:ws.workspace_id,
+      org_id:state.organization.org_id,workspace_id:workspaceId,
       user_subject:state.user.id,member_role:"workspace_admin",added_by:state.user.id
     }).select("*"));
+    const ws=await query(neon.from("workspaces").select("*").eq("workspace_id",workspaceId).single());
+    state.workspace=ws;
     toast("Your private agency workspace is ready.");
     await loadWorkspace();
   } catch(error) { toast(error.message||"Could not create the workspace.",true); }
