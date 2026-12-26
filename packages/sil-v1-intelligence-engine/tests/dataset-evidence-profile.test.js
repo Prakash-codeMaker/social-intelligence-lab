@@ -191,6 +191,28 @@ test("an empty dataset is clearly marked empty rather than receiving a passing s
   assert.equal(profile.review_required, false);
 });
 
+test("pending and failed import batches stay visible when no observations were inserted", () => {
+  const pending = buildDatasetEvidenceProfile({
+    rows: [],
+    importBatches: [{ import_id: "import-pending", import_status: "queued" }],
+    metricDefinitions
+  });
+  assert.equal(pending.status, "review_required");
+  assert.equal(pending.review_required, true);
+  assert.equal(pending.import_reconciliation.unresolved_batches, 1);
+  assert.equal(pending.import_reconciliation.reconciled, false);
+
+  const failed = buildDatasetEvidenceProfile({
+    rows: [],
+    importBatches: [{ import_id: "import-failed", import_status: "failed" }],
+    metricDefinitions
+  });
+  assert.equal(failed.status, "review_required");
+  assert.equal(failed.review_required, true);
+  assert.equal(failed.quality_signals.failed_import_batches, undefined);
+  assert.equal(failed.import_reconciliation.statuses.failed, 1);
+});
+
 test("rejects malformed inputs rather than silently treating them as empty datasets", () => {
   assert.throws(() => buildDatasetEvidenceProfile({ rows: {} }), /rows must be an array/i);
   assert.throws(() => buildDatasetEvidenceProfile({ importBatches: {} }), /import batches must be an array/i);
