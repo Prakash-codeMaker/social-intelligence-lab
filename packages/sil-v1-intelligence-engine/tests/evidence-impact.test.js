@@ -172,3 +172,17 @@ test("removed-only dimension changes do not seed unrelated current series", () =
   assert.equal(analysis.items.some(item => item.node_id === "series:impressions"), false);
   assert.ok(analysis.items.some(item => item.id === "unknown:removed-dimension:metric_keys"));
 });
+
+
+test("unknown lineage propagates to every downstream dependent node", () => {
+  const graph = makeGraph();
+  graph.nodes.find(node => node.id === "observation:1").status = "partial";
+  const analysis = buildEvidenceImpactAnalysis({
+    graph,
+    diff: { available: true, changed: true, changes: [
+      { key: "imports", label: "Import registry" }
+    ] }
+  });
+  assert.equal(analysis.items.find(item => item.node_id === "series:reach").certainty, "unknown");
+  assert.equal(analysis.items.find(item => item.node_id === "finding:1").certainty, "unknown");
+});
