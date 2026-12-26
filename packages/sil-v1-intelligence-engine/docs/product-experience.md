@@ -28,6 +28,27 @@ Data Studio must let an agency take its normalized evidence with it. The dataset
 
 The export has a hard 50,000-record self-serve limit. If more rows exist, the boundary check must fail closed and explain that the dataset needs to be split; it must never label a partial file as complete. The digest is an internal consistency check only—not a digital signature, source-authenticity claim, license certificate or proof of issuer identity. See [the portability contract](./data-portability.md).
 
+## Dataset-level evidence profile
+
+Data Studio must provide a dataset-wide evidence profile when an analyst opens a dataset. It is calculated from a complete, paginated read of the selected dataset's normalized observations and its complete import-batch registry; it must not reuse a capped workspace overview count or silently score a partial page.
+
+The **metadata coverage score** is a weighted completeness measure, not a trust rating:
+- Source references: 20%.
+- Explicit collection method: 15%. The default `customer_upload` label alone is not an explicit source-method disclosure.
+- Valid measurement window: 20%. The period dates must be real calendar dates in order, and the observation timestamp must fall inside that period.
+- Metric dictionary match: 15%.
+- Positive safe whole-number sample size: 10%.
+- Rights status and permitted-use labels both present: 20%.
+
+Show each dimension's record count, percentage, missing count and invalid count alongside the total score. Separately show import-batch status and record linkage (completed, pending, failed, unknown, missing import ID and missing batch), plus quality signals for synthetic demo rows, raw-content retention, expired records, invalid sample sizes/windows, unmatched metrics and duplicate identities.
+
+- Assess up to 50,000 observations and 5,000 import batches using bounded, deterministic pagination. If either boundary is exceeded or a read fails, show **Not assessed** and do not produce a partial score.
+- A record linked to a non-completed, unknown or missing import batch remains a review signal. Do not rewrite or silently remove the underlying evidence from this profile.
+- Mark synthetic demo rows and retained raw content visibly; they require analyst review and are not made suitable for client reporting by a high metadata score.
+- Always state **Independent source verification: Not performed**. A source reference, declared method, rights label or permitted-use field is not proof of authenticity, accuracy, representativeness or legal permission.
+- A complete profile with no configured flags is not an approval, delivery authorization or Evidence Passport. Existing import, analyst review, report approval and RLS gates remain authoritative.
+- The profile is read-only: it does not alter observations, import status, rights labels or source metadata.
+
 ## Product object model
 
 The classification hierarchy is:
