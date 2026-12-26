@@ -2563,12 +2563,28 @@ function renderEvidenceDiffPanel(previousMetadata,currentMetadata,evidenceGraph=
   }
   const rows=diff.changes.map(change=>{
     const stages=evidenceGraph?evidenceGraphStagesForDiff(change.key):[];
-    const targets=stages.map(stage=>'<a class="ag-eg-jump" href="#sil-eg-stage-'+esc(stage)+'">'+esc({
+    const stageTargets=stages.map(stage=>'<a class="ag-eg-jump" href="#sil-eg-stage-'+esc(stage)+'">'+esc({
       sources:"Source context",imports:"Import batches",observations:"Observation groups",
       series:"Measurement series",findings:"Report findings",reviews:"Reviews and versions",
       outcomes:"Actions and outcomes"
-    }[stage]||stage)+'</a>').join(" · ");
-    return '<tr><td><b>'+esc(change.label)+'</b><small>'+esc(change.detail||"")+'</small></td><td>'+esc(change.before)+'</td><td>'+esc(change.after)+'</td><td><span class="ag-pill '+(change.severity==="blocker"?"warn":change.severity==="review"?"muted":"")+'">'+esc(change.severity)+'</span></td><td>'+(targets||'<span class="ag-eg-no-target">No stage mapping</span>')+'</td></tr>';
+    }[stage]||stage)+'</a>');
+    const graphDimensionFields={
+      platforms:"platform",metric_keys:"metric_key",units:"metric_unit",
+      data_scopes:"data_scope",collection_methods:"collection_method"
+    };
+    const graphDimension=graphDimensionFields[change.key];
+    const currentValues=String(change.after||"").split(", ").map(value=>value.trim())
+      .filter(value=>value&&value!=="None"&&value!=="Not recorded");
+    if(evidenceGraph&&graphDimension&&currentValues.length){
+      const nodeTargets=findEvidenceGraphSeriesTargets(evidenceGraph,{
+        dimensions:{[graphDimension]:currentValues},limit:4
+      });
+      for(const [index,target] of nodeTargets.entries()){
+        stageTargets.unshift('<a class="ag-eg-jump" href="#'+esc(target.anchor)+'">Open '+esc(target.label)+(nodeTargets.length>1?' '+(index+1):'')+'</a>');
+      }
+    }
+    const targets=[...new Set(stageTargets)].join(" · ");
+    return '<tr><td><b>'+esc(change.label)+'</b><small>'+esc(change.detail||"")+'</small></td><td>'+esc(change.before)+'</td><td>'+esc(change.after)+'</td><td><span class="ag-pill '+(change.severity==="blocker"?"warn":change.severity==="review"?"muted":"")+'">'+esc(change.severity)+'</span></td><td>'+(targets||'<span class="ag-eg-no-target">No matching node or stage</span>')+'</td></tr>';
   }).join("");
   const status=diff.changed?"CHANGES DETECTED":"NO CHANGES";
   const intro=diff.changed
@@ -2618,7 +2634,7 @@ async function viewReportHistory(reportId) {
   });
   const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   if(!events.length){
-    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>';
+    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>'+evidenceGraphHtml;
     return;
   }
   const rows=events.map((event,index)=>{
