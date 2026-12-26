@@ -204,7 +204,9 @@ test("selecting an import traces downstream evidence without inventing inbound l
   assert.equal(byId.get("import:1").certainty, "exact");
   assert.equal(byId.get("observation:1").trace_direction, "downstream");
   assert.equal(byId.get("finding:1").trace_direction, "downstream");
-  assert.equal(byId.has("review:1"), false);
+  assert.equal(byId.get("series:reach").trace_direction, "downstream");
+  assert.equal(byId.get("review:1").trace_direction, "downstream");
+  assert.equal(byId.has("series:impressions"), false);
 });
 
 test("bidirectional investigation terminates safely when the graph contains a cycle", () => {
