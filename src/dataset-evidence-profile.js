@@ -218,8 +218,8 @@ export function buildDatasetEvidenceProfile({
         const first = sourceConnectionById.get(id);
         const firstStatus = String(first?.connection_status || "").trim().toLowerCase();
         const firstPermission = String(first?.permission_status || "").trim().toLowerCase();
-        sourceConnectionStatuses[firstStatus in sourceConnectionStatuses ? firstStatus : "unknown"]--;
-        sourcePermissionStatuses[firstPermission in sourcePermissionStatuses ? firstPermission : "unknown"]--;
+        sourceConnectionStatuses[Object.prototype.hasOwnProperty.call(sourceConnectionStatuses, firstStatus) ? firstStatus : "unknown"]--;
+        sourcePermissionStatuses[Object.prototype.hasOwnProperty.call(sourcePermissionStatuses, firstPermission) ? firstPermission : "unknown"]--;
         sourceConnectionStatuses.unknown += 2;
         sourcePermissionStatuses.unknown += 2;
         sourceConnectionIntegrity.duplicate_source_connection_id_groups++;
@@ -231,8 +231,8 @@ export function buildDatasetEvidenceProfile({
       continue;
     }
     sourceConnectionById.set(id, source);
-    sourceConnectionStatuses[connectionStatus in sourceConnectionStatuses ? connectionStatus : "unknown"]++;
-    sourcePermissionStatuses[permissionStatus in sourcePermissionStatuses
+    sourceConnectionStatuses[Object.prototype.hasOwnProperty.call(sourceConnectionStatuses, connectionStatus) ? connectionStatus : "unknown"]++;
+    sourcePermissionStatuses[Object.prototype.hasOwnProperty.call(sourcePermissionStatuses, permissionStatus)
       ? permissionStatus : permissionStatus ? "unknown" : "missing"]++;
     if (permissionStatus === "authorized") {
       const reviewedAt = Date.parse(source?.permission_reviewed_at || "");
