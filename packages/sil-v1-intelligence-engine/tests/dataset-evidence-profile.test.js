@@ -354,3 +354,28 @@ test("treats missing rights status and empty permitted-use arrays as missing met
   assert.equal(profile.quality_signals.missing_permitted_use_rows, 1);
   assert.equal(profile.review_required, true);
 });
+
+
+test("summarizes declared rights statuses and permitted-use labels without implying permission verification", () => {
+  const rows = [
+    { ...completeRow, record_id: "summary-1", record_fingerprint: "summary-fp-1", permitted_uses: ["workspace_analysis", "client_report_review"] },
+    { ...completeRow, record_id: "summary-2", record_fingerprint: "summary-fp-2", rights_status: "restricted", permitted_uses: ["workspace_analysis"] },
+    { ...completeRow, record_id: "summary-3", record_fingerprint: "summary-fp-3", permitted_uses: ["workspace_analysis", " "] }
+  ];
+  const profile = buildDatasetEvidenceProfile({ rows, importBatches: completedImports, metricDefinitions });
+  assert.deepEqual(profile.rights_summary.status_counts, {
+    authorized: 0,
+    customer_owned: 2,
+    restricted: 1,
+    research_only: 0,
+    expired: 0,
+    unknown: 0,
+    missing: 0
+  });
+  assert.deepEqual(profile.rights_summary.permitted_use_labels, [
+    { label: "client_report_review", record_count: 1 },
+    { label: "workspace_analysis", record_count: 2 }
+  ]);
+  assert.equal(profile.rights_summary.invalid_permitted_use_rows, 1);
+  assert.equal(profile.independent_source_verification, "not_performed");
+});
