@@ -242,3 +242,19 @@ Evidence Diff and the Comparability Matrix link into the same report-scoped Evid
 - No fuzzy matching, nearest-series substitution or inferred edges are permitted. A missing exact target falls back only to the relevant stage navigation.
 
 These links are navigation aids and do not alter comparison eligibility, analyst approval, snapshot hashes, report delivery or source permissions.
+
+
+## Evidence Impact Analysis
+
+The authenticated analyst workflow and report version history may render a deterministic, read-only **Evidence Impact** projection from the current report-scoped Evidence Graph and the latest available Evidence Diff.
+
+- A changed field seeds only its mapped graph stage. Changes to platform, metric key, unit, data scope, collection method and reporting period seed measurement series only when the relevant value or complete period matches exactly.
+- The impact engine follows recorded outbound graph edges only. It never infers an edge, selects a nearest series, or reconstructs historical observations.
+- Each visible item carries its relationship class (exact selection, recorded lineage, stale binding or unknown), priority, reason, next step and closure condition.
+- Findings supporting changed series are prioritized for analyst attention. Stale review/version bindings remain stale until the ordinary review workflow records a new decision against the current exact snapshot.
+- Missing, unlinked, aggregated, omitted or truncated graph portions produce explicit unknown items. Unknown is not equivalent to unaffected.
+- Tenant-scoped graph nodes are filtered using the active workspace context as defence in depth; Neon RLS remains the authorization boundary.
+- Output is bounded and deterministically ordered. The panel links to exact rendered graph anchors where available and does not copy raw metric values, CSV contents, source URLs, reviewer notes or credentials.
+- The projection does not edit observations, comparison eligibility, audit events, approvals, Evidence Passport receipts, report delivery, permissions or staging recovery controls.
+
+The impact panel is an analyst worklist, not a legal, source-authenticity, statistical-equivalence or causal assessment. A clear result means only that no changed path was identified in the graph and versions currently available.
