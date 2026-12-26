@@ -467,6 +467,17 @@ function renderDatasetEvidenceProfile(profile) {
   const reviewHtml=signalItems.length
     ?'<ul>'+signalItems.map(([label,count])=>'<li><b>'+count.toLocaleString("en-IN")+'</b> '+esc(label.toLowerCase())+'</li>').join("")+'</ul>'
     :'<p class="ag-help">No configured anomaly flags were found in this profile. This is not an approval or verification result.</p>';
+  const rights=profile.rights_summary;
+  const rightsStatusRows=Object.entries(rights.status_counts)
+    .map(([status,count])=>'<div><dt>'+esc(status.replace(/_/g," "))+'</dt><dd>'+count.toLocaleString("en-IN")+'</dd></div>').join("");
+  const permittedUseRows=rights.permitted_use_labels.length
+    ?'<ul>'+rights.permitted_use_labels.map(item=>'<li><b>'+item.record_count.toLocaleString("en-IN")+'</b> '+esc(item.label)+'</li>').join("")+'</ul>'
+    :'<p class="ag-help">No structurally valid permitted-use labels were declared.</p>';
+  const rightsHtml='<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Rights &amp; permitted-use declarations</h4><small>Declared record metadata</small></div>'
+    +'<dl class="ag-detail-facts">'+rightsStatusRows+'</dl>'
+    +'<div class="ag-detail-facts"><div><dt>Missing rights status</dt><dd>'+rights.missing_rights_status_rows+'</dd></div><div><dt>Missing use labels</dt><dd>'+rights.missing_permitted_use_rows+'</dd></div><div><dt>Malformed use labels</dt><dd>'+rights.invalid_permitted_use_rows+'</dd></div></div>'
+    +'<div class="ag-detail-block-head"><h4>Declared permitted uses</h4></div>'+permittedUseRows
+    +'<p class="ag-help">These are customer/source declarations. SIL checks label structure, not the legal meaning, authenticity, or applicability of the permission.</p></div>';
   return '<div class="ag-detail-block ag-dataset-evidence-profile">'
     +'<div class="ag-detail-block-head"><div><h4>Dataset evidence profile</h4><small>Complete dataset scan · '+profile.records_assessed.toLocaleString("en-IN")+' observations</small></div><span class="ag-pill '+(profile.review_required?"warn":"")+'">'+status+'</span></div>'
     +'<div class="ag-detail-stats"><div><small>METADATA COVERAGE SCORE</small><b>'+profile.metadata_coverage_score+'/100</b></div>'
@@ -487,6 +498,7 @@ function renderDatasetEvidenceProfile(profile) {
     +'<div><dt>Unresolved import batches</dt><dd>'+imports.unresolved_batches.toLocaleString("en-IN")+'</dd></div>'
     +'<div><dt>Import registry</dt><dd>'+(imports.registry_complete?"Complete within scan limit":"Incomplete — assessment held")+'</dd></div></dl></div>'
     +'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Quality signals</h4><small>'+signalItems.length+' signal types</small></div>'+reviewHtml+'</div></div>'
+    +rightsHtml
     +'<p class="ag-help"><b>Independent source verification:</b> Not performed. Source references, collection methods, rights labels and permitted-use labels are declarations or links supplied to SIL; their presence does not prove source authenticity, accuracy, representativeness or legal permission. Review the underlying agreement before client sharing.</p>'
     +'</div>';
 }
