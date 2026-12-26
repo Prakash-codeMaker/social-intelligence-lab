@@ -542,9 +542,24 @@ async function openDatasetDetails(datasetId) {
       if(boundary.length)throw new Error("This dataset has more than 5,000 import batches. Its evidence profile is held rather than reporting partial import history.");
       registryComplete=true;
     }
+    const sourceIds=Array.from(new Set(rows.map(row=>String(row.source_connection_id||"").trim()).filter(Boolean)));
+    if(sourceIds.length>5000) {
+      throw new Error("This dataset references more than 5,000 source connections. Its evidence profile is held rather than reporting a partial permission review.");
+    }
+    const sourceConnections=[];
+    for(let offset=0;offset<sourceIds.length;offset+=500) {
+      assertWorkspaceContext(context);
+      const ids=sourceIds.slice(offset,offset+500);
+      const page=await query(neon.from("source_connections")
+        .select("source_connection_id,connection_status,permission_status,permitted_uses,permission_reviewed_at")
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+        .in("source_connection_id",ids)
+        .order("source_connection_id",{ascending:true}));
+      sourceConnections.push(...page);
+    }
     assertWorkspaceContext(context);
     const profile=buildDatasetEvidenceProfile({
-      rows,importBatches,metricDefinitions:state.metrics,registryComplete,assessedAt:new Date().toISOString()
+      rows,importBatches,sourceConnections,metricDefinitions:state.metrics,registryComplete,assessedAt:new Date().toISOString()
     });
     if(sequence!==datasetEvidenceSequence||panel.hidden||panel.dataset.datasetId!==String(datasetId))return;
     target.innerHTML=renderDatasetEvidenceProfile(profile);
