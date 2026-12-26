@@ -82,6 +82,8 @@ Monthly reporting analysis must detect missing months across the report's explic
 - Do not interpolate, carry forward, backfill or silently remove missing months from the interpretation.
 - Ask the analyst to check whether the period was outside scope, the export is missing, or no observation was supplied.
 - When the report brief defines an expected reporting window, include leading and trailing missing months inside that window. Never infer gaps beyond its boundaries.
+- CSV preflight must flag an `observed_at` timestamp both before `period_start` and after `period_end`. Do not silently clamp or rewrite the timestamp; ask the analyst to confirm whether an export/collection time was entered instead of the observation time. Preserve `collected_at` as a distinct field when supplied.
+- Sample size is a positive, safe whole-number count. Import preflight and report-level quality checks must apply the same rule; fractional, unsafe-integer, zero, negative or non-numeric values are invalid, not valid sample counts.
 - Keep gap detection isolated to exact series dimensions. Data from another platform, metric, unit, scope or collection method must not fill the gap.
 
 ## Interaction principles
