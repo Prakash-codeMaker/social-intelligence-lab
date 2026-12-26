@@ -83,7 +83,9 @@ function parseDimensionDelta(change) {
   const split = value => asText(value).split(",").map(item => item.trim()).filter(Boolean);
   const added = addedMatch ? split(addedMatch[1]) : [];
   const removed = removedMatch ? split(removedMatch[1]) : [];
-  const fallback = Array.isArray(change?.graph_values) ? unique(change.graph_values) : [];
+  const hasExplicitDelta = Boolean(addedMatch || removedMatch);
+  const fallback = !hasExplicitDelta && Array.isArray(change?.graph_values)
+    ? unique(change.graph_values) : [];
   return {
     added: unique(added.length ? added : fallback),
     removed: unique(removed)
