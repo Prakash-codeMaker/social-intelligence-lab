@@ -301,7 +301,8 @@ export function buildEvidenceImpactAnalysis({
     const nodeCertainty = nodeIsUnknown(node) ? "unknown" :
       node.status === "stale" ? "stale_binding" : current.certainty;
     const status = nodeCertainty === "unknown" ? "unknown" :
-      nodeCertainty === "stale_binding" ? "stale" : "affected";
+      nodeCertainty === "stale_binding" ? "stale" :
+        current.certainty === "exact" ? "selected" : "affected";
     const reason = current.reason || "This object is reachable through recorded evidence lineage.";
     const item = {
       id: node.id,
@@ -332,7 +333,7 @@ export function buildEvidenceImpactAnalysis({
         if (index === 0) return label;
         return (current.pathDirections[index - 1] === "in" ? " ← " : " → ") + label;
       }).join(""),
-      trace_direction: current.direction === "in" ? "upstream" : "downstream",
+      trace_direction: current.certainty === "exact" ? "selected" : current.direction === "in" ? "upstream" : "downstream",
       source_change_keys: unique(current.changeKeys),
       edge_path: current.edgeTypes.slice(0, 8),
       has_uncertain_path: nodeCertainty === "unknown"
@@ -410,7 +411,7 @@ export function buildEvidenceImpactAnalysis({
   const hasUnknown = summary.unknown_items > 0 || summary.traversal_truncated || summary.omitted_items > 0;
   const status = hasAction ? "action_required" :
     hasUnknown ? "unknown" :
-      asText(selectedNodeId) ? "clear" :
+      asText(selectedNodeId) ? "selected" :
         diff?.available === true ? (diff.changed ? "unknown" : "clear") : "not_assessed";
 
   return {
