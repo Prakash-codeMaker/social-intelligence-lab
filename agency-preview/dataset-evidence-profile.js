@@ -102,22 +102,43 @@ export function buildDatasetEvidenceProfile({
     : 0;
 
   const importStatusById = new Map();
-  const importStatusCounts = { completed: 0, pending: 0, failed: 0, unknown: 0 };
+  const importStatusCounts = { completed: 0, pending: 0, failed: 0, cancelled: 0, unknown: 0 };
+  const registryIntegrity = { missing_import_id_batches: 0, duplicate_import_id_groups: 0 };
+  const importStatusBucket = status => {
+    if (status === "completed") return "completed";
+    if (status === "failed") return "failed";
+    if (status === "cancelled") return "cancelled";
+    if (["queued", "validating", "ready", "pending", "processing"].includes(status)) return "pending";
+    return "unknown";
+  };
   for (const batch of importBatches) {
-    const id = String(batch?.import_id || "");
+    const id = String(batch?.import_id || "").trim();
     const status = String(batch?.import_status || "").trim().toLowerCase();
-    if (!id) continue;
+    if (!id) {
+      registryIntegrity.missing_import_id_batches++;
+      importStatusCounts.unknown++;
+      continue;
+    }
+    if (importStatusById.has(id)) {
+      if (importStatusById.get(id) !== "__duplicate__") {
+        importStatusCounts[importStatusBucket(importStatusById.get(id))]--;
+        importStatusCounts.unknown += 2;
+        registryIntegrity.duplicate_import_id_groups++;
+        importStatusById.set(id, "__duplicate__");
+      } else {
+        importStatusCounts.unknown++;
+      }
+      continue;
+    }
     importStatusById.set(id, status);
-    if (status === "completed") importStatusCounts.completed++;
-    else if (status === "failed") importStatusCounts.failed++;
-    else if (status === "queued" || status === "pending" || status === "processing") importStatusCounts.pending++;
-    else importStatusCounts.unknown++;
+    importStatusCounts[importStatusBucket(status)]++;
   }
 
   const importRecordCounts = {
     linked_to_completed: 0,
     linked_to_pending: 0,
     linked_to_failed: 0,
+    linked_to_cancelled: 0,
     linked_to_unknown: 0,
     missing_import_id: 0,
     missing_import_batch: 0
@@ -133,25 +154,34 @@ export function buildDatasetEvidenceProfile({
       continue;
     }
     const status = importStatusById.get(importId);
-    if (status === "completed") importRecordCounts.linked_to_completed++;
+    if (status === "__duplicate__") importRecordCounts.linked_to_unknown++;
+    else if (status === "completed") importRecordCounts.linked_to_completed++;
     else if (status === "failed") importRecordCounts.linked_to_failed++;
-    else if (status === "queued" || status === "pending" || status === "processing") importRecordCounts.linked_to_pending++;
+    else if (status === "cancelled") importRecordCounts.linked_to_cancelled++;
+    else if (["queued", "validating", "ready", "pending", "processing"].includes(status)) importRecordCounts.linked_to_pending++;
     else importRecordCounts.linked_to_unknown++;
   }
   const unresolvedImportRecords = importRecordCounts.missing_import_id
     + importRecordCounts.missing_import_batch
     + importRecordCounts.linked_to_pending
     + importRecordCounts.linked_to_failed
+    + importRecordCounts.linked_to_cancelled
     + importRecordCounts.linked_to_unknown;
-  const unresolvedImportBatches = importStatusCounts.pending + importStatusCounts.unknown;
+  const unresolvedImportBatches = importStatusCounts.pending + importStatusCounts.failed
+    + importStatusCounts.cancelled + importStatusCounts.unknown;
   const importReconciliation = {
     import_batch_count: importBatches.length,
     statuses: importStatusCounts,
     records: importRecordCounts,
+    registry_integrity: registryIntegrity,
     unresolved_records: unresolvedImportRecords,
     unresolved_batches: unresolvedImportBatches,
     registry_complete: registryComplete,
-    reconciled: registryComplete && unresolvedImportRecords === 0 && unresolvedImportBatches === 0
+    reconciled: registryComplete
+      && registryIntegrity.missing_import_id_batches === 0
+      && registryIntegrity.duplicate_import_id_groups === 0
+      && unresolvedImportRecords === 0
+      && unresolvedImportBatches === 0
   };
 
   const syntheticRows = rows.filter(row =>
@@ -168,6 +198,31 @@ export function buildDatasetEvidenceProfile({
     return Number.isFinite(expiry.getTime()) && Number.isFinite(reference.getTime()) && expiry.getTime() <= reference.getTime();
   }).length;
 
+  const rightsStatusCounts = {
+    authorized: 0,
+    customer_owned: 0,
+    restricted: 0,
+    research_only: 0,
+    expired: 0,
+    unknown: 0,
+    missing: 0
+  };
+  let missingPermittedUseRows = 0;
+  for (const row of rows) {
+    const status = String(row?.rights_status || "").trim().toLowerCase();
+    if (!status) rightsStatusCounts.missing++;
+    else if (Object.prototype.hasOwnProperty.call(rightsStatusCounts, status)
+        && status !== "unknown" && status !== "missing") rightsStatusCounts[status]++;
+    else rightsStatusCounts.unknown++;
+    if (!Array.isArray(row?.permitted_uses) || !row.permitted_uses.some(isPresent)) {
+      missingPermittedUseRows++;
+    }
+  }
+  const restrictedRightsRows = rightsStatusCounts.restricted;
+  const researchOnlyRightsRows = rightsStatusCounts.research_only;
+  const expiredRightsRows = rightsStatusCounts.expired;
+  const unknownRightsStatusRows = rightsStatusCounts.unknown;
+
   const recordIds = rows.map(row => String(row?.record_id || "")).filter(Boolean);
   const fingerprints = rows.map(row => String(row?.record_fingerprint || "")).filter(Boolean);
   const duplicateRecordIds = recordIds.length - new Set(recordIds).size;
@@ -180,6 +235,11 @@ export function buildDatasetEvidenceProfile({
     || syntheticRows > 0
     || rawContentRetainedRows > 0
     || expiredRows > 0
+    || restrictedRightsRows > 0
+    || researchOnlyRightsRows > 0
+    || expiredRightsRows > 0
+    || unknownRightsStatusRows > 0
+    || missingPermittedUseRows > 0
     || duplicateRecordIds > 0
     || duplicateFingerprints > 0
   ));
@@ -196,6 +256,14 @@ export function buildDatasetEvidenceProfile({
     import_reconciliation: importReconciliation,
     quality_signals: {
       failed_import_batches: importStatusCounts.failed,
+      cancelled_import_batches: importStatusCounts.cancelled,
+      missing_import_id_batches: registryIntegrity.missing_import_id_batches,
+      duplicate_import_id_groups: registryIntegrity.duplicate_import_id_groups,
+      restricted_rights_rows: restrictedRightsRows,
+      research_only_rights_rows: researchOnlyRightsRows,
+      expired_rights_rows: expiredRightsRows,
+      unknown_rights_status_rows: unknownRightsStatusRows,
+      missing_permitted_use_rows: missingPermittedUseRows,
       synthetic_demo_rows: syntheticRows,
       raw_content_retained_rows: rawContentRetainedRows,
       invalid_sample_size_rows: invalidSampleSizeRows,
