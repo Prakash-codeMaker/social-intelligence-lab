@@ -420,6 +420,7 @@ export function buildEvidenceImpactAnalysis({
     selected_node_id: asText(selectedNodeId) || null,
     status,
     items: visible,
+    related_node_ids: sorted.map(item => item.node_id).filter(Boolean),
     summary
   };
 }
