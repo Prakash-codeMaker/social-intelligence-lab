@@ -519,7 +519,34 @@ async function runDataApiJourney(userA, userB) {
   assert.deepEqual(leaked, []);
   logPass("B's cross-tenant client write is denied", "PostgREST rejected the insert and A verified no row was created");
 
-  return { aOrgId: org.org_id, bOrgId: bOwn.org.org_id, subjects: [userA.subject, userB.subject] };
+  const deletionRequest = await insert(userA, "audit_events", {
+    org_id: org.org_id,
+    workspace_id: workspace.workspace_id,
+    actor_subject: userA.subject,
+    action: "data.deletion.requested",
+    target_type: "dataset",
+    target_id: dataset.dataset_id,
+    metadata: {
+      schema: "sil/dataset-deletion-request/v1",
+      requested_at: new Date().toISOString(),
+      requested_scope: "dataset_records_and_linked_import_metadata",
+      status: "pending_operator_review",
+      execution_mode: "manual_operator_required",
+      customer_data_copied_into_request: false,
+      note: "Synthetic CI acceptance fixture; remove through the staging operator deletion workflow."
+    }
+  }, "audit_event_id,action,target_id");
+  assert.equal(deletionRequest.action, "data.deletion.requested");
+  assert.equal(deletionRequest.target_id, dataset.dataset_id);
+  logPass("A requested governed cleanup", "workspace administrator recorded the required deletion request using its real signed Neon JWT");
+
+  return {
+    aOrgId: org.org_id,
+    aWorkspaceId: workspace.workspace_id,
+    aDatasetId: dataset.dataset_id,
+    bOrgId: bOwn.org.org_id,
+    subjects: [userA.subject, userB.subject]
+  };
 }
 
 async function cleanupMailbox(mailbox) {
@@ -562,7 +589,7 @@ async function main() {
       elapsed_seconds: Math.round((Date.now() - startedAt) / 1000),
       results,
       test_auth_subjects: ids.subjects,
-      test_tenants: [ids.aOrgId, ids.bOrgId],
+      test_tenants: [ids.aOrgId, ids.bOrgId],\n      test_datasets: [{ org_id: ids.aOrgId, workspace_id: ids.aWorkspaceId, dataset_id: ids.aDatasetId }],
       cleanup: "operator cleanup required: use the explicit test_tenants IDs with the staging dataset-deletion workflow, then delete test_auth_subjects from Neon Auth"
     };
     fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
