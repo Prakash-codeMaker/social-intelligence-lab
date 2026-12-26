@@ -2784,7 +2784,7 @@ function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false, e
 
 function renderEvidenceImpactHtml(analysis, selectedNodeId="", selectedNodeLabel="") {
   const summary=analysis?.summary||{};
-  const statusLabels={action_required:"REVIEW ACTIONS IDENTIFIED",unknown:"IMPACT PARTLY UNKNOWN",clear:"NO CHANGED PATHS DETECTED",not_assessed:"VERSION COMPARISON NOT AVAILABLE"};
+  const statusLabels={action_required:"REVIEW ACTIONS IDENTIFIED",unknown:"IMPACT PARTLY UNKNOWN",clear:"NO CHANGED PATHS DETECTED",selected:"NODE SELECTED",not_assessed:"VERSION COMPARISON NOT AVAILABLE"};
   const certaintyLabels={exact:"Exact selection",indirect:"Recorded lineage",stale_binding:"Stale binding",unknown:"Unknown"};
   const priorityClass=value=>value==="P0"?"warn":value==="P1"?"muted":"";
   const rows=(analysis?.items||[]).map(item=>{
