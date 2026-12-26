@@ -89,11 +89,19 @@ async function main() {
     const context = await browser.newContext({ acceptDownloads: true });
     const page = await context.newPage();
     const pageErrors = [];
+    const consoleErrors = [];
+    const requestFailures = [];
     const badStaticResponses = [];
     const mutatingRequests = [];
     const externalNeonRequests = [];
 
     page.on("pageerror", error => pageErrors.push(error.message));
+    page.on("console", message => {
+      if (message.type() === "error") consoleErrors.push(message.text());
+    });
+    page.on("requestfailed", request => requestFailures.push({
+      url: request.url(), failure: request.failure()?.errorText || "unknown"
+    }));
     page.on("request", request => {
       const requestUrl = new URL(request.url());
       if (/\\.neonauth\\.|\\.apirest\\./i.test(requestUrl.hostname)) {
@@ -138,7 +146,21 @@ async function main() {
 
     // The public static Agency Desk must not expose account actions or contact Neon.
     await page.goto(baseUrl + "/agency.html", { waitUntil: "domcontentloaded", timeout: 30000 });
-    await page.locator("#publicPreviewOnly").waitFor({ state: "visible", timeout: 10000 });
+    try {
+      await page.locator("#publicPreviewOnly").waitFor({ state: "visible", timeout: 10000 });
+    } catch (error) {
+      const diagnostics = {
+        pageErrors,
+        consoleErrors: consoleErrors.slice(-12),
+        requestFailures: requestFailures.slice(-12),
+        agencyScript: await page.locator('script[type="module"][src="/agency.js"]').count(),
+        authScreenText: await page.locator("#authScreen").innerText().catch(() => ""),
+        authFormCount: await page.locator("#authForm").count(),
+        signInPanelHtml: (await page.locator("#authScreen").innerHTML().catch(() => "")).slice(0, 1200)
+      };
+      throw new Error("Public preview did not render its read-only access notice: " +
+        error.message + "\\nDiagnostics: " + JSON.stringify(diagnostics));
+    }
     assert.equal(await page.locator("#authForm").count(), 0, "Public static preview must not expose an account sign-in form.");
     assert.equal(await page.locator("#otpForm").count(), 0, "Public static preview must not expose an email verification form.");
     assert.match(await page.locator("#publicPreviewOnly").innerText(), /Workspace access is disabled here/i);
