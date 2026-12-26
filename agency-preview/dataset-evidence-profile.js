@@ -75,12 +75,14 @@ function ratio(count, total) {
 export function buildDatasetEvidenceProfile({
   rows = [],
   importBatches = [],
+  sourceConnections = [],
   metricDefinitions = [],
   registryComplete = true,
   assessedAt = new Date().toISOString()
 } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("Dataset evidence rows must be an array.");
   if (!Array.isArray(importBatches)) throw new TypeError("Dataset import batches must be an array.");
+  if (!Array.isArray(sourceConnections)) throw new TypeError("Dataset source connections must be an array.");
   if (!Array.isArray(metricDefinitions)) throw new TypeError("Metric definitions must be an array.");
   if (typeof registryComplete !== "boolean") throw new TypeError("registryComplete must be a boolean.");
 
@@ -196,6 +198,85 @@ export function buildDatasetEvidenceProfile({
     + importRecordCounts.linked_to_unknown;
   const unresolvedImportBatches = importStatusCounts.pending + importStatusCounts.failed
     + importStatusCounts.cancelled + importStatusCounts.unknown;
+  const sourceConnectionById = new Map();
+  const sourceConnectionIntegrity = { missing_source_connection_id: 0, duplicate_source_connection_id_groups: 0 };
+  const sourceConnectionStatuses = { pending: 0, connected: 0, syncing: 0, paused: 0, error: 0, revoked: 0, unknown: 0 };
+  const sourcePermissionStatuses = { pending_review: 0, authorized: 0, restricted: 0, revoked: 0, expired: 0, unknown: 0, missing: 0 };
+  const sourceConnectionPermissionAttestationInvalid = new Set();
+  for (const source of sourceConnections) {
+    const id = String(source?.source_connection_id || "").trim();
+    const connectionStatus = String(source?.connection_status || "").trim().toLowerCase();
+    const permissionStatus = String(source?.permission_status || "").trim().toLowerCase();
+    if (!id) {
+      sourceConnectionIntegrity.missing_source_connection_id++;
+      sourceConnectionStatuses.unknown++;
+      sourcePermissionStatuses.missing++;
+      continue;
+    }
+    if (sourceConnectionById.has(id)) {
+      if (sourceConnectionById.get(id) !== "__duplicate__") {
+        const first = sourceConnectionById.get(id);
+        const firstStatus = String(first?.connection_status || "").trim().toLowerCase();
+        const firstPermission = String(first?.permission_status || "").trim().toLowerCase();
+        sourceConnectionStatuses[Object.prototype.hasOwnProperty.call(sourceConnectionStatuses, firstStatus) ? firstStatus : "unknown"]--;
+        sourcePermissionStatuses[Object.prototype.hasOwnProperty.call(sourcePermissionStatuses, firstPermission) ? firstPermission : "unknown"]--;
+        sourceConnectionStatuses.unknown += 2;
+        sourcePermissionStatuses.unknown += 2;
+        sourceConnectionIntegrity.duplicate_source_connection_id_groups++;
+        sourceConnectionById.set(id, "__duplicate__");
+      } else {
+        sourceConnectionStatuses.unknown++;
+        sourcePermissionStatuses.unknown++;
+      }
+      continue;
+    }
+    sourceConnectionById.set(id, source);
+    sourceConnectionStatuses[Object.prototype.hasOwnProperty.call(sourceConnectionStatuses, connectionStatus) ? connectionStatus : "unknown"]++;
+    sourcePermissionStatuses[Object.prototype.hasOwnProperty.call(sourcePermissionStatuses, permissionStatus)
+      ? permissionStatus : permissionStatus ? "unknown" : "missing"]++;
+    if (permissionStatus === "authorized") {
+      const reviewedAt = Date.parse(source?.permission_reviewed_at || "");
+      if (!Number.isFinite(reviewedAt)) sourceConnectionPermissionAttestationInvalid.add(id);
+    }
+  }
+  const sourceRecordLinkage = {
+    records_with_source_connection: 0,
+    records_missing_source_connection: 0,
+    records_linked_to_non_authorized_permission: 0,
+    records_linked_to_revoked_connection: 0,
+    records_linked_to_error_connection: 0,
+    records_linked_to_invalid_permission_attestation: 0
+  };
+  for (const row of rows) {
+    const id = String(row?.source_connection_id || "").trim();
+    if (!id) continue;
+    sourceRecordLinkage.records_with_source_connection++;
+    const source = sourceConnectionById.get(id);
+    if (!source || source === "__duplicate__") {
+      sourceRecordLinkage.records_missing_source_connection++;
+      sourceRecordLinkage.records_linked_to_non_authorized_permission++;
+      continue;
+    }
+    const connectionStatus = String(source.connection_status || "").trim().toLowerCase();
+    const permissionStatus = String(source.permission_status || "").trim().toLowerCase();
+    if (permissionStatus !== "authorized") sourceRecordLinkage.records_linked_to_non_authorized_permission++;
+    if (connectionStatus === "revoked") sourceRecordLinkage.records_linked_to_revoked_connection++;
+    if (connectionStatus === "error") sourceRecordLinkage.records_linked_to_error_connection++;
+    if (sourceConnectionPermissionAttestationInvalid.has(id)) {
+      sourceRecordLinkage.records_linked_to_invalid_permission_attestation++;
+    }
+  }
+  const sourceConnectionSummary = {
+    source_connection_count: sourceConnections.length,
+    connection_statuses: sourceConnectionStatuses,
+    permission_statuses: sourcePermissionStatuses,
+    registry_integrity: sourceConnectionIntegrity,
+    record_linkage: sourceRecordLinkage,
+    complete: sourceConnectionIntegrity.missing_source_connection_id === 0
+      && sourceConnectionIntegrity.duplicate_source_connection_id_groups === 0
+      && sourceRecordLinkage.records_missing_source_connection === 0
+      && sourceRecordLinkage.records_linked_to_invalid_permission_attestation === 0
+  };
   const importReconciliation = {
     import_batch_count: importBatches.length,
     statuses: importStatusCounts,
@@ -284,6 +365,10 @@ export function buildDatasetEvidenceProfile({
     || missingRightsStatusRows > 0
     || missingPermittedUseRows > 0
     || invalidPermittedUseRows > 0
+    || !sourceConnectionSummary.complete
+    || sourceRecordLinkage.records_linked_to_non_authorized_permission > 0
+    || sourceRecordLinkage.records_linked_to_revoked_connection > 0
+    || sourceRecordLinkage.records_linked_to_error_connection > 0
     || duplicateRecordIds > 0
     || duplicateFingerprints > 0
   ));
@@ -298,6 +383,7 @@ export function buildDatasetEvidenceProfile({
     coverage,
     fully_described_records: fullyDescribedRecords,
     import_reconciliation: importReconciliation,
+    source_connection_summary: sourceConnectionSummary,
     rights_summary: {
       status_counts: { ...rightsStatusCounts },
       permitted_use_labels: Array.from(permittedUseCounts.values())
@@ -318,6 +404,12 @@ export function buildDatasetEvidenceProfile({
       missing_rights_status_rows: missingRightsStatusRows,
       missing_permitted_use_rows: missingPermittedUseRows,
       invalid_permitted_use_rows: invalidPermittedUseRows,
+      records_with_source_connection: sourceRecordLinkage.records_with_source_connection,
+      records_missing_source_connection: sourceRecordLinkage.records_missing_source_connection,
+      records_linked_to_non_authorized_permission: sourceRecordLinkage.records_linked_to_non_authorized_permission,
+      records_linked_to_revoked_connection: sourceRecordLinkage.records_linked_to_revoked_connection,
+      records_linked_to_error_connection: sourceRecordLinkage.records_linked_to_error_connection,
+      records_linked_to_invalid_permission_attestation: sourceRecordLinkage.records_linked_to_invalid_permission_attestation,
       synthetic_demo_rows: syntheticRows,
       raw_content_retained_rows: rawContentRetainedRows,
       invalid_sample_size_rows: invalidSampleSizeRows,
