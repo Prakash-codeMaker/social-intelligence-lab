@@ -332,3 +332,5 @@ tr.ag-command-match td{animation:ag-command-pulse 1.4s ease-out}
 .ag-ei-selection button{margin-left:auto;padding:5px 8px;border:1px solid var(--ag-line,#dfe5dc);border-radius:7px;background:#fff;color:var(--ag-link,#456c8b);font-size:9px;font-weight:750;cursor:pointer}
 .ag-ei-direction{display:inline-block;margin:5px 5px 0 0;padding:3px 6px;border-radius:5px;background:#f0f4f1;color:#51665a;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
 @media(prefers-reduced-motion:reduce){.ag-eg-node,.ag-ei-item{transition:none}}
+
+.ag-eg-status.status-selected{color:var(--ag-text,#344339);background:#f2f5f2;border-color:var(--ag-line,#dfe5dc)}
