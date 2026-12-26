@@ -270,6 +270,7 @@ function findingGraphWithExactSeries() {
   ]);
   const graph = makeGraph({
     nodes: [
+      { id: "dataset:1", type: "dataset", object_id: "dataset-1", label: "Dataset 1", status: "recorded" },
       { id: "import:1", anchor: "a-import", type: "import_batch", label: "Import batch 1", status: "recorded" },
       { id: "observation:1", anchor: "a-observation", type: "observation_group", label: "Observation group 1", status: "recorded", record_count: 2 },
       { id: "series:reach", anchor: "a-reach", type: "metric_series", label: "Reach · Instagram", status: "recorded", series_key: seriesKey, record_count: 2 },
@@ -294,7 +295,8 @@ test("finding evidence detail shows only observations matching exact linked seri
       row,
       evidenceRow({ record_id: "record-0002", metric_value: 1400 }),
       evidenceRow({ record_id: "record-0003", metric_key: "impressions", metric_unit: "views" }),
-      evidenceRow({ record_id: "foreign-0001", org_id: "org-2", workspace_id: "workspace-2" })
+      evidenceRow({ record_id: "foreign-0001", org_id: "org-2", workspace_id: "workspace-2" }),
+      evidenceRow({ record_id: "wrong-dataset", dataset_id: "dataset-2" })
     ]
   });
   assert.equal(detail.status, "exact");
