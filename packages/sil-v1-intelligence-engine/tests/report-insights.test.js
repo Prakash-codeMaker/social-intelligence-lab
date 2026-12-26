@@ -242,3 +242,100 @@ test("requested report window validates both dates and chronological order", () 
     expectedPeriodStart: "2026-12-31", expectedPeriodEnd: "2026-12-01"
   }), /cannot precede/i);
 });
+
+
+function normalizedMonthlyRow(overrides = {}) {
+  return {
+    record_id: "record-1",
+    platform: "Instagram",
+    entity_type: "brand",
+    entity_key: "brand-1",
+    entity_name: "Acme",
+    metric_key: "post_views",
+    metric_value: 100,
+    metric_unit: "views",
+    data_scope: "customer_export",
+    collection_method: "native_analytics_export",
+    period_start: "2026-11-01",
+    period_end: "2026-11-30",
+    ...overrides
+  };
+}
+
+test("derives monthly movements from normalized rows when no month buckets are supplied", () => {
+  const insights = buildReportInsights({
+    rows: [
+      normalizedMonthlyRow({ record_id: "nov", metric_value: 100 }),
+      normalizedMonthlyRow({
+        record_id: "dec",
+        metric_value: 150,
+        period_start: "2026-12-01",
+        period_end: "2026-12-07"
+      })
+    ],
+    metricDefinitions,
+    expectedPeriodStart: "2026-11-01",
+    expectedPeriodEnd: "2026-12-31"
+  });
+
+  assert.equal(insights.movements.length, 1);
+  assert.equal(insights.movements[0].platform, "Instagram");
+  assert.equal(insights.movements[0].metricKey, "post_views");
+  assert.equal(insights.movements[0].entityKey, "brand-1");
+  assert.equal(insights.movements[0].firstMonth, "2026-11");
+  assert.equal(insights.movements[0].latestMonth, "2026-12");
+  assert.equal(insights.movements[0].startMean, 100);
+  assert.equal(insights.movements[0].latestMean, 150);
+  assert.equal(insights.movements[0].delta, 50);
+  assert.equal(insights.movements[0].percentChange, 50);
+});
+
+test("keeps derived movement series separate by entity and platform", () => {
+  const insights = buildReportInsights({
+    rows: [
+      normalizedMonthlyRow({ record_id: "a-nov", metric_value: 10 }),
+      normalizedMonthlyRow({ record_id: "a-dec", metric_value: 20, period_start: "2026-12-01" }),
+      normalizedMonthlyRow({ record_id: "b-nov", entity_key: "brand-2", entity_name: "Beta", metric_value: 30 }),
+      normalizedMonthlyRow({ record_id: "b-dec", entity_key: "brand-2", entity_name: "Beta", metric_value: 60, period_start: "2026-12-01" }),
+      normalizedMonthlyRow({ record_id: "tiktok-nov", platform: "TikTok", metric_value: 5 }),
+      normalizedMonthlyRow({ record_id: "tiktok-dec", platform: "TikTok", metric_value: 10, period_start: "2026-12-01" })
+    ],
+    metricDefinitions
+  });
+
+  assert.equal(insights.movements.length, 3);
+  assert.equal(insights.movements.find(item => item.entityKey === "brand-2").latestMean, 60);
+  assert.equal(insights.movements.find(item => item.platform === "TikTok").latestMean, 10);
+});
+
+test("explicit month buckets remain authoritative over derived row buckets", () => {
+  const insights = buildReportInsights({
+    rows: [
+      normalizedMonthlyRow({ metric_value: 100 }),
+      normalizedMonthlyRow({ metric_value: 150, period_start: "2026-12-01" })
+    ],
+    monthBuckets: [
+      { ...months[0], month: "2026-11", sum: 10, count: 1 },
+      { ...months[1], month: "2026-12", sum: 20, count: 1 }
+    ],
+    metricDefinitions
+  });
+
+  assert.equal(insights.movements.length, 1);
+  assert.equal(insights.movements[0].startMean, 10);
+  assert.equal(insights.movements[0].latestMean, 20);
+});
+
+test("invalid dates and non-numeric values do not create derived monthly movements", () => {
+  const insights = buildReportInsights({
+    rows: [
+      normalizedMonthlyRow({ record_id: "bad-date-a", period_start: "not-a-date", metric_value: 10 }),
+      normalizedMonthlyRow({ record_id: "bad-date-b", period_start: "also-invalid", metric_value: 20 }),
+      normalizedMonthlyRow({ record_id: "bad-value-a", period_start: "2026-11-01", metric_value: "not numeric" }),
+      normalizedMonthlyRow({ record_id: "bad-value-b", period_start: "2026-12-01", metric_value: "" })
+    ],
+    metricDefinitions
+  });
+
+  assert.deepEqual(insights.movements, []);
+});
