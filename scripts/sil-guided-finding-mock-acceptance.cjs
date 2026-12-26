@@ -570,7 +570,7 @@ async function main() {
     });
     assert.equal(await versionDetails.count(), 2,
       "The graph must include both historical report-version nodes.");
-    const oldVersionNode = graph.locator('details.ag-eg-node').filter({ hasText: "Report version v1" });
+    const oldVersionNode = graph.locator('details.ag-eg-node:has([data-action="investigate-evidence-node"][data-node-id="version:sil-mock-version-1"])');
     assert.equal(await oldVersionNode.count(), 1,
       "The graph must expose the first historical version as a distinct node.");
     await oldVersionNode.locator("summary").click();
