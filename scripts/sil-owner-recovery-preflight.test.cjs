@@ -29,6 +29,10 @@ function validCase() {
     adminSession: {
       authenticated: true,
       role: "admin",
+      projectId: RECOVERY_SCOPE.projectId,
+      branchId: RECOVERY_SCOPE.branchId,
+      emailVerified: true,
+      banned: false,
       userId: "separate-neon-auth-admin"
     },
     approval: {
@@ -122,4 +126,19 @@ test("requires the evidence to be verified by the independent approver", () => {
   input.evidence[1].verifiedBy = input.approval.requestedBy;
   const result = evaluateOwnerRecovery(input);
   assert.ok(result.blockers.includes("evidence_verifier_must_match_approver"));
+});
+
+
+test("rejects an administrator session from another branch", () => {
+  const input = validCase();
+  input.adminSession.branchId = "br-production";
+  const result = evaluateOwnerRecovery(input);
+  assert.ok(result.blockers.includes("separate_authenticated_neon_auth_admin_required"));
+});
+
+test("rejects an unverified or banned recovery administrator account", () => {
+  const input = validCase();
+  input.adminSession.emailVerified = false;
+  const result = evaluateOwnerRecovery(input);
+  assert.ok(result.blockers.includes("separate_authenticated_neon_auth_admin_required"));
 });
