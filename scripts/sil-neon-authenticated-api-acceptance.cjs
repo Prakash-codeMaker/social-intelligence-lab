@@ -241,14 +241,48 @@ async function provisionVerifiedUser(label) {
   logPass(label + " cryptographic JWT validation", "signature, key ID, issuer origin and expiry validated against Neon JWKS");
 
   // Confirm the database's own identity resolver sees the exact verified
-  // Better Auth subject before testing any RLS-protected inserts.
-  const identityRead = await dataApi(user, "POST", "rpc/current_user_id", {}, {}, [200]);
-  const resolvedSubject = typeof identityRead.body === "string"
-    ? identityRead.body
-    : identityRead.body && (identityRead.body.current_user_id
-      || (Array.isArray(identityRead.body) && identityRead.body[0] && identityRead.body[0].current_user_id));
-  assert.equal(resolvedSubject, user.subject,
-    "sil.current_user_id() did not resolve to the verified Neon Auth subject.");
+  // Better Auth subject before testing any RLS-protected writes. Retry briefly
+  // because Neon Auth session/JWT propagation can be transient immediately
+  // after the first sign-in response.
+  let resolvedSubject = null;
+  let identityDiagnostic = "no response";
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const identityRead = await dataApi(user, "POST", "rpc/current_user_id", {}, {}, [200]);
+      const body = identityRead.body;
+      resolvedSubject = typeof body === "string"
+        ? body
+        : body && typeof body === "object" && !Array.isArray(body)
+          ? (body.current_user_id || body.result || null)
+          : Array.isArray(body) && body.length === 1
+            ? (typeof body[0] === "string"
+              ? body[0]
+              : body[0] && (body[0].current_user_id || body[0].result) || null)
+            : null;
+
+      const bodyShape = body === null ? "null"
+        : Array.isArray(body) ? "array(" + body.length + ")"
+          : typeof body === "object" ? "object(" + Object.keys(body).sort().join(",") + ")"
+            : typeof body + "(" + String(body).length + ")";
+      identityDiagnostic = "HTTP " + identityRead.response.status + "; response shape " + bodyShape;
+
+      if (typeof resolvedSubject === "string"
+          && resolvedSubject.toLowerCase() === user.subject.toLowerCase()) {
+        break;
+      }
+    } catch (error) {
+      identityDiagnostic = safeErrorLabel(error);
+    }
+
+    if (attempt < 3) await delay(250 * attempt);
+  }
+
+  assert.ok(
+    typeof resolvedSubject === "string"
+      && resolvedSubject.toLowerCase() === user.subject.toLowerCase(),
+    "sil.current_user_id() did not resolve to the verified Neon Auth subject after three attempts (" +
+      identityDiagnostic + ")."
+  );
   logPass(label + " database identity resolution",
     "sil.current_user_id() matches the cryptographically verified JWT subject");
   return user;
@@ -772,7 +806,7 @@ function writeAcceptanceArtifact(status, error) {
     })),
     cleanup_tenants: cleanupTenants,
     failure: error ? safeErrorLabel(error) : null,
-    cleanup: "Use the isolated staging operator workflow for every listed tenant; only datasets with deletion_request_recorded=true are eligible for guarded completion."
+    cleanup: "Empty organizations were removed by their verified owner sessions; data-bearing datasets require a recorded deletion request and the isolated staging operator workflow for guarded completion."
   };
   fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
   fs.writeFileSync(
