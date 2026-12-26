@@ -307,6 +307,16 @@ async function createTenant(user, label) {
   return { org, workspace };
 }
 async function runDataApiJourney(userA, userB) {
+  const orgOwnerCheck = await dataApi(userA, "POST", "rpc/_ci_org_insert_diagnostic", {}, {
+    p_owner_subject: userA.subject
+  });
+  assert.ok(orgOwnerCheck.body && orgOwnerCheck.body.provided_owner_subject_matches === true,
+    "Organization owner_subject does not match the Postgres JWT subject.");
+  assert.equal(orgOwnerCheck.body.policy_predicate_passes, true,
+    "The organization INSERT RLS policy predicate evaluates false for the signed JWT.");
+  assert.equal(orgOwnerCheck.body.authenticated_insert_privilege, true,
+    "The authenticated database role lacks INSERT privilege on sil.organizations.");
+  logPass("Organization INSERT RLS predicate", "request owner_subject exactly matches SIL current_user_id()");
   const { org, workspace } = await createTenant(userA, "A");
   const client = await insert(userA, "clients", {
     org_id: org.org_id,
