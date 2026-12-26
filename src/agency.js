@@ -2971,7 +2971,6 @@ function refreshEvidenceInvestigation(selectedNodeId="") {
   const node=selected?current.graph.nodes.find(item=>item.id===selected):null;
   if(selected&&!node){toast("That graph node is not available in the current report snapshot.",true);return;}
   current.selectedNodeId=node?.id||"";
-  if(current.reviewFindingNodeId&&current.reviewFindingNodeId!==current.selectedNodeId)current.reviewFindingNodeId="";
   const analysis=buildEvidenceImpactAnalysis({
     graph:current.graph,
     diff:current.diff,
