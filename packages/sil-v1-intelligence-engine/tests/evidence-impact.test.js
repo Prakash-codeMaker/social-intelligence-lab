@@ -186,3 +186,31 @@ test("unknown lineage propagates to every downstream dependent node", () => {
   assert.equal(analysis.items.find(item => item.node_id === "series:reach").certainty, "unknown");
   assert.equal(analysis.items.find(item => item.node_id === "finding:1").certainty, "unknown");
 });
+
+test("selecting a finding traces both supporting evidence and downstream decisions", () => {
+  const analysis = buildEvidenceImpactAnalysis({ graph: makeGraph(), selectedNodeId: "finding:1" });
+  const byId = new Map(analysis.items.map(item => [item.node_id, item]));
+  assert.equal(byId.get("finding:1").certainty, "exact");
+  assert.equal(byId.get("series:reach").trace_direction, "upstream");
+  assert.equal(byId.get("observation:1").trace_direction, "upstream");
+  assert.equal(byId.get("review:1").trace_direction, "downstream");
+  assert.equal(byId.get("version:1").trace_direction, "downstream");
+  assert.equal(byId.get("growth:1").trace_direction, "downstream");
+});
+
+test("selecting an import traces downstream evidence without inventing inbound links", () => {
+  const analysis = buildEvidenceImpactAnalysis({ graph: makeGraph(), selectedNodeId: "import:1" });
+  const byId = new Map(analysis.items.map(item => [item.node_id, item]));
+  assert.equal(byId.get("import:1").certainty, "exact");
+  assert.equal(byId.get("observation:1").trace_direction, "downstream");
+  assert.equal(byId.get("finding:1").trace_direction, "downstream");
+  assert.equal(byId.has("review:1"), false);
+});
+
+test("bidirectional investigation terminates safely when the graph contains a cycle", () => {
+  const graph = makeGraph();
+  graph.edges.push({ from: "finding:1", to: "series:reach", type: "test_cycle", status: "linked" });
+  const analysis = buildEvidenceImpactAnalysis({ graph, selectedNodeId: "finding:1" });
+  assert.ok(analysis.items.length < 20);
+  assert.equal(analysis.items.find(item => item.node_id === "finding:1").certainty, "exact");
+});
