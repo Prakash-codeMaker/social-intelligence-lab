@@ -196,6 +196,9 @@ test("selecting a finding traces both supporting evidence and downstream decisio
   assert.equal(byId.get("review:1").trace_direction, "downstream");
   assert.equal(byId.get("version:1").trace_direction, "downstream");
   assert.equal(byId.get("growth:1").trace_direction, "downstream");
+  assert.equal(analysis.mode, "selected_node");
+  assert.ok(analysis.related_node_ids.includes("series:reach"));
+  assert.ok(analysis.related_node_ids.includes("review:1"));
 });
 
 test("selecting an import traces downstream evidence without inventing inbound links", () => {
