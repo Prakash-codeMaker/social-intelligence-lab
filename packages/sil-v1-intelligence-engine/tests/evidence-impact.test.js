@@ -219,3 +219,16 @@ test("bidirectional investigation terminates safely when the graph contains a cy
   assert.ok(analysis.items.length < 20);
   assert.equal(analysis.items.find(item => item.node_id === "finding:1").certainty, "exact");
 });
+
+test("an isolated selected node is not mislabeled as an affected dependency", () => {
+  const graph = makeGraph({
+    nodes: [{ id: "source:solo", anchor: "a-solo", type: "source_context", label: "Unconnected source", status: "recorded" }],
+    edges: []
+  });
+  const analysis = buildEvidenceImpactAnalysis({ graph, selectedNodeId: "source:solo" });
+  assert.equal(analysis.status, "selected");
+  assert.equal(analysis.items.length, 1);
+  assert.equal(analysis.items[0].status, "selected");
+  assert.equal(analysis.items[0].trace_direction, "selected");
+  assert.equal(analysis.summary.affected_items, 0);
+});
