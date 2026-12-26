@@ -38,7 +38,7 @@ function logPass(name, detail) {
 }
 function safeErrorLabel(error) {
   const status = error && error.status ? " (HTTP " + error.status + ")" : "";
-  return String(error && error.message || "unknown error").split(/[\r\n]/)[0].slice(0, 180) + status;
+  return String(error && error.message || "unknown error").split(/[\r\n]/)[0].slice(0, 420) + status;
 }
 function randomPassword() {
   return crypto.randomBytes(32).toString("base64url") + "A9!";
@@ -337,11 +337,15 @@ async function ensureDatasetDeletionRequest(tenant) {
       "workspace_id=" + request.workspace_id,
       "client_id=" + expected.clientId
     ].join("; ");
+    error.message = safeErrorLabel(error) + "; verified pre-write linkage: " + diagnostic;
     tenant.deletionRequestError = {
       code: error && error.responseBody && error.responseBody.code || error.code || null,
-      message: safeErrorLabel(error)
+      message: safeErrorLabel(error),
+      dataset_id: request.target_id,
+      org_id: request.org_id,
+      workspace_id: request.workspace_id,
+      client_id: expected.clientId
     };
-    error.message = safeErrorLabel(error) + "; verified pre-write linkage: " + diagnostic;
     throw error;
   }
 }
@@ -671,6 +675,8 @@ function writeAcceptanceArtifact(status, error) {
     client_id: tenant.clientId,
     dataset_id: tenant.datasetId,
     auth_subject: tenant.user.subject,
+    auth_email: tenant.user.email,
+    mailbox_provider: tenant.user.mailbox.provider,
     deletion_request_recorded: tenant.deletionRequestRecorded,
     deletion_request_error: tenant.deletionRequestError
   }));
