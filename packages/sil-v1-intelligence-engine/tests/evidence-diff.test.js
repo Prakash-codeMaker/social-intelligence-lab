@@ -61,7 +61,8 @@ test("builds a compact evidence summary without copying entity names or metric v
 test("compares observation counts, reporting windows, dimensions and series without guessing", () => {
   const oldSummary = summary([base]);
   const newSummary = summary([
-    { ...base, platform: "TikTok", metric_key: "video_views", metric_unit: "views", period_start: "2026-11-01", period_end: "2026-11-30" }
+    { ...base, platform: "TikTok", metric_key: "video_views", metric_unit: "views", period_start: "2026-11-01", period_end: "2026-11-30" },
+    { ...base, platform: "TikTok", entity_key: "brand-b", entity_name: "Second Brand", metric_key: "video_views", metric_unit: "views", period_start: "2026-11-01", period_end: "2026-11-30" }
   ], { manifestSha256: "manifest-b", importDiagnostics: { import_registry_sha256: "registry-b", total_import_batches: 2, completed_import_batches: 2 } });
   const diff = buildEvidenceVersionDiff({
     version_number: 1, manifest_sha256: "manifest-a", review_snapshot_sha256: "review-a", review_event_id: "event-a", evidence_summary: oldSummary
