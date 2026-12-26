@@ -2922,6 +2922,11 @@ function refreshEvidenceInvestigation(selectedNodeId="") {
   const current=state.evidenceInvestigation;
   if(!current){toast("Open a report review or version history before investigating a graph node.",true);return;}
   const active=captureWorkspaceContext();
+  if(!state.reports.some(report=>String(report.report_id)===String(current.reportId))){
+    state.evidenceInvestigation=null;
+    toast("This report is no longer available in the active workspace. Reopen it before continuing.",true);
+    return;
+  }
   if(active.orgId!==current.orgId||active.workspaceId!==current.workspaceId||active.userId!==current.userId){
     state.evidenceInvestigation=null;
     toast("The active workspace changed. Reopen the report before continuing this investigation.",true);
@@ -2941,7 +2946,7 @@ function refreshEvidenceInvestigation(selectedNodeId="") {
   const graphMount=$("silEvidenceGraphMount");
   if(!impactMount||!graphMount){toast("Reopen the current report panel to refresh the investigation.",true);return;}
   impactMount.innerHTML=renderEvidenceImpactHtml(analysis,current.selectedNodeId,node?.label||"");
-  const relatedIds=analysis.items.map(item=>item.node_id).filter(Boolean);
+  const relatedIds=Array.isArray(analysis.related_node_ids)?analysis.related_node_ids:analysis.items.map(item=>item.node_id).filter(Boolean);
   graphMount.innerHTML=renderEvidenceGraphHtml(current.graph,current.selectedNodeId,relatedIds);
   if(node?.anchor){
     const selectedElement=document.getElementById(node.anchor);
