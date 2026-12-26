@@ -185,14 +185,14 @@ export function buildEvidenceImpactAnalysis({
     }
   }
 
-  if (diff && diff.available === false) {
+  if (!asText(selectedNodeId) && diff && diff.available === false) {
     addUnknown(makeUnknown(
       "unknown:historical-diff",
       "Historical impact cannot be reconstructed",
       asText(diff.reason) || "The version diff is unavailable for this report history.",
       "Use the recorded hashes and current graph for review; do not infer missing historical observations."
     ));
-  } else if (diff?.available === true && Array.isArray(diff.changes)) {
+  } else if (!asText(selectedNodeId) && diff?.available === true && Array.isArray(diff.changes)) {
     for (const change of diff.changes) {
       const key = asText(change?.key);
       if (!key) continue;
@@ -273,14 +273,17 @@ export function buildEvidenceImpactAnalysis({
     }
   }
 
-  // Current-state review signals are included even when no prior version exists.
-  for (const node of nodes) {
-    if (node.status === "stale") {
-      addSeed(node, "stale_binding",
-        "The Evidence Graph marks this object stale against the current dataset snapshot.");
-    } else if (nodeIsUnknown(node)) {
-      addSeed(node, "unknown",
-        "The Evidence Graph records missing, unlinked, aggregated or incomplete lineage for this object.");
+  // Global current-state review signals belong to the overview mode. A selected-node
+  // investigation stays focused on that node and only follows its recorded neighbors.
+  if (!asText(selectedNodeId)) {
+    for (const node of nodes) {
+      if (node.status === "stale") {
+        addSeed(node, "stale_binding",
+          "The Evidence Graph marks this object stale against the current dataset snapshot.");
+      } else if (nodeIsUnknown(node)) {
+        addSeed(node, "unknown",
+          "The Evidence Graph records missing, unlinked, aggregated or incomplete lineage for this object.");
+      }
     }
   }
 
@@ -407,11 +410,14 @@ export function buildEvidenceImpactAnalysis({
   const hasUnknown = summary.unknown_items > 0 || summary.traversal_truncated;
   const status = hasAction ? "action_required" :
     hasUnknown ? "unknown" :
-      diff?.available === true ? (diff.changed ? "unknown" : "clear") : "not_assessed";
+      asText(selectedNodeId) ? "clear" :
+        diff?.available === true ? (diff.changed ? "unknown" : "clear") : "not_assessed";
 
   return {
     schema: "sil/evidence-impact/v1",
     report_id: asText(graph.report_id),
+    mode: asText(selectedNodeId) ? "selected_node" : "report_overview",
+    selected_node_id: asText(selectedNodeId) || null,
     status,
     items: visible,
     summary
