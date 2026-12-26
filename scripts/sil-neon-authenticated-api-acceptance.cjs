@@ -232,6 +232,14 @@ async function provisionVerifiedUser(label) {
   if (account.id) assert.equal(account.id, verified.subject, "JWT subject does not match the newly registered Neon user.");
   const user = { label, email: mailbox.address, password, subject: verified.subject, jwt, auth, mailbox, accountId: account.id || verified.subject };
   users.push(user);
+  const authContext = await dataApi(user, "POST", "rpc/_ci_neon_auth_context", {}, {});
+  assert.ok(authContext.body && typeof authContext.body === "object",
+    "The staging JWT diagnostic did not return an auth context.");
+  assert.equal(String(authContext.body.auth_user_id || ""), verified.subject,
+    "Postgres auth.user_id() does not resolve to the Neon-issued JWT subject.");
+  assert.equal(String(authContext.body.database_role || ""), "authenticated",
+    "Postgres did not execute the diagnostic as the authenticated database role.");
+  logPass(label + " Postgres JWT context", "auth.user_id() matches the signed Neon JWT subject; role=authenticated");
   logPass(label + " Neon email verification and sign-in", "real OTP delivery, verification, password sign-in and Neon-issued JWT");
   logPass(label + " cryptographic JWT validation", "signature, key ID, issuer origin and expiry validated against Neon JWKS");
   return user;
