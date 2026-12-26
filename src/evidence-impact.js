@@ -325,9 +325,9 @@ export function buildEvidenceImpactAnalysis({
 
     for (const edge of outbound.get(node.id) || []) {
       const edgeStatus = asText(edge.status);
-      const nextCertainty = current.certainty === "unknown" || ["missing", "partial"].includes(edgeStatus)
+      const nextCertainty = nodeCertainty === "unknown" || ["missing", "partial"].includes(edgeStatus)
         ? "unknown"
-        : current.certainty === "stale_binding" || edgeStatus === "stale"
+        : nodeCertainty === "stale_binding" || edgeStatus === "stale"
           ? "stale_binding" : "indirect";
       queue.push({
         nodeId: edge.to,
