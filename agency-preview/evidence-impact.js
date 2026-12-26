@@ -136,35 +136,45 @@ export function buildEvidenceImpactAnalysis({
   const edges = graph.edges.filter(edge => nodeMap.has(edge?.from) && nodeMap.has(edge?.to))
     .slice(0, MAX_VISITS);
   const outbound = new Map();
+  const inbound = new Map();
   for (const edge of edges) {
     if (!outbound.has(edge.from)) outbound.set(edge.from, []);
+    if (!inbound.has(edge.to)) inbound.set(edge.to, []);
     outbound.get(edge.from).push(edge);
+    inbound.get(edge.to).push(edge);
   }
-  for (const linked of outbound.values()) {
-    linked.sort((a, b) => a.to.localeCompare(b.to) || asText(a.type).localeCompare(asText(b.type)));
-  }
+  const edgeOrder = (a, b) =>
+    a.from.localeCompare(b.from) || a.to.localeCompare(b.to) ||
+    asText(a.type).localeCompare(asText(b.type));
+  for (const linked of outbound.values()) linked.sort(edgeOrder);
+  for (const linked of inbound.values()) linked.sort(edgeOrder);
 
   const items = new Map();
   const unknownItems = [];
   const seedQueue = [];
   const addUnknown = item => unknownItems.push(item);
-  const addSeed = (node, certainty, reason, changeKey = "", blocker = false) => {
+  const addSeed = (node, certainty, reason, changeKey = "", blocker = false, directions = ["out"]) => {
     if (!node || !nodeMap.has(node.id)) return;
-    seedQueue.push({
-      nodeId: node.id,
-      certainty,
-      reason,
-      changeKeys: changeKey ? [changeKey] : [],
-      blocker,
-      path: [node.id],
-      edgeTypes: []
-    });
+    for (const direction of directions) {
+      if (direction !== "in" && direction !== "out") continue;
+      seedQueue.push({
+        nodeId: node.id,
+        certainty,
+        reason,
+        changeKeys: changeKey ? [changeKey] : [],
+        blocker,
+        direction,
+        path: [node.id],
+        pathDirections: [],
+        edgeTypes: []
+      });
+    }
   };
 
   if (asText(selectedNodeId)) {
     const selected = nodeMap.get(asText(selectedNodeId));
     if (selected) {
-      addSeed(selected, "exact", "The analyst selected this exact Evidence Graph node.", "", false);
+      addSeed(selected, "exact", "The analyst selected this exact Evidence Graph node. Supporting evidence and downstream decisions are traced through recorded edges only.", "", false, ["in", "out"]);
     } else {
       addUnknown(makeUnknown(
         "unknown:selected-node",
@@ -275,11 +285,15 @@ export function buildEvidenceImpactAnalysis({
   }
 
   const queue = seedQueue;
+  const visited = new Set();
   let visits = 0;
   while (queue.length && visits < MAX_VISITS) {
     const current = queue.shift();
     const node = nodeMap.get(current.nodeId);
     if (!node) continue;
+    const visitKey = [current.nodeId, current.direction, current.certainty].join("|");
+    if (visited.has(visitKey)) continue;
+    visited.add(visitKey);
     visits += 1;
     const nodeCertainty = nodeIsUnknown(node) ? "unknown" :
       node.status === "stale" ? "stale_binding" : current.certainty;
@@ -309,6 +323,13 @@ export function buildEvidenceImpactAnalysis({
           ? "The missing relationship is resolved with exact source-backed lineage, or the limitation is explicitly documented."
           : "The analyst records that the current evidence still supports this object, or updates it through the normal workflow.",
       path: current.path.map(id => asText(nodeMap.get(id)?.label) || id),
+      path_directions: current.pathDirections.slice(0, 8),
+      path_display: current.path.map((id, index) => {
+        const label = asText(nodeMap.get(id)?.label) || id;
+        if (index === 0) return label;
+        return (current.pathDirections[index - 1] === "in" ? " ← " : " → ") + label;
+      }).join(""),
+      trace_direction: current.direction === "in" ? "upstream" : "downstream",
       source_change_keys: unique(current.changeKeys),
       edge_path: current.edgeTypes.slice(0, 8),
       has_uncertain_path: nodeCertainty === "unknown"
@@ -323,19 +344,25 @@ export function buildEvidenceImpactAnalysis({
       existing.has_uncertain_path = existing.has_uncertain_path || item.has_uncertain_path;
     }
 
-    for (const edge of outbound.get(node.id) || []) {
+    const adjacent = current.direction === "in"
+      ? inbound.get(node.id) || []
+      : outbound.get(node.id) || [];
+    for (const edge of adjacent) {
+      const nextNodeId = current.direction === "in" ? edge.from : edge.to;
       const edgeStatus = asText(edge.status);
       const nextCertainty = nodeCertainty === "unknown" || ["missing", "partial"].includes(edgeStatus)
         ? "unknown"
         : nodeCertainty === "stale_binding" || edgeStatus === "stale"
           ? "stale_binding" : "indirect";
       queue.push({
-        nodeId: edge.to,
+        nodeId: nextNodeId,
         certainty: nextCertainty,
         reason: current.reason || "Reached through recorded edge: " + asText(edge.type),
         changeKeys: current.changeKeys,
         blocker: current.blocker,
-        path: [...current.path, edge.to].slice(-8),
+        direction: current.direction,
+        path: [...current.path, nextNodeId].slice(-8),
+        pathDirections: [...current.pathDirections, current.direction].slice(-8),
         edgeTypes: [...current.edgeTypes, asText(edge.type)].slice(-8)
       });
     }
