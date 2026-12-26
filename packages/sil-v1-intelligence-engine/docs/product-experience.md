@@ -258,3 +258,16 @@ The authenticated analyst workflow and report version history may render a deter
 - The projection does not edit observations, comparison eligibility, audit events, approvals, Evidence Passport receipts, report delivery, permissions or staging recovery controls.
 
 The impact panel is an analyst worklist, not a legal, source-authenticity, statistical-equivalence or causal assessment. A clear result means only that no changed path was identified in the graph and versions currently available.
+
+ 
+## Interactive Evidence Investigation
+
+The authenticated analyst workflow supports a selected-node investigation mode on top of the report-scoped Evidence Graph and Evidence Impact analysis.
+
+- Analysts may select any visible graph node, including an import, observation group, metric series, finding, review, report version, growth action or outcome.
+- A selected node is an exact seed. The engine follows recorded incoming edges to show supporting lineage and recorded outgoing edges to show downstream decisions. Edge direction is preserved in the displayed path; reverse traversal does not create a new evidence relationship.
+- The selected node, its related paths and the Evidence Impact worklist update together. Unrelated graph nodes are visually de-emphasized, not deleted or hidden from the graph.
+- The analyst can clear the selection to return to the complete graph and the version-diff/current-state impact worklist.
+- The selected report, organization, workspace and signed-in user context are checked before applying a selection. A stale selection from another workspace or report is rejected.
+- Traversal remains deterministic and bounded; cycles are guarded by visited-state tracking. Exact/indirect/stale/unknown classification is retained, and incomplete lineage propagates as unknown.
+- The investigation is client-side and read-only. It does not fetch additional records, alter permissions, change report review state, rewrite history or trigger ingestion.
