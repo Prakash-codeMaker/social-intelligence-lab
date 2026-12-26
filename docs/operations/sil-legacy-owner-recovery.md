@@ -99,6 +99,10 @@ The expected structure is:
   "adminSession": {
     "authenticated": true,
     "role": "admin",
+    "projectId": "curly-cherry-67942393",
+    "branchId": "br-still-waterfall-biv3fw02",
+    "emailVerified": true,
+    "banned": false,
     "userId": "[separate Neon Auth admin user ID]"
   },
   "approval": {
