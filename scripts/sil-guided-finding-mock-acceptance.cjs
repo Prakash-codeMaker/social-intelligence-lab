@@ -396,9 +396,9 @@ async function main() {
     await reportRow.waitFor({ state: "visible", timeout: 15000 });
     await reportRow.locator('[data-action="open-client-workflow"]').click();
 
-    const graph = page.locator("#sil-eg-graph");
+    graph = page.locator("#sil-eg-graph");
     await graph.waitFor({ state: "visible", timeout: 30000 });
-    const findingDetails = graph.locator('details.ag-eg-node').filter({ has: page.locator('[data-action="investigate-evidence-node"][data-node-id^="finding:movement:"]') });
+    findingDetails = graph.locator('details.ag-eg-node').filter({ has: page.locator('[data-action="investigate-evidence-node"][data-node-id^="finding:movement:"]') });
     assert.equal(await findingDetails.count(), 1,
       "The interactive report workflow must produce a report_finding node from normalized monthly rows.");
     await findingDetails.locator("summary").click();
