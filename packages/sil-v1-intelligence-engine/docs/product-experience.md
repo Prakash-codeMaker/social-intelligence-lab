@@ -271,3 +271,17 @@ The authenticated analyst workflow supports a selected-node investigation mode o
 - The selected report, organization, workspace and signed-in user context are checked before applying a selection. A stale selection from another workspace or report is rejected.
 - Traversal remains deterministic and bounded; cycles are guarded by visited-state tracking. Exact/indirect/stale/unknown classification is retained, and incomplete lineage propagates as unknown.
 - The investigation is client-side and read-only. It does not fetch additional records, alter permissions, change report review state, rewrite history or trigger ingestion.
+
+ 
+## Guided Finding Investigation
+
+The authenticated analyst workflow provides a finding-scoped evidence detail view.
+
+- Selecting a report finding walks only recorded incoming Evidence Graph edges to exact metric-series nodes and their visible observation-group/source/import lineage.
+- Loaded report rows are matched against each supporting series using the same complete series key used by the Evidence Graph: platform, entity type/key/name, metric, unit, data scope, collection method, and complete start/end period.
+- Rows that match only a similar label, an overlapping period, or an aggregated series are not included as supporting observations.
+- The detail panel shows a bounded table of normalized values, periods, sample size, rights/permitted-use status, quality metadata, and short import/source identifiers. Raw source URLs, source-reference contents, license-reference contents, and connector credentials are excluded.
+- Partial graph paths, missing or aggregated lineage, row-count mismatch, and truncated report retrieval remain explicit limitations. The UI does not treat missing rows as evidence that a finding is unaffected.
+- The "Use this finding in analyst review" action opens or focuses the existing report-level Analyst review form. It does not create a new decision workflow or write an event on its own.
+- When the existing review is submitted, the backend flow recomputes the dataset snapshot and checks the selected finding context against the current report, workspace, user and snapshot. The append-only review event stores only the finding node/label, evidence status, series/observation counts and snapshot hash—not row-level values or source references.
+- All approval requirements, checklist acknowledgements, pending-deletion safeguards, workspace-context checks and Neon RLS enforcement remain unchanged.
