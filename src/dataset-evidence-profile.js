@@ -237,7 +237,9 @@ export function buildDatasetEvidenceProfile({
       ? permissionStatus : permissionStatus ? "unknown" : "missing"]++;
     if (permissionStatus === "authorized") {
       const reviewedAt = Date.parse(source?.permission_reviewed_at || "");
-      if (!Number.isFinite(reviewedAt)) sourceConnectionPermissionAttestationInvalid.add(id);
+      if (!Number.isFinite(reviewedAt) || !isValidPermittedUses(source?.permitted_uses)) {
+        sourceConnectionPermissionAttestationInvalid.add(id);
+      }
     }
   }
   const sourceRecordLinkage = {
@@ -247,7 +249,8 @@ export function buildDatasetEvidenceProfile({
     records_linked_to_revoked_connection: 0,
     records_linked_to_error_connection: 0,
     records_linked_to_unknown_connection_status: 0,
-    records_linked_to_invalid_permission_attestation: 0
+    records_linked_to_invalid_permission_attestation: 0,
+    records_with_use_scope_exceeding_source_connection: 0
   };
   for (const row of rows) {
     const id = String(row?.source_connection_id || "").trim();
@@ -269,6 +272,12 @@ export function buildDatasetEvidenceProfile({
     }
     if (sourceConnectionPermissionAttestationInvalid.has(id)) {
       sourceRecordLinkage.records_linked_to_invalid_permission_attestation++;
+    }
+    if (isValidPermittedUses(row?.permitted_uses) && isValidPermittedUses(source.permitted_uses)) {
+      const sourceUses = new Set(source.permitted_uses.map(use => use.trim().toLowerCase()));
+      if (row.permitted_uses.some(use => !sourceUses.has(use.trim().toLowerCase()))) {
+        sourceRecordLinkage.records_with_use_scope_exceeding_source_connection++;
+      }
     }
   }
   const sourceConnectionSummary = {
@@ -375,6 +384,7 @@ export function buildDatasetEvidenceProfile({
     || sourceRecordLinkage.records_linked_to_revoked_connection > 0
     || sourceRecordLinkage.records_linked_to_error_connection > 0
     || sourceRecordLinkage.records_linked_to_unknown_connection_status > 0
+    || sourceRecordLinkage.records_with_use_scope_exceeding_source_connection > 0
     || duplicateRecordIds > 0
     || duplicateFingerprints > 0
   ));
@@ -417,6 +427,7 @@ export function buildDatasetEvidenceProfile({
       records_linked_to_error_connection: sourceRecordLinkage.records_linked_to_error_connection,
       records_linked_to_unknown_connection_status: sourceRecordLinkage.records_linked_to_unknown_connection_status,
       records_linked_to_invalid_permission_attestation: sourceRecordLinkage.records_linked_to_invalid_permission_attestation,
+      records_with_use_scope_exceeding_source_connection: sourceRecordLinkage.records_with_use_scope_exceeding_source_connection,
       synthetic_demo_rows: syntheticRows,
       raw_content_retained_rows: rawContentRetainedRows,
       invalid_sample_size_rows: invalidSampleSizeRows,
