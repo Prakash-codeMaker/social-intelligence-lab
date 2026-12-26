@@ -20,7 +20,7 @@ const REQUIRED_EVIDENCE = Object.freeze([
 const MAX_EVIDENCE_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_ADMIN_SESSION_AGE_MS = 15 * 60 * 1000;
 const SECRET_KEY = /(password|secret|token|otp|jwt|cookie|credential|inbox.?key)/i;
-const SECRET_VALUE = /\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}|\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{8,}|(?:password|secret|access[_-]?token|refresh[_-]?token|api[_-]?key|otp|cookie)\\s*[:=]\\s*[^\\s,;]+/i;
+const SECRET_VALUE = /\bBearer\s+[A-Za-z0-9._~+/-]{12,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}|(?:password|secret|access[_-]?token|refresh[_-]?token|api[_-]?key|otp|cookie)\s*[:=]\s*[^\s,;]+/i;
 const CASE_REFERENCE = /^SIL-RECOVERY-[A-Z0-9][A-Z0-9-]{5,63}$/;
 const RFC3339_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
