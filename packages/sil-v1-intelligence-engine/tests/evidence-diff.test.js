@@ -4,7 +4,7 @@ import {
   buildReportVersionEvidenceSummary,
   buildEvidenceVersionDiff,
   REPORT_VERSION_EVIDENCE_SUMMARY_SCHEMA
-} from "../../../agency-preview/evidence-diff.js";
+} from "../../../src/evidence-diff.js";
 
 const base = {
   platform: "Instagram",
