@@ -4,7 +4,7 @@ const validSampleSize = value => {
   if (typeof value !== "number" && typeof value !== "string") return false;
   if (typeof value === "string" && !value.trim()) return false;
   const number = Number(value);
-  return Number.isFinite(number) && number > 0;
+  return Number.isSafeInteger(number) && number > 0;
 };
 
 export function buildReportInsights({

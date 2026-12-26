@@ -146,7 +146,7 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
   const entityTypes=new Set(["brand","product","creator","topic","campaign","content_group","audience_segment","other"]);
   const prepared=[],errors=[],seenFingerprints=new Set(),reviewRows=[],rejectedRows=[],metadataRows=[];
   let duplicateRowsInFile=0,missingSourceReference=0,missingSampleSize=0,defaultedObservedAt=0;
-  let longReportingPeriods=0,futureReportingPeriods=0,observationBeforePeriod=0,syntheticDemoRows=0;
+  let longReportingPeriods=0,futureReportingPeriods=0,observationBeforePeriod=0,observationAfterPeriod=0,syntheticDemoRows=0;
   const today=new Date().toISOString().slice(0,10);
   for(let i=0;i<rawRows.length;i++){
     const row=rawRows[i],line=rawRows.lineNumbers?.[i]??i+2;
@@ -203,7 +203,9 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
     const periodDays=(Date.parse(end+"T00:00:00Z")-Date.parse(start+"T00:00:00Z"))/86400000;
     if(periodDays>366)longReportingPeriods++;
     if(end>today)futureReportingPeriods++;
-    if(observedDate.toISOString().slice(0,10)<start)observationBeforePeriod++;
+    const observedDay=observedDate.toISOString().slice(0,10);
+    if(observedDay<start)observationBeforePeriod++;
+    if(observedDay>end)observationAfterPeriod++;
     const normalized={
       org_id:organization.org_id,workspace_id:workspace.workspace_id,dataset_id:dataset.dataset_id,
       client_id:dataset.client_id||null,import_id:null,source_connection_id:null,
@@ -258,13 +260,14 @@ export async function prepareCsvImport(csvText,dataset,{metrics=[],organization,
   if(longReportingPeriods)add("review","Long reporting periods detected",longReportingPeriods+" valid rows span more than 366 days. Confirm this is intentional.");
   if(futureReportingPeriods)add("review","Future reporting periods detected",futureReportingPeriods+" valid rows end after today's date. Check the selected reporting window.");
   if(observationBeforePeriod)add("review","Observation timestamps precede their period",observationBeforePeriod+" valid rows have observed_at earlier than period_start.");
+  if(observationAfterPeriod)add("review","Observation timestamps follow their period",observationAfterPeriod+" valid rows have observed_at later than period_end. Confirm the export timestamp has not been entered as the observation timestamp.");
   if(outlierLines.size)add("review","Potential numeric outliers detected",outlierLines.size+" rows fall outside a 1.5 x IQR range within a comparable metric group of at least eight rows. This is a review hint, not an automatic rejection.");
   if(errors.length)add("hold","Rows will be rejected",errors.length+" rows fail the required schema or value checks. The remaining valid rows can still be imported after review.");
   return {
     rawRows,prepared,errors,duplicateRowsInFile,rejectedRows,metadataRows,
     stats:{totalRows:rawRows.length,validUniqueRows:prepared.length,duplicateRowsInFile,rejectedRows:errors.length,
       missingSourceReference,missingSampleSize,defaultedObservedAt,longReportingPeriods,futureReportingPeriods,
-      observationBeforePeriod,potentialOutliers:outlierLines.size,syntheticDemoRows,unknownColumns,rawContentColumns,alerts,
+      observationBeforePeriod,observationAfterPeriod,potentialOutliers:outlierLines.size,syntheticDemoRows,unknownColumns,rawContentColumns,alerts,
       previewRows:reviewRows.slice(0,8).map(({line,record})=>({line,platform:record.platform,entity:record.entity_name,metric:record.metric_key,value:record.metric_value,unit:record.metric_unit,period:record.period_start+" to "+record.period_end,source:record.source_reference||"Not supplied"}))}
   };
 }

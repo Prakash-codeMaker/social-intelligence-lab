@@ -68,6 +68,27 @@ test("import validation reports the physical start line of a multiline record", 
 });
 
 
+test("import flags observation timestamps that fall outside the declared reporting period", async () => {
+  const csv = [
+    "platform,entity_name,metric_key,metric_value,metric_unit,period_start,period_end,data_scope,observed_at",
+    "instagram,Before,post_views,10,count,2026-12-01,2026-12-07,owned,2026-11-30T23:59:00Z",
+    "instagram,After,post_views,20,count,2026-12-01,2026-12-07,owned,2026-12-08T00:00:00Z",
+    "instagram,Inside,post_views,30,count,2026-12-01,2026-12-07,owned,2026-12-05T12:00:00Z"
+  ].join("\n");
+
+  const result = await prepareCsvImport(csv, dataset, { metrics, organization, workspace });
+  assert.equal(result.prepared.length, 3);
+  assert.equal(result.stats.observationBeforePeriod, 1);
+  assert.equal(result.stats.observationAfterPeriod, 1);
+  assert.ok(result.stats.alerts.some(alert =>
+    alert.title === "Observation timestamps follow their period" &&
+    alert.severity === "review"
+  ));
+  assert.equal(result.stats.alerts.some(alert =>
+    alert.title === "Observation timestamps precede their period"
+  ), true);
+});
+
 test("import rejects overlong fields instead of silently truncating scope or provenance", async () => {
   const headers = [
     "platform", "entity_name", "metric_key", "metric_value", "metric_unit",

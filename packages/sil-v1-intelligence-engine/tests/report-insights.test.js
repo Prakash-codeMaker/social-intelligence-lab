@@ -39,6 +39,23 @@ test("invalid sample sizes are separate from missing values", () => {
   assert.equal(insights.actions[0].priority, "review");
 });
 
+test("sample-size quality coverage accepts only positive safe whole numbers", () => {
+  const rows = [
+    { ...baseRow, record_id: "integer", sample_size: 120 },
+    { ...baseRow, record_id: "integer-string", sample_size: "45" },
+    { ...baseRow, record_id: "fraction", sample_size: 1.5 },
+    { ...baseRow, record_id: "fraction-string", sample_size: "2.25" },
+    { ...baseRow, record_id: "unsafe", sample_size: 9007199254740992 }
+  ];
+  const insights = buildReportInsights({ rows, metricDefinitions });
+  const sample = insights.fields.find(item => item.key === "sample_size");
+  assert.equal(sample.present, 2);
+  assert.equal(sample.invalid, 3);
+  assert.equal(sample.missing, 0);
+  assert.ok(insights.warnings.some(item => item.title === "Some sample-size values are invalid"));
+  assert.ok(insights.actions.some(item => item.title === "Some sample-size values are invalid"));
+});
+
 test("action plan links metadata gaps to concrete next steps", () => {
   const insights = buildReportInsights({ rows: [{ ...baseRow, rights_status: "", permitted_uses: [] }], metricDefinitions });
   const rightsAction = insights.actions.find(item => item.title === "Rights and permitted-use labels are incomplete");
