@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   parseCompetitorNames,
   buildCompetitorComparisons,
+  buildComparabilityMatrix,
   latestWorkflowReview,
   buildReviewSnapshotManifest,
   reviewStatusForSnapshot,
@@ -63,6 +64,141 @@ test("does not invent comparisons when there is no matched period", () => {
   assert.deepEqual(buildCompetitorComparisons({
     rows, primaryEntityName: "Client Brand", competitors: ["Competitor"]
   }), []);
+});
+
+test("comparability matrix reports every checked dimension for an exact matched pair", () => {
+  const rows = [
+    { ...base, entity_name: "Client Brand", metric_value: 120 },
+    { ...base, entity_name: "Rival One", metric_value: 100 }
+  ];
+  const matrix = buildComparabilityMatrix({
+    rows,
+    primaryEntityName: "Client Brand",
+    competitors: ["Rival One"],
+    metricDefinitions: [{ metric_key: "post_views", denominator: "Accounts reached" }],
+    requestedPeriod: { start: "2026-12-01", end: "2026-12-31" }
+  });
+  const pair = matrix.pairs[0];
+  assert.equal(matrix.schema, "sil/comparability-matrix/v1");
+  assert.equal(pair.status, "match");
+  assert.equal(pair.matched_series_count, 1);
+  assert.deepEqual(pair.reason_codes, []);
+  assert.deepEqual(pair.dimensions.map(item => item.status), Array(7).fill("match"));
+  assert.equal(pair.dimensions.find(item => item.key === "denominator").primaryValues[0], "Accounts reached");
+});
+
+test("comparability matrix reports all simultaneous mismatches and does not coerce dimensions", () => {
+  const rows = [
+    { ...base, entity_name: "Client Brand", metric_value: 120 },
+    {
+      ...base, entity_name: "Rival One", platform: "TikTok", metric_key: "link_clicks",
+      metric_unit: "clicks", data_scope: "public_estimate",
+      collection_method: "manual_estimate", period_start: "2026-12-08",
+      period_end: "2026-12-14", metric_value: 100
+    }
+  ];
+  const matrix = buildComparabilityMatrix({
+    rows,
+    primaryEntityName: "Client Brand",
+    competitors: ["Rival One"],
+    metricDefinitions: [
+      { metric_key: "post_views", denominator: "Accounts reached" },
+      { metric_key: "link_clicks", denominator: "Website sessions" }
+    ]
+  });
+  const pair = matrix.pairs[0];
+  assert.equal(pair.status, "blocked");
+  assert.equal(pair.matched_series_count, 0);
+  for (const code of [
+    "COMPARABILITY_PLATFORM_MISMATCH",
+    "COMPARABILITY_METRIC_MISMATCH",
+    "COMPARABILITY_UNIT_MISMATCH",
+    "COMPARABILITY_DATA_SCOPE_MISMATCH",
+    "COMPARABILITY_COLLECTION_METHOD_MISMATCH",
+    "COMPARABILITY_REPORTING_PERIOD_MISMATCH",
+    "COMPARABILITY_DENOMINATOR_MISMATCH",
+    "NO_EXACT_MATCHING_SERIES"
+  ]) assert.ok(pair.reason_codes.includes(code), code);
+  assert.match(pair.next_step, /do not normalize unlike metrics/i);
+});
+
+test("missing comparability metadata is never treated as a match", () => {
+  const rows = [
+    { ...base, entity_name: "Client Brand", metric_value: 120 },
+    {
+      ...base, entity_name: "Rival One", data_scope: "", collection_method: "",
+      period_start: "", metric_value: 100
+    }
+  ];
+  const matrix = buildComparabilityMatrix({
+    rows,
+    primaryEntityName: "Client Brand",
+    competitors: ["Rival One"],
+    metricDefinitions: [{ metric_key: "post_views" }]
+  });
+  const pair = matrix.pairs[0];
+  assert.equal(pair.status, "blocked");
+  for (const key of ["data_scope", "collection_method", "reporting_period", "denominator"]) {
+    assert.equal(pair.dimensions.find(item => item.key === key).status, "missing");
+    assert.ok(pair.reason_codes.includes("COMPARABILITY_" +
+      pair.dimensions.find(item => item.key === key).code + "_MISSING"));
+  }
+  assert.equal(pair.matched_series_count, 0);
+});
+
+test("comparability matrix distinguishes partial overlap from a full pair match", () => {
+  const rows = [
+    { ...base, entity_name: "Client Brand", metric_value: 120 },
+    { ...base, entity_name: "Client Brand", platform: "TikTok", metric_value: 90 },
+    { ...base, entity_name: "Rival One", metric_value: 100 }
+  ];
+  const matrix = buildComparabilityMatrix({
+    rows,
+    primaryEntityName: "Client Brand",
+    competitors: ["Rival One"],
+    metricDefinitions: [{ metric_key: "post_views", denominator: "Accounts reached" }]
+  });
+  assert.equal(matrix.pairs[0].status, "partial");
+  assert.equal(matrix.pairs[0].matched_series_count, 1);
+  assert.ok(matrix.pairs[0].reason_codes.includes("COMPARABILITY_PLATFORM_MISMATCH"));
+});
+
+test("dimension sets do not hide unmatched measurement-series combinations", () => {
+  const rows = [
+    { ...base, entity_name: "Client Brand", metric_value: 120 },
+    { ...base, entity_name: "Client Brand", platform: "TikTok", metric_key: "link_clicks", metric_unit: "clicks", metric_value: 90 },
+    { ...base, entity_name: "Rival One", metric_value: 100 },
+    { ...base, entity_name: "Rival One", platform: "Instagram", metric_key: "link_clicks", metric_unit: "clicks", metric_value: 40 },
+    { ...base, entity_name: "Rival One", platform: "TikTok", metric_key: "link_clicks", metric_unit: "clicks", metric_value: 30 }
+  ];
+  const matrix = buildComparabilityMatrix({
+    rows,
+    primaryEntityName: "Client Brand",
+    competitors: ["Rival One"],
+    metricDefinitions: [
+      { metric_key: "post_views", denominator: "Accounts reached" },
+      { metric_key: "link_clicks", denominator: "Website sessions" }
+    ]
+  });
+  const pair = matrix.pairs[0];
+  assert.deepEqual(pair.dimensions.map(item => item.status), Array(7).fill("match"));
+  assert.equal(pair.matched_series_count, 2);
+  assert.equal(pair.status, "partial");
+  assert.equal(pair.unmatched_primary_record_count, 0);
+  assert.equal(pair.unmatched_comparator_record_count, 1);
+  assert.ok(pair.reason_codes.includes("COMPARABILITY_PARTIAL_SERIES_COVERAGE"));
+});
+
+test("denominator is marked not assessed when metric definitions are not supplied", () => {
+  const rows = [
+    { ...base, entity_name: "Client Brand", metric_value: 120 },
+    { ...base, entity_name: "Rival One", metric_value: 100 }
+  ];
+  const matrix = buildComparabilityMatrix({
+    rows, primaryEntityName: "Client Brand", competitors: ["Rival One"]
+  });
+  assert.equal(matrix.pairs[0].dimensions.find(item => item.key === "denominator").status, "not_assessed");
+  assert.ok(matrix.pairs[0].reason_codes.includes("COMPARABILITY_DENOMINATOR_NOT_ASSESSED"));
 });
 
 test("latest workflow review is derived from append-only review events", () => {

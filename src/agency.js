@@ -8,6 +8,7 @@ import { validateRetentionDays, buildDatasetRetentionPolicy, datasetRetentionDay
 import { evaluateMonitoringRule, validateMonitoringRule, validateMonitoringAssignment, latestMonitoringAlertState } from "./monitoring-engine.js";
 import {
   buildCompetitorComparisons,
+  buildComparabilityMatrix,
   parseCompetitorNames,
   buildAnalystReadinessChecklist,
   validateAnalystReadinessAcknowledgements,
@@ -2342,6 +2343,12 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   }).join("");
   const warningsHtml=insights.warnings.map(item=>'<div class="review-warning '+h(item.severity)+'"><b>'+h(item.title)+'</b><span>'+h(item.detail)+'</span></div>').join("");
   const competitorNames=Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[];
+  const reportComparability=buildComparabilityMatrix({
+    rows,primaryEntityName:report.report_config?.primary_entity||client?.name||"",
+    competitors:competitorNames,metricDefinitions:state.metrics,
+    requestedPeriod:{start:report.report_config?.report_period_start||"",end:report.report_config?.report_period_end||""}
+  });
+  const comparabilityReportHtml=renderComparabilityMatrixHtml(reportComparability,h,true);
   const competitorRowsHtml=competitorComparisons.map(item=>{
     const percent=item.percentDifference===null?"Not calculated":(item.percentDifference>0?"+":"")+reportNumber(item.percentDifference)+"%";
     return '<tr><td>'+h(item.competitor)+'</td><td>'+h(metricNames.get(item.metricKey)||item.metricKey)+'<small>'+h(item.platform)+' · '+h(item.unit)+'</small></td><td>'+h(item.periodStart)+' to '+h(item.periodEnd)+'</td><td>'+reportNumber(item.primaryMean)+' ('+item.primaryRecordCount+' rows)</td><td>'+reportNumber(item.competitorMean)+' ('+item.competitorRecordCount+' rows)</td><td><b>'+h(percent)+'</b></td></tr>';
@@ -2387,7 +2394,31 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${h(report.report_name)} · Social Intelligence Lab</title>
 <style>
-:root{font-family:Inter,Arial,sans-serif;color:#17212b;background:#f5f7f8}*{box-sizing:border-box}body{margin:0;padding:36px;line-height:1.5}.page{max-width:1200px;margin:auto;background:#fff;padding:42px;border:1px solid #e0e7e9;border-radius:18px}.top{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #17212b;padding-bottom:22px}.eyebrow{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#52706b;font-weight:800}.brand{font-size:12px;font-weight:800;letter-spacing:.12em}.top small,.muted{color:#62717a}.top h1{font-size:34px;line-height:1.15;margin:12px 0 8px}.meta{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:24px 0}.stat{padding:16px;background:#f1f5f4;border:1px solid #e0e8e5;border-radius:12px}.stat small{display:block;color:#60716d;font-size:10px;letter-spacing:.1em;text-transform:uppercase}.stat b{display:block;font-size:23px;margin-top:6px}.evidence-review{padding:24px;border:1px solid #dce6df;border-radius:18px;background:#f8faf7}.brief-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:18px}.brief-intro h2{font-size:24px;margin:7px 0}.brief-intro p{max-width:680px}.brief-stamp{min-width:190px;padding:13px 15px;border:1px solid #d9e5da;border-radius:10px;background:#fff}.brief-stamp b,.brief-stamp span{display:block}.brief-stamp b{font-size:11px;color:#315e4b}.brief-stamp span{font-size:10px;color:#69777a;margin-top:4px}.brief-columns{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}.brief-panel{min-width:0;padding:17px;border:1px solid #e0e8e2;border-radius:12px;background:#fff}.brief-panel h3{font-size:14px;margin:0 0 5px}.brief-panel>p{margin:0 0 12px}.coverage-list{display:grid;gap:12px}.coverage-row{display:grid;grid-template-columns:1fr minmax(110px,150px);gap:12px;align-items:center}.coverage-copy b,.coverage-copy small,.coverage-value strong,.coverage-value small{display:block}.coverage-copy b{font-size:11px}.coverage-copy small,.coverage-value small{font-size:9px;color:#738078;margin-top:2px}.coverage-value{text-align:right}.coverage-value strong{font-size:10px}.coverage-meter{height:5px;background:#edf1ed;border-radius:99px;overflow:hidden;margin-top:5px}.coverage-meter span{display:block;height:100%;background:#668b70;border-radius:99px}.review-list{display:grid;gap:8px}.review-warning{padding:10px 11px;border:1px solid #e6e9e6;border-left:3px solid #82928a;border-radius:8px;background:#fbfcfa}.review-warning b,.review-warning span{display:block}.review-warning b{font-size:10px;margin-bottom:3px}.review-warning span{font-size:10px;color:#68756f}.review-warning.hold{border-left-color:#bd8051;background:#fffaf5}.review-warning.review{border-left-color:#9a9861;background:#fffdf4}.review-warning.context{border-left-color:#7892a1;background:#f8fbfc}.review-warning.note{border-left-color:#668b70;background:#f8fbf8}.brief-footnote{font-size:10px!important;color:#748078!important;margin:12px 0 0!important}.movement-panel{margin-top:14px}.movement-panel td small{display:block;color:#6d7973;margin-top:3px;font-size:9px}.movement-panel td b{font-size:11px}.movement-sparkline{height:38px;min-width:92px;display:flex;align-items:flex-end;gap:3px}.movement-sparkline span{display:block;flex:1;min-width:3px;background:#668b70;border-radius:3px 3px 0 0}.plan-list{display:grid;gap:8px}.plan-item{padding:10px 12px;border:1px solid #e0e8e2;border-left:3px solid #7892a1;border-radius:8px;background:#fff}.plan-item.blocker{border-left-color:#bd8051}.plan-item.review{border-left-color:#9a9861}.plan-item.investigate{border-left-color:#668b70}.plan-item b,.plan-item small{display:block}.plan-item b{font-size:10px}.plan-item small,.plan-item p{font-size:10px;color:#68756f;margin:4px 0 0}.plan-item p{line-height:1.45}@media print{.evidence-review{background:#fff;border-color:#cbd5ce;padding:16px}.brief-panel{break-inside:avoid}.review-warning{break-inside:avoid}}@media(max-width:720px){.brief-intro{flex-direction:column}.brief-stamp{width:100%}.brief-columns{grid-template-columns:1fr}.coverage-row{grid-template-columns:1fr 110px}.evidence-review{padding:16px}.movement-panel .table-wrap{overflow:visible}.movement-panel table{font-size:9px}}.section{margin:30px 0}.section h2{font-size:17px;margin:0 0 12px}.section p,.note{font-size:12px;color:#52616a}.table-wrap{overflow:auto;border:1px solid #e3e9eb;border-radius:10px}table{border-collapse:collapse;width:100%;font-size:11px}th{text-align:left;background:#eef2f2;color:#43525a;font-size:9px;letter-spacing:.08em;text-transform:uppercase}th,td{padding:9px 10px;border-bottom:1px solid #e7edef;vertical-align:top}tr:last-child td{border-bottom:0}.quality{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.quality>div{padding:15px;border:1px solid #e1e8e9;border-radius:10px}.quality ul{margin:8px 0 0;padding-left:18px;font-size:11px}.callout{padding:15px;background:#fff8e9;border:1px solid #ead9af;border-radius:10px;font-size:12px;color:#5d4c27}.trace-action{background:#edf5ef;border:1px solid #c7d9ca;color:#244a35;border-radius:7px;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}.trace-control{margin:0 0 12px}.trace-action:hover{background:#dcebe0}.passport{border:1px solid #cfded1;background:#f7faf6;padding:18px;border-radius:12px}.passport h3{font-size:13px;margin:18px 0 6px}.passport ul{font-size:11px;color:#52616a;padding-left:18px}.passport-banner{background:#eef5ed;border:1px solid #d7e4d6;border-radius:8px;padding:12px;margin:12px 0;font-size:11px;color:#425e48}.passport-actions button{background:#244a35;color:#fff;border:0;border-radius:7px;padding:11px 15px;font-weight:750;cursor:pointer;margin-top:9px}.actions{display:flex;justify-content:flex-end;margin-bottom:18px}.actions button{background:#17212b;color:white;border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer}@media print{body{padding:0;background:#fff}.page{border:0;border-radius:0;padding:0;max-width:none}.actions,.passport-actions,.trace-control,.trace-action{display:none}.section{break-inside:avoid}.table-wrap{overflow:visible}table{font-size:8px}th,td{padding:5px}.detail{break-before:page}}@media(max-width:720px){body{padding:10px}.page{padding:18px}.top{flex-direction:column}.meta{grid-template-columns:repeat(2,1fr)}.quality{grid-template-columns:1fr}}
+:root{font-family:Inter,Arial,sans-serif;color:#17212b;background:#f5f7f8}*{box-sizing:border-box}body{margin:0;padding:36px;line-height:1.5}.page{max-width:1200px;margin:auto;background:#fff;padding:42px;border:1px solid #e0e7e9;border-radius:18px}.top{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #17212b;padding-bottom:22px}.eyebrow{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#52706b;font-weight:800}.brand{font-size:12px;font-weight:800;letter-spacing:.12em}.top small,.muted{color:#62717a}.top h1{font-size:34px;line-height:1.15;margin:12px 0 8px}.meta{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:24px 0}.stat{padding:16px;background:#f1f5f4;border:1px solid #e0e8e5;border-radius:12px}.stat small{display:block;color:#60716d;font-size:10px;letter-spacing:.1em;text-transform:uppercase}.stat b{display:block;font-size:23px;margin-top:6px}.evidence-review{padding:24px;border:1px solid #dce6df;border-radius:18px;background:#f8faf7}.brief-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:18px}.brief-intro h2{font-size:24px;margin:7px 0}.brief-intro p{max-width:680px}.brief-stamp{min-width:190px;padding:13px 15px;border:1px solid #d9e5da;border-radius:10px;background:#fff}.brief-stamp b,.brief-stamp span{display:block}.brief-stamp b{font-size:11px;color:#315e4b}.brief-stamp span{font-size:10px;color:#69777a;margin-top:4px}.brief-columns{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}.brief-panel{min-width:0;padding:17px;border:1px solid #e0e8e2;border-radius:12px;background:#fff}.brief-panel h3{font-size:14px;margin:0 0 5px}.brief-panel>p{margin:0 0 12px}.coverage-list{display:grid;gap:12px}.coverage-row{display:grid;grid-template-columns:1fr minmax(110px,150px);gap:12px;align-items:center}.coverage-copy b,.coverage-copy small,.coverage-value strong,.coverage-value small{display:block}.coverage-copy b{font-size:11px}.coverage-copy small,.coverage-value small{font-size:9px;color:#738078;margin-top:2px}.coverage-value{text-align:right}.coverage-value strong{font-size:10px}.coverage-meter{height:5px;background:#edf1ed;border-radius:99px;overflow:hidden;margin-top:5px}.coverage-meter span{display:block;height:100%;background:#668b70;border-radius:99px}.review-list{display:grid;gap:8px}.review-warning{padding:10px 11px;border:1px solid #e6e9e6;border-left:3px solid #82928a;border-radius:8px;background:#fbfcfa}.review-warning b,.review-warning span{display:block}.review-warning b{font-size:10px;margin-bottom:3px}.review-warning span{font-size:10px;color:#68756f}.review-warning.hold{border-left-color:#bd8051;background:#fffaf5}.review-warning.review{border-left-color:#9a9861;background:#fffdf4}.review-warning.context{border-left-color:#7892a1;background:#f8fbfc}.review-warning.note{border-left-color:#668b70;background:#f8fbf8}.brief-footnote{font-size:10px!important;color:#748078!important;margin:12px 0 0!important}.movement-panel{margin-top:14px}.movement-panel td small{display:block;color:#6d7973;margin-top:3px;font-size:9px}.movement-panel td b{font-size:11px}.movement-sparkline{height:38px;min-width:92px;display:flex;align-items:flex-end;gap:3px}.movement-sparkline span{display:block;flex:1;min-width:3px;background:#668b70;border-radius:3px 3px 0 0}.plan-list{display:grid;gap:8px}.plan-item{padding:10px 12px;border:1px solid #e0e8e2;border-left:3px solid #7892a1;border-radius:8px;background:#fff}.plan-item.blocker{border-left-color:#bd8051}.plan-item.review{border-left-color:#9a9861}.plan-item.investigate{border-left-color:#668b70}.plan-item b,.plan-item small{display:block}.plan-item b{font-size:10px}.plan-item small,.plan-item p{font-size:10px;color:#68756f;margin:4px 0 0}.plan-item p{line-height:1.45}@media print{.evidence-review{background:#fff;border-color:#cbd5ce;padding:16px}.brief-panel{break-inside:avoid}.review-warning{break-inside:avoid}}@media(max-width:720px){.brief-intro{flex-direction:column}.brief-stamp{width:100%}.brief-columns{grid-template-columns:1fr}.coverage-row{grid-template-columns:1fr 110px}.evidence-review{padding:16px}.movement-panel .table-wrap{overflow:visible}.movement-panel table{font-size:9px}}.section{margin:30px 0}.section h2{font-size:17px;margin:0 0 12px}.section p,.note{font-size:12px;color:#52616a}.table-wrap{overflow:auto;border:1px solid #e3e9eb;border-radius:10px}table{border-collapse:collapse;width:100%;font-size:11px}th{text-align:left;background:#eef2f2;color:#43525a;font-size:9px;letter-spacing:.08em;text-transform:uppercase}th,td{padding:9px 10px;border-bottom:1px solid #e7edef;vertical-align:top}tr:last-child td{border-bottom:0}.quality{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}.quality>div{padding:15px;border:1px solid #e1e8e9;border-radius:10px}.quality ul{margin:8px 0 0;padding-left:18px;font-size:11px}.callout{padding:15px;background:#fff8e9;border:1px solid #ead9af;border-radius:10px;font-size:12px;color:#5d4c27}.trace-action{background:#edf5ef;border:1px solid #c7d9ca;color:#244a35;border-radius:7px;padding:7px 10px;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}.trace-control{margin:0 0 12px}.trace-action:hover{background:#dcebe0}.passport{border:1px solid #cfded1;background:#f7faf6;padding:18px;border-radius:12px}
+.comparability-matrix{margin:16px 0;padding:16px;border:1px solid #dce6df;border-radius:14px;background:#f8faf7}
+.comparability-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.comparability-heading h2{font-size:16px;margin:0}
+.comparability-heading>span{font-size:10px;color:#62716a}
+.comparability-muted,.comparability-disclaimer{font-size:10px;line-height:1.55;color:#64736a}
+.comparability-pair{margin-top:12px;padding:12px;border:1px solid #e0e8e2;border-radius:10px;background:#fff}
+.comparability-pair-head{display:flex;justify-content:space-between;gap:12px;margin-bottom:10px}
+.comparability-pair-head b,.comparability-pair-head small{display:block}
+.comparability-pair-head b{font-size:11px}
+.comparability-pair-head small{font-size:9px;color:#69777a;margin-top:3px}
+.comparability-state{display:inline-block;padding:4px 7px;border:1px solid #dce4dd;border-radius:20px;font-size:8px;font-weight:800;text-transform:uppercase}
+.comparability-state.state-match{color:#286044;background:#eef7f0}
+.comparability-state.state-partial,.comparability-state.state-mismatch{color:#775d22;background:#fff8e9}
+.comparability-state.state-blocked,.comparability-state.state-missing,.comparability-state.state-not_assessed{color:#8c4e35;background:#fff3ed}
+.comparability-pair table{font-size:9px}
+.comparability-pair td:first-child{min-width:125px}
+.comparability-pair td small{display:block;margin-top:3px;color:#738078;font-size:8px}
+.comparability-matched{margin-top:10px}
+.comparability-matched h5{margin:0;padding:8px 10px 0;font-size:9px}
+.comparability-reasons{margin-top:8px;font-size:8px;color:#69777a}
+.comparability-reasons code{display:inline-block;margin:3px;padding:2px 4px;background:#f2f4f1}
+.comparability-next{margin:9px 0 0;padding:9px 10px;border-left:3px solid #809b83;background:#f7faf6;font-size:9px}
+.comparability-disclaimer{margin:10px 0 0;padding-top:8px;border-top:1px solid #dce6df}
+@media(max-width:720px){.comparability-matrix{padding:12px}.comparability-pair-head{flex-direction:column}}.passport h3{font-size:13px;margin:18px 0 6px}.passport ul{font-size:11px;color:#52616a;padding-left:18px}.passport-banner{background:#eef5ed;border:1px solid #d7e4d6;border-radius:8px;padding:12px;margin:12px 0;font-size:11px;color:#425e48}.passport-actions button{background:#244a35;color:#fff;border:0;border-radius:7px;padding:11px 15px;font-weight:750;cursor:pointer;margin-top:9px}.actions{display:flex;justify-content:flex-end;margin-bottom:18px}.actions button{background:#17212b;color:white;border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer}@media print{body{padding:0;background:#fff}.page{border:0;border-radius:0;padding:0;max-width:none}.actions,.passport-actions,.trace-control,.trace-action{display:none}.section{break-inside:avoid}.table-wrap{overflow:visible}table{font-size:8px}th,td{padding:5px}.detail{break-before:page}}@media(max-width:720px){body{padding:10px}.page{padding:18px}.top{flex-direction:column}.meta{grid-template-columns:repeat(2,1fr)}.quality{grid-template-columns:1fr}}
 </style></head><body><main class="page">
 <div class="actions"><button onclick="window.print()">Print / Save as PDF</button></div>
 <header class="top"><div><div class="eyebrow">Social Intelligence Lab · Research report</div><h1>${h(report.report_name)}</h1><div class="muted">${h(reportType)} · ${h(client?.name||dataset?.name||"Workspace dataset")}</div></div><div style="text-align:right"><div class="brand">SOCIAL INTELLIGENCE LAB</div><small>Generated ${h(generated)}</small><br><small>Customer workspace report</small></div></header>
@@ -2408,7 +2439,7 @@ ${competitorHtml}
 <div><b>Rights labels in supplied records</b><ul>${rightRows||"<li>Not specified</li>"}</ul></div>
 </div></section>
 ${evidencePassportSection}
-<section class="section"><h2>Methodology and interpretation</h2>${syntheticDemoRows?'<div class="callout"><b>SYNTHETIC DEMO DATA — NOT REAL PERFORMANCE.</b> '+syntheticDemoRows.toLocaleString("en-IN")+' included rows are fabricated solely to test the import and reporting workflow. They are not observed platform data, benchmarks, estimates or recommendations.</div>':""}<div class="callout"><b>Evidence limitation.</b> These observations were supplied by the customer and are marked customer-owned. The source claims and collection coverage have not been independently verified by Social Intelligence Lab. A sampled social metric is not equivalent to total platform activity, market size, demand or purchase intent.</div><p>Metrics are kept separate by platform, metric key, unit, data scope and collection method. Mean values are unweighted and descriptive only. The report does not infer causation, sentiment, audience representativeness or willingness to pay.</p></section>
+<section class="section"><h2>Methodology and interpretation</h2>${comparabilityReportHtml}${syntheticDemoRows?'<div class="callout"><b>SYNTHETIC DEMO DATA — NOT REAL PERFORMANCE.</b> '+syntheticDemoRows.toLocaleString("en-IN")+' included rows are fabricated solely to test the import and reporting workflow. They are not observed platform data, benchmarks, estimates or recommendations.</div>':""}<div class="callout"><b>Evidence limitation.</b> These observations were supplied by the customer and are marked customer-owned. The source claims and collection coverage have not been independently verified by Social Intelligence Lab. A sampled social metric is not equivalent to total platform activity, market size, demand or purchase intent.</div><p>Metrics are kept separate by platform, metric key, unit, data scope and collection method. Mean values are unweighted and descriptive only. The report does not infer causation, sentiment, audience representativeness or willingness to pay.</p></section>
 <section class="section detail" id="observationRegister"><h2>Observation register and lineage</h2><p id="traceStatus">Showing all ${rows.length.toLocaleString("en-IN")} normalized observation rows. Raw post text, captions and comments are not included.</p><button class="trace-action trace-control" id="clearTraceFilter" type="button">Clear group filter</button><div class="table-wrap"><table><thead><tr><th>Record ID</th><th>Fingerprint</th><th>Import batch ID</th><th>Source connection ID</th><th>Period</th><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Sample size</th><th>Scope</th><th>Collection method</th><th>Observed at</th><th>Collected at</th><th>Rights</th><th>Permitted uses</th><th>Source reference</th><th>Quality flags</th></tr></thead><tbody id="observationRows">${detailRows||'<tr><td colspan="18">No observation records.</td></tr>'}</tbody></table></div></section>
 <footer class="section note">Social Intelligence Lab · Generated from customer workspace data · Generated ${h(generated)} · This report preserves the supplied record values and does not certify the underlying source.</footer>
 </main><script>(function(){
@@ -2586,7 +2617,82 @@ async function createReport(form) {
 function workflowNumber(value) {
   return Number(value).toLocaleString("en-IN",{maximumFractionDigits:2});
 }
-function renderClientWorkflow(report, dataset, client, records, comparisons, events, snapshotHash) {
+
+function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false) {
+  const h = typeof escapeHtml === "function" ? escapeHtml : value => String(value ?? "");
+  const outerClass = reportMode ? "comparability-matrix" : "ag-section-card comparability-matrix";
+  const headingTag = reportMode ? "h2" : "h4";
+  const statusLabel = status => status === "match" ? "EXACT MATCH"
+    : status === "partial" ? "PARTIAL MATCH" : "BLOCKED";
+  const stateLabel = state => state === "match" ? "Match"
+    : state === "mismatch" ? "Mismatch"
+      : state === "missing" ? "Missing" : "Not assessed";
+  const renderValues = values => {
+    if (!Array.isArray(values) || !values.length) return "Not recorded";
+    const shown = values.slice(0, 4).map(value => h(value)).join(" · ");
+    return shown + (values.length > 4 ? " · +" + (values.length - 4) + " more" : "");
+  };
+  if (!matrix?.pairs?.length) {
+    return '<section class="' + outerClass + '"><div class="comparability-heading"><' + headingTag +
+      '>Comparability Matrix</' + headingTag + '></div><p class="comparability-muted">' +
+      h(matrix?.message || "No comparator pair was configured for this report.") +
+      '</p><p class="comparability-muted">No comparison eligibility is inferred from an empty matrix.</p></section>';
+  }
+
+  const pairsHtml = matrix.pairs.map(pair => {
+    const dimensionRows = pair.dimensions.map(dimension =>
+      '<tr><td><b>' + h(dimension.label) + '</b><small>' + h(dimension.basis) + '</small></td>' +
+      '<td>' + renderValues(dimension.primaryValues) +
+      (dimension.primaryMissingCount ? '<small>' + dimension.primaryMissingCount + ' missing</small>' : '') +
+      '</td><td>' + renderValues(dimension.comparatorValues) +
+      (dimension.comparatorMissingCount ? '<small>' + dimension.comparatorMissingCount + ' missing</small>' : '') +
+      '</td><td><span class="comparability-state state-' + h(dimension.status) + '">' +
+      stateLabel(dimension.status) + '</span></td></tr>'
+    ).join("");
+    const matchedRows = pair.matched_series.slice(0, 10).map(series =>
+      '<tr><td>' + h(series.platform) + '</td><td>' + h(series.metric_key) +
+      '</td><td>' + h(series.unit) + '</td><td>' + h(series.data_scope) +
+      '</td><td>' + h(series.collection_method) + '</td><td>' +
+      h(series.period_start) + ' → ' + h(series.period_end) + '</td><td>' +
+      h(series.primary_record_count) + ' / ' + h(series.comparator_record_count) + '</td></tr>'
+    ).join("");
+    const matchedHtml = pair.matched_series.length
+      ? '<div class="table-wrap comparability-matched"><h5>Exact-match series (' +
+        pair.matched_series_count + ')</h5><table><thead><tr><th>Platform</th><th>Metric</th>' +
+        '<th>Unit</th><th>Scope</th><th>Method</th><th>Observation period</th>' +
+        '<th>Rows · primary / comparator</th></tr></thead><tbody>' + matchedRows +
+        '</tbody></table>' + (pair.matched_series.length > 10
+          ? '<p class="comparability-muted">Showing 10 of ' + pair.matched_series.length + ' exact-match series.</p>' : '') +
+        '</div>'
+      : '<p class="comparability-muted">No exact-match series qualified. No substitute estimate was created.</p>';
+    const reasons = pair.reason_codes.length
+      ? '<div class="comparability-reasons"><b>Reason codes</b> ' +
+        pair.reason_codes.map(code => '<code>' + h(code) + '</code>').join(" ") + '</div>'
+      : '<div class="comparability-reasons">All assessed dimensions match for the exact-match series shown.</div>';
+    return '<article class="comparability-pair"><div class="comparability-pair-head"><div><b>' +
+      h(matrix.primary_entity) + ' × ' + h(pair.competitor) + '</b><small>' +
+      pair.matched_series_count + ' exact-match series · ' +
+      pair.primary_record_count + ' primary rows · ' + pair.comparator_record_count +
+      ' comparator rows</small></div><span class="comparability-state state-' + h(pair.status) +
+      '">' + statusLabel(pair.status) + '</span></div><div class="table-wrap"><table>' +
+      '<thead><tr><th>Dimension</th><th>Primary</th><th>Comparator</th><th>Assessment</th></tr></thead>' +
+      '<tbody>' + dimensionRows + '</tbody></table></div>' + matchedHtml + reasons +
+      '<p class="comparability-next"><b>Safe next action:</b> ' + h(pair.next_step) + '</p></article>';
+  }).join("");
+
+  const requested = matrix.requested_period?.start && matrix.requested_period?.end
+    ? '<p class="comparability-muted">Requested report window: ' + h(matrix.requested_period.start) +
+      ' → ' + h(matrix.requested_period.end) +
+      '. Observation periods are still matched exactly between entities; this requested window is not used to coerce row periods.</p>'
+    : '<p class="comparability-muted">Observation periods are matched by exact start and end dates between entities.</p>';
+  return '<section class="' + outerClass + '"><div class="comparability-heading"><' +
+    headingTag + '>Comparability Matrix</' + headingTag + '><span>' +
+    matrix.pairs.length + ' requested pair' + (matrix.pairs.length === 1 ? '' : 's') +
+    '</span></div><p class="comparability-muted">The existing exact-match engine determines eligible series. This matrix explains its field-level basis; a partial match does not make the unmatched rows comparable.</p>' +
+    requested + pairsHtml + '<p class="comparability-disclaimer">Dimension matching does not verify source authenticity, denominator quality, legal permission, representativeness or statistical equivalence.</p></section>';
+}
+
+function renderClientWorkflow(report, dataset, client, records, comparisons, comparabilityMatrix, events, snapshotHash) {
   const panel=$("reportHistoryPanel");
   const config=report.report_config||{};
   const reviewEvents=events.filter(event=>event.action==="report.analyst.reviewed");
@@ -2676,6 +2782,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
     const delta=item.percentDifference===null?"Not calculable":(item.percentDifference>0?"+":"")+workflowNumber(item.percentDifference)+"%";
     return '<tr><td>'+esc(item.competitor)+'</td><td>'+esc(item.platform)+' · '+esc(item.metricKey)+' ('+esc(item.unit)+')</td><td>'+esc(item.periodStart)+' → '+esc(item.periodEnd)+'</td><td>'+workflowNumber(item.primaryMean)+' <small>'+item.primaryRecordCount+' rows</small></td><td>'+workflowNumber(item.competitorMean)+' <small>'+item.competitorRecordCount+' rows</small></td><td><b>'+esc(delta)+'</b></td></tr>';
   }).join("");
+  const comparabilityHtml=renderComparabilityMatrixHtml(comparabilityMatrix,esc,false);
   const reportTypeLabels={brand_performance:"Brand performance",competitor_intelligence:"Competitor intelligence",category_trends:"Category trends",creator_benchmark:"Creator benchmark",custom_research:"Custom research"};
   const reportTypeLabel=reportTypeLabels[report.report_type]||String(report.report_type||"custom_research").replaceAll("_"," ");
   const reportingWindow=config.report_period_start&&config.report_period_end?formatDate(config.report_period_start)+" → "+formatDate(config.report_period_end):"Not specified in the brief";
@@ -2833,6 +2940,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, eve
       <p class="ag-help">Only exact matches for platform, metric, unit, scope, collection method and reporting period are compared. Means are descriptive of supplied rows, not market share or causal performance.</p>
       ${compareRows?'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Competitor</th><th>Metric group</th><th>Period</th><th>'+esc(config.primary_entity||client?.name||"Primary entity")+'</th><th>Competitor mean</th><th>Difference</th></tr></thead><tbody>'+compareRows+'</tbody></table></div>':empty("No comparable competitor observations","No exact matching entity, metric, platform, unit, scope, method and period pair was found. No substitute estimate was created.")}
     </div>
+    ${comparabilityHtml}
     <div class="ag-grid-two">
       <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span></div>
         <div class="ag-preflight-alert ${workflowStatus==="approved"?"info":"review"}"><b>Snapshot-bound approval</b><span>${esc(reviewGuidance)} Approval covers the report configuration and every included normalized record, including its measurement and provenance fields.</span></div>
@@ -2878,9 +2986,15 @@ async function openClientWorkflow(reportId) {
     primaryEntityName:config.primary_entity||client?.name||"",
     competitors:Array.isArray(config.competitor_names)?config.competitor_names:[]
   });
+  const comparabilityMatrix=buildComparabilityMatrix({
+    rows:records.rows,primaryEntityName:config.primary_entity||client?.name||"",
+    competitors:Array.isArray(config.competitor_names)?config.competitor_names:[],
+    metricDefinitions:state.metrics,
+    requestedPeriod:{start:config.report_period_start||"",end:config.report_period_end||""}
+  });
   const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows,records.importDiagnostics);
   assertWorkspaceContext(context);
-  renderClientWorkflow(report,dataset,client,records,comparisons,events,snapshotHash);
+  renderClientWorkflow(report,dataset,client,records,comparisons,comparabilityMatrix,events,snapshotHash);
 }
 
 async function recordAnalystReview(form) {
@@ -2907,6 +3021,12 @@ async function recordAnalystReview(form) {
   const comparisons=buildCompetitorComparisons({
     rows:records.rows,primaryEntityName:report.report_config?.primary_entity||client?.name||"",
     competitors:Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[]
+  });
+  const comparabilityMatrix=buildComparabilityMatrix({
+    rows:records.rows,primaryEntityName:report.report_config?.primary_entity||client?.name||"",
+    competitors:Array.isArray(report.report_config?.competitor_names)?report.report_config.competitor_names:[],
+    metricDefinitions:state.metrics,
+    requestedPeriod:{start:report.report_config?.report_period_start||"",end:report.report_config?.report_period_end||""}
   });
   const evidence=buildReportInsights({
     rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated,
@@ -2943,6 +3063,13 @@ async function recordAnalystReview(form) {
       ...(readinessReview?{readiness_checklist:readinessReview}:{}),
       record_count:records.rows.length,partial:records.truncated,
       matched_comparison_groups:comparisons.length,
+      comparability_matrix:{
+        schema:comparabilityMatrix.schema,
+        pairs:comparabilityMatrix.pairs.map(pair=>({
+          competitor:pair.competitor,status:pair.status,
+          matched_series_count:pair.matched_series_count,reason_codes:pair.reason_codes
+        }))
+      },
       evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
     }
   }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
