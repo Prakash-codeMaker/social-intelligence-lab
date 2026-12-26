@@ -195,6 +195,7 @@ export function buildDatasetEvidenceProfile({
     fully_described_records: fullyDescribedRecords,
     import_reconciliation: importReconciliation,
     quality_signals: {
+      failed_import_batches: importStatusCounts.failed,
       synthetic_demo_rows: syntheticRows,
       raw_content_retained_rows: rawContentRetainedRows,
       invalid_sample_size_rows: invalidSampleSizeRows,
