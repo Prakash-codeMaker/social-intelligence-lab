@@ -11,7 +11,8 @@ const path = require("node:path");
 const { verifyNeonJwt } = require("./neon-jwt-verifier.cjs");
 const {
   buildDatasetDeletionRequest,
-  canDeleteMailboxForUser
+  canDeleteMailboxForUser,
+  summarizeAcceptanceCleanup
 } = require("./sil-dataset-deletion-request.cjs");
 
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
@@ -701,14 +702,25 @@ async function cleanupMailbox(mailbox) {
       headers: { Authorization: "Bearer " + mailbox.token },
       signal: AbortSignal.timeout(10000)
     });
-    if (result.ok) logPass("Disposable OTP mailbox cleanup", mailbox.provider + " inbox and messages deleted");
-    else console.error("CLEANUP_WARNING mailbox deletion returned HTTP " + result.status);
+    mailbox.cleanupHttpStatus = result.status;
+    if (result.ok) {
+      mailbox.cleanupStatus = "deleted";
+      mailbox.cleanupError = null;
+      logPass("Disposable OTP mailbox cleanup", mailbox.provider + " inbox and messages deleted");
+    } else {
+      mailbox.cleanupStatus = "delete_rejected";
+      mailbox.cleanupError = "Mailbox provider returned HTTP " + result.status + ".";
+      console.error("CLEANUP_WARNING mailbox deletion returned HTTP " + result.status);
+    }
   } catch (error) {
+    mailbox.cleanupStatus = "delete_failed";
+    mailbox.cleanupError = safeErrorLabel(error);
     console.error("CLEANUP_WARNING mailbox deletion: " + safeErrorLabel(error));
   }
 }
 async function cleanupTenant(tenant) {
   if (!tenant) return;
+  tenant.cleanupDisposition = "state_unconfirmed";
 
   // Empty CI tenants contain no governed dataset and may be removed by their
   // own verified owner session. Never use this path when a dataset exists.
@@ -724,6 +736,7 @@ async function cleanupTenant(tenant) {
         && tenant.organizationWriteStatus >= 400
         && tenant.organizationWriteStatus < 500) {
       tenant.organizationDeleted = true;
+      tenant.cleanupDisposition = "not_created";
       logPass(tenant.label + " empty organization cleanup",
         "organization insert was rejected before a row was created");
     } else {
@@ -748,6 +761,7 @@ async function cleanupTenant(tenant) {
     // verified owner sees an empty, synthetic-only tenant, then leave final
     // organization/Auth-user removal to the isolated staging operator.
     tenant.emptyTenantVerified = true;
+    tenant.cleanupDisposition = "operator_action_required_empty_tenant";
     logPass(tenant.label + " empty organization verification",
       "verified owner read-back confirms no datasets exist; no data-deletion bypass attempted");
     console.log("CLEANUP_REQUIRED_EMPTY " + tenant.label +
@@ -759,6 +773,9 @@ async function cleanupTenant(tenant) {
 
   // Dataset deletion is intentionally operator-only in SIL. Never try to bypass
   // that control with direct DELETE grants or a client-privileged RPC.
+  tenant.cleanupDisposition = tenant.deletionRequestRecorded
+    ? "operator_action_required_dataset_deletion"
+    : "blocked_missing_deletion_request";
   console.log("CLEANUP_REQUIRED " + tenant.label +
     " org_id=" + tenant.orgId +
     " workspace_id=" + (tenant.workspaceId || "<not-created>") +
@@ -782,11 +799,22 @@ function writeAcceptanceArtifact(status, error) {
     empty_tenant_verified: tenant.emptyTenantVerified === true,
     organization_write_status: tenant.organizationWriteStatus,
     organization_cleanup_error: tenant.organizationCleanupError || null,
+    cleanup_disposition: tenant.cleanupDisposition || "state_unconfirmed",
     deletion_request_recorded: tenant.deletionRequestRecorded,
     deletion_request_error: tenant.deletionRequestError
   }));
+  const cleanupSummary = summarizeAcceptanceCleanup(tenants, mailboxes);
   const result = {
     status,
+    acceptance_status: status,
+    cleanup_status: cleanupSummary.cleanup_status,
+    cleanup_summary: cleanupSummary,
+    mailbox_cleanups: mailboxes.map(mailbox => ({
+      provider: mailbox.provider,
+      cleanup_status: mailbox.cleanupStatus || "not_attempted",
+      http_status: mailbox.cleanupHttpStatus || null,
+      error: mailbox.cleanupError || null
+    })),
     completed_at: new Date().toISOString(),
     elapsed_seconds: Math.round((Date.now() - startedAt) / 1000),
     results,
@@ -842,6 +870,7 @@ async function main() {
         await cleanupTenant(tenant);
       } catch (error) {
         tenant.organizationCleanupError = safeErrorLabel(error);
+        tenant.cleanupDisposition = "state_unconfirmed";
         console.error("CLEANUP_BLOCKED owner-scoped tenant cleanup failed for " +
           tenant.label + " org_id=" + tenant.orgId +
           ": " + safeErrorLabel(error));
@@ -850,6 +879,8 @@ async function main() {
 
     for (const mailbox of mailboxes) {
       if (!canDeleteMailboxForUser(mailbox.userSubject, tenants)) {
+        mailbox.cleanupStatus = "retained_for_identity_safety";
+        mailbox.cleanupError = "A tenant owned by this identity was not proven safe for mailbox removal.";
         console.error("CLEANUP_BLOCKED OTP inbox retained because a data-bearing tenant owned by " +
           String(mailbox.userSubject || "<unknown>") +
           " has no confirmed deletion request. The Auth identity must not be removed.");
