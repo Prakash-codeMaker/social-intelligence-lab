@@ -17,9 +17,10 @@ The main journey is:
 5. Write a report brief around a business question and a specific dataset.
 6. Review the exact evidence snapshot, request changes or approve it.
 7. Generate the client report with its Evidence Passport and version receipt.
-8. Optionally create monitoring rules and review alerts as a separate operational workflow.
+8. Record the client's first-party KPI outcome after delivery, including the measurement date and other changes during the period that could affect the result. Treat before/after movement as descriptive; it does not establish that the report or action caused the change.
+9. Optionally create monitoring rules and review alerts as a separate operational workflow.
 
-The interface should keep the next unfinished step visible and avoid asking users to understand the database or implementation vocabulary.
+The interface should keep the next unfinished step visible and avoid asking users to understand the database or implementation vocabulary. The overview checklist should continue beyond report generation: it is complete only after a valid, report-linked client outcome is recorded after the current Evidence Passport.
 
 ## Independent dataset portability
 
