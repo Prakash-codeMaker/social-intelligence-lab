@@ -542,7 +542,7 @@ async function cleanupMailbox(mailbox) {
 async function cleanupTenant(tenant) {
   if (!tenant) return;
   try {
-    const result = await dataApi(tenant.user, "POST", "rpc/_ci_cleanup_test_org", {}, {
+    const result = await dataApi(tenant.user, "POST", "rpc/ci_cleanup_test_org", {}, {
       p_org_id: tenant.orgId
     }, [200]);
     assert.equal(result.body, true, "Staging cleanup helper did not delete the caller-owned synthetic acceptance organization.");
