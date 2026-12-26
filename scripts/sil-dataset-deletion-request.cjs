@@ -90,8 +90,41 @@ function canDeleteMailboxForUser(userSubject, tenants) {
   );
 }
 
+function summarizeAcceptanceCleanup(tenants, mailboxes) {
+  if (!Array.isArray(tenants) || !Array.isArray(mailboxes)) {
+    throw new TypeError("Cleanup summary requires tenant and mailbox arrays.");
+  }
+
+  const pendingTenants = tenants.filter(tenant =>
+    !tenant || !["not_created", "deleted"].includes(tenant.cleanupDisposition)
+  );
+  const pendingMailboxes = mailboxes.filter(mailbox =>
+    !mailbox || mailbox.cleanupStatus !== "deleted"
+  );
+  const blockedTenant = pendingTenants.some(tenant =>
+    !tenant || !tenant.cleanupDisposition
+      || ["blocked_missing_deletion_request", "state_unconfirmed"].includes(tenant.cleanupDisposition)
+  );
+  const blockedMailbox = pendingMailboxes.some(mailbox =>
+    !mailbox || !mailbox.cleanupStatus
+      || ["retained_for_identity_safety", "delete_rejected", "delete_failed"].includes(mailbox.cleanupStatus)
+  );
+
+  return {
+    cleanup_status: blockedTenant || blockedMailbox
+      ? "blocked"
+      : pendingTenants.length || pendingMailboxes.length
+        ? "operator_action_required"
+        : "complete",
+    requires_operator_action: Boolean(pendingTenants.length || pendingMailboxes.length),
+    pending_tenant_count: pendingTenants.length,
+    pending_mailbox_count: pendingMailboxes.length
+  };
+}
+
 module.exports = {
   assertDatasetWorkspaceLinkage,
   buildDatasetDeletionRequest,
-  canDeleteMailboxForUser
+  canDeleteMailboxForUser,
+  summarizeAcceptanceCleanup
 };
