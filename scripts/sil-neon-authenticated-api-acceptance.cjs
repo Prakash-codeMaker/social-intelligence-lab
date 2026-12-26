@@ -364,6 +364,23 @@ async function ensureDatasetDeletionRequest(tenant) {
 
 async function createTenant(user, label) {
   const orgId = crypto.randomUUID();
+  const tenantState = {
+    user,
+    orgId,
+    workspaceId: null,
+    clientId: null,
+    datasetId: null,
+    organizationDeleted: false,
+    organizationWriteSucceeded: null,
+    organizationWriteStatus: null,
+    deletionRequestRecorded: false,
+    deletionRequestError: null,
+    label
+  };
+  // Keep the generated org ID in the final manifest even when the POST
+  // response is lost after the server has committed the insert.
+  tenants.push(tenantState);
+
   const orgPayload = {
     org_id: orgId,
     name: "SIL API Acceptance " + label + " " + RUN_TAG,
@@ -385,25 +402,14 @@ async function createTenant(user, label) {
     signal: AbortSignal.timeout(20000)
   });
   const orgWriteBody = await orgWrite.text();
+  tenantState.organizationWriteStatus = orgWrite.status;
   if (![201, 204].includes(orgWrite.status)) {
     const error = new Error("Organization insert without RETURNING failed: HTTP " + orgWrite.status +
       " " + orgWriteBody.replace(/[\\r\\n]+/g, " ").slice(0, 300));
     error.status = orgWrite.status;
     throw error;
   }
-  const tenantState = {
-    user,
-    orgId,
-    workspaceId: null,
-    clientId: null,
-    datasetId: null,
-    deletionRequestRecorded: false,
-    deletionRequestError: null,
-    label
-  };
-  // Register known identifiers immediately after the organization write so
-  // failures during read-back still leave a useful sanitized cleanup manifest.
-  tenants.push(tenantState);
+  tenantState.organizationWriteSucceeded = true;
   const [org] = await readRows(user, "organizations", {
     select: "org_id,name,owner_subject",
     org_id: "eq." + orgId
@@ -668,6 +674,61 @@ async function cleanupMailbox(mailbox) {
 }
 async function cleanupTenant(tenant) {
   if (!tenant) return;
+
+  // Empty CI tenants contain no governed dataset and may be removed by their
+  // own verified owner session. Never use this path when a dataset exists.
+  const organizations = await readRows(tenant.user, "organizations", {
+    select: "org_id,owner_subject",
+    org_id: "eq." + tenant.orgId
+  });
+
+  if (organizations.length === 0) {
+    // A definite 4xx rejection means the initial organization write did not
+    // create a row. For network/5xx ambiguity, keep the mailbox recoverable.
+    if (tenant.organizationWriteSucceeded === false
+        && tenant.organizationWriteStatus >= 400
+        && tenant.organizationWriteStatus < 500) {
+      tenant.organizationDeleted = true;
+      logPass(tenant.label + " empty organization cleanup",
+        "organization insert was rejected before a row was created");
+    } else {
+      console.error("CLEANUP_BLOCKED organization state could not be confirmed for " +
+        tenant.label + " org_id=" + tenant.orgId +
+        "; preserving its OTP inbox and Auth identity.");
+    }
+    return;
+  }
+
+  assert.equal(organizations.length, 1, "Expected one owner-visible CI organization during cleanup.");
+  assert.equal(organizations[0].owner_subject, tenant.user.subject,
+    "Refusing empty-tenant cleanup because the organization owner does not match the verified user.");
+
+  const datasets = await readRows(tenant.user, "datasets", {
+    select: "dataset_id",
+    org_id: "eq." + tenant.orgId
+  });
+
+  if (datasets.length === 0) {
+    const deleted = await dataApi(tenant.user, "DELETE", "organizations", {
+      org_id: "eq." + tenant.orgId
+    }, undefined, [200, 204]);
+    if (deleted.response.status === 200) {
+      const deletedRows = Array.isArray(deleted.body) ? deleted.body : [];
+      assert.equal(deletedRows.length, 1,
+        "Owner-scoped empty-organization deletion did not return exactly one deleted row.");
+      assert.equal(deletedRows[0].org_id, tenant.orgId);
+    }
+    const remaining = await readRows(tenant.user, "organizations", {
+      select: "org_id",
+      org_id: "eq." + tenant.orgId
+    });
+    assert.equal(remaining.length, 0, "Empty CI organization remained after owner-scoped deletion.");
+    tenant.organizationDeleted = true;
+    logPass(tenant.label + " empty organization cleanup",
+      "verified owner removed the tenant because it contained no datasets");
+    return;
+  }
+
   // Dataset deletion is intentionally operator-only in SIL. Never try to bypass
   // that control with direct DELETE grants or a client-privileged RPC.
   console.log("CLEANUP_REQUIRED " + tenant.label +
@@ -689,6 +750,8 @@ function writeAcceptanceArtifact(status, error) {
     auth_subject: tenant.user.subject,
     auth_email: tenant.user.email,
     mailbox_provider: tenant.user.mailbox.provider,
+    organization_deleted: tenant.organizationDeleted,
+    organization_write_status: tenant.organizationWriteStatus,
     deletion_request_recorded: tenant.deletionRequestRecorded,
     deletion_request_error: tenant.deletionRequestError
   }));
