@@ -367,7 +367,32 @@ async function main() {
     assert.equal(await page.locator("#workspaceRoleChip").innerText(), "Workspace admin");
 
     await page.locator('.ag-nav-item[data-tab="reports"]').click();
-    const reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
+    let reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
+    await reportRow.waitFor({ state: "visible", timeout: 15000 });
+
+    // First exercise the history route before any version receipt exists.
+    await reportRow.locator('[data-action="view-report-history"]').click();
+    await page.locator("#reportHistoryPanel").getByText("No generated passports recorded yet").waitFor({
+      state: "visible", timeout: 15000
+    });
+    let graph = page.locator("#sil-eg-graph");
+    await graph.waitFor({ state: "visible", timeout: 30000 });
+    let findingDetails = graph.locator('details.ag-eg-node').filter({
+      has: page.locator('[data-action="investigate-evidence-node"][data-node-id^="finding:movement:"]')
+    });
+    assert.equal(await findingDetails.count(), 1,
+      "The no-version history state must still expose the current report finding.");
+    await findingDetails.locator("summary").click();
+    await findingDetails.locator('[data-action="investigate-evidence-node"]').click();
+    let historyFindingPanel = page.locator("#sil-finding-investigation");
+    await historyFindingPanel.waitFor({ state: "visible", timeout: 15000 });
+    assert.match(await historyFindingPanel.innerText(), /EXACT SERIES MATCH/);
+    assert.match(await historyFindingPanel.locator(".ag-ei-summary").innerText(), /LOADED OBSERVATIONS\\s+2/i);
+    assert.equal((await historyFindingPanel.innerText()).includes("synthetic.invalid"), false);
+
+    // Return to Reports and exercise the existing report-level review workflow.
+    await page.locator('.ag-nav-item[data-tab="reports"]').click();
+    reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
     await reportRow.waitFor({ state: "visible", timeout: 15000 });
     await reportRow.locator('[data-action="open-client-workflow"]').click();
 
@@ -417,10 +442,168 @@ async function main() {
     assert.equal(findingContext.matched_observation_count, 2);
     assert.equal(findingContext.dataset_snapshot_sha256.length, 64);
     assert.equal(JSON.stringify(findingContext).includes("synthetic.invalid"), false);
+
+    // Seed two historical, metadata-only version receipts entirely in memory.
+    // Their review snapshot intentionally differs from the current report
+    // snapshot so the UI must label both the old review and receipts as stale.
+    await page.evaluate(({ reportId, userId, orgId, workspaceId }) => {
+      const events = window.__SIL_TEST_FIXTURE__.tables.audit_events;
+      const historicalSnapshot = "historical-snapshot-sha256-not-current-00000000000000000000000000000000";
+      events.push({
+        audit_event_id: "sil-mock-historical-review-001",
+        org_id: orgId,
+        workspace_id: workspaceId,
+        actor_subject: userId,
+        action: "report.analyst.reviewed",
+        target_type: "saved_report",
+        target_id: reportId,
+        occurred_at: "2026-12-10T09:00:00.000Z",
+        metadata: {
+          decision: "approved",
+          dataset_snapshot_sha256: historicalSnapshot,
+          snapshot_record_count: 2,
+          record_count: 2,
+          review_schema: "sil/analyst-review/v1"
+        }
+      });
+      const summary = (version, dimensions, manifest) => ({
+        schema: "sil/report-version-evidence-summary/v1",
+        record_count: 2,
+        partial: false,
+        reporting_window: {
+          start: "2026-11-01",
+          end: "2026-12-31",
+          observed_start: "2026-11-01",
+          observed_end: "2026-12-07"
+        },
+        dimensions,
+        series_count: 1,
+        import_count: 1,
+        import_counts: {
+          total: 1, completed: 1, failed: 0, pending: 0,
+          unknown: 0, excluded_rows: 0, orphan_rows: 0,
+          registry_truncated: false
+        },
+        import_registry_sha256: "synthetic-registry-v" + version,
+        coverage: {},
+        manifest_sha256: manifest
+      });
+      events.push({
+        audit_event_id: "sil-mock-version-1",
+        org_id: orgId,
+        workspace_id: workspaceId,
+        actor_subject: userId,
+        action: "report.passport.generated",
+        target_type: "saved_report",
+        target_id: reportId,
+        occurred_at: "2026-12-11T09:00:00.000Z",
+        metadata: {
+          version_number: 1,
+          passport_id: "sil-mock-passport-v1",
+          record_count: 2,
+          partial: false,
+          manifest_sha256: "a".repeat(64),
+          review_event_id: "sil-mock-historical-review-001",
+          review_snapshot_sha256: historicalSnapshot,
+          evidence_summary: summary(1, {
+            platforms: ["Facebook"],
+            metric_keys: ["impressions"],
+            units: ["views"],
+            data_scopes: ["paid"],
+            collection_methods: ["platform_export"]
+          }, "a".repeat(64))
+        }
+      });
+      events.push({
+        audit_event_id: "sil-mock-version-2",
+        org_id: orgId,
+        workspace_id: workspaceId,
+        actor_subject: userId,
+        action: "report.passport.generated",
+        target_type: "saved_report",
+        target_id: reportId,
+        occurred_at: "2026-12-12T09:00:00.000Z",
+        metadata: {
+          version_number: 2,
+          passport_id: "sil-mock-passport-v2",
+          record_count: 2,
+          partial: false,
+          manifest_sha256: "b".repeat(64),
+          review_event_id: "sil-mock-historical-review-001",
+          review_snapshot_sha256: historicalSnapshot,
+          evidence_summary: summary(2, {
+            platforms: ["Instagram"],
+            metric_keys: ["reach"],
+            units: ["accounts"],
+            data_scopes: ["organic"],
+            collection_methods: ["customer_upload"]
+          }, "b".repeat(64))
+        }
+      });
+    }, {
+      reportId: fixture.reportId,
+      userId: fixture.userId,
+      orgId: fixture.orgId,
+      workspaceId: fixture.workspaceId
+    });
+
+    // Reopen the history panel with persisted-looking but synthetic audit rows.
+    await page.locator('.ag-nav-item[data-tab="reports"]').click();
+    reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
+    await reportRow.waitFor({ state: "visible", timeout: 15000 });
+    await reportRow.locator('[data-action="view-report-history"]').click();
+
+    const historyPanel = page.locator("#reportHistoryPanel");
+    await historyPanel.getByText("2 recorded versions").waitFor({ state: "visible", timeout: 15000 });
+    await historyPanel.getByText("CHANGES DETECTED").waitFor({ state: "visible", timeout: 15000 });
+    assert.match(await historyPanel.innerText(), /v1[\\s\\S]*v2|v2[\\s\\S]*v1/i,
+      "The history table must render both synthetic version receipts.");
+    const evidenceDiff = historyPanel.locator('[aria-label="Evidence difference between report versions"]');
+    await evidenceDiff.waitFor({ state: "visible" });
+    assert.match(await evidenceDiff.innerText(), /Platforms/);
+    assert.match(await evidenceDiff.innerText(), /Facebook/);
+    assert.match(await evidenceDiff.innerText(), /Instagram/);
+
+    graph = page.locator("#sil-eg-graph");
+    const versionDetails = graph.locator('details.ag-eg-node').filter({
+      has: page.locator('[data-action="investigate-evidence-node"][data-node-id^="version:sil-mock-version-"]')
+    });
+    assert.equal(await versionDetails.count(), 2,
+      "The graph must include both historical report-version nodes.");
+    const oldVersion = graph.locator('[data-action="investigate-evidence-node"][data-node-id="version:sil-mock-version-1"]');
+    const oldVersionNode = graph.locator('details.ag-eg-node').filter({ has: oldVersion });
+    await oldVersionNode.locator("summary").click();
+    assert.match(await oldVersionNode.innerText(), /Stale/,
+      "The first report-version receipt must remain visibly stale against the current snapshot.");
+    assert.match(await graph.locator("#sil-eg-stage-reviews").innerText(), /Stale/,
+      "The historical analyst-review binding must be marked stale.");
+
+    // Guided finding inspection must remain available from the populated
+    // version-history screen and still resolve the exact current observations.
+    findingDetails = graph.locator('details.ag-eg-node').filter({
+      has: page.locator('[data-action="investigate-evidence-node"][data-node-id^="finding:movement:"]')
+    });
+    assert.equal(await findingDetails.count(), 1);
+    await findingDetails.locator("summary").click();
+    await findingDetails.locator('[data-action="investigate-evidence-node"]').click();
+    historyFindingPanel = page.locator("#sil-finding-investigation");
+    await historyFindingPanel.waitFor({ state: "visible", timeout: 15000 });
+    assert.match(await historyFindingPanel.innerText(), /EXACT SERIES MATCH/);
+    assert.match(await historyFindingPanel.locator(".ag-ei-summary").innerText(), /LOADED OBSERVATIONS\\s+2/i);
+    assert.equal((await historyFindingPanel.innerText()).includes("synthetic.invalid"), false,
+      "Historical inspection must not expose raw source URLs.");
+
+    const finalWrites = await page.evaluate(() => window.__SIL_TEST_WRITES__);
+    assert.equal(finalWrites.length, 1,
+      "History browsing and graph selection must not create additional audit writes.");
+
     assert.deepEqual(neonNetworkRequests, [], "The synthetic test must never contact a live Neon host.");
     assert.deepEqual(pageErrors, [], "The interactive workflow must not produce uncaught browser errors.");
 
     console.log("PASS: protected Agency Desk code path exercised with an in-memory authenticated Neon mock");
+    console.log("PASS: no-version Report Version History exposes finding investigation and exact observations");
+    console.log("PASS: two synthetic version receipts render an Evidence Diff and remain linked to stale historical review metadata");
+    console.log("PASS: finding investigation remains available from populated Version History and uses the current exact observation snapshot");
     console.log("PASS: normalized rows produce one report finding in the interactive Evidence Graph");
     console.log("PASS: finding investigation displays the two exact supporting observations without raw source URLs");
     console.log("PASS: Use this finding in analyst review links the finding to the existing review form");
