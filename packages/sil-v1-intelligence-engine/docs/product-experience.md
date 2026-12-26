@@ -40,7 +40,7 @@ The **metadata coverage score** is a weighted completeness measure, not a trust 
 - Positive safe whole-number sample size: 10%.
 - Rights status and permitted-use labels both present: 20%.
 
-Show each dimension's record count, percentage, missing count and invalid count alongside the total score. Separately show import-batch status and record linkage (completed, pending, failed, unknown, missing import ID and missing batch), plus quality signals for synthetic demo rows, raw-content retention, expired records, invalid sample sizes/windows, unmatched metrics and duplicate identities.
+Show each dimension's record count, percentage, missing count and invalid count alongside the total score. Show failed import batches even if they contributed no observations; pending and unknown batches keep reconciliation unresolved. Separately show import-batch status and record linkage (completed, pending, failed, unknown, missing import ID and missing batch), plus quality signals for synthetic demo rows, raw-content retention, expired records, invalid sample sizes/windows, unmatched metrics and duplicate identities.
 
 - Assess up to 50,000 observations and 5,000 import batches using bounded, deterministic pagination. If either boundary is exceeded or a read fails, show **Not assessed** and do not produce a partial score.
 - A record linked to a non-completed, unknown or missing import batch remains a review signal. Do not rewrite or silently remove the underlying evidence from this profile.
