@@ -219,7 +219,8 @@ export function buildDatasetEvidenceProfile({
         const firstStatus = String(first?.connection_status || "").trim().toLowerCase();
         const firstPermission = String(first?.permission_status || "").trim().toLowerCase();
         sourceConnectionStatuses[Object.prototype.hasOwnProperty.call(sourceConnectionStatuses, firstStatus) ? firstStatus : "unknown"]--;
-        sourcePermissionStatuses[Object.prototype.hasOwnProperty.call(sourcePermissionStatuses, firstPermission) ? firstPermission : "unknown"]--;
+        sourcePermissionStatuses[Object.prototype.hasOwnProperty.call(sourcePermissionStatuses, firstPermission)
+          ? firstPermission : firstPermission ? "unknown" : "missing"]--;
         sourceConnectionStatuses.unknown += 2;
         sourcePermissionStatuses.unknown += 2;
         sourceConnectionIntegrity.duplicate_source_connection_id_groups++;
@@ -245,6 +246,7 @@ export function buildDatasetEvidenceProfile({
     records_linked_to_non_authorized_permission: 0,
     records_linked_to_revoked_connection: 0,
     records_linked_to_error_connection: 0,
+    records_linked_to_unknown_connection_status: 0,
     records_linked_to_invalid_permission_attestation: 0
   };
   for (const row of rows) {
@@ -262,6 +264,9 @@ export function buildDatasetEvidenceProfile({
     if (permissionStatus !== "authorized") sourceRecordLinkage.records_linked_to_non_authorized_permission++;
     if (connectionStatus === "revoked") sourceRecordLinkage.records_linked_to_revoked_connection++;
     if (connectionStatus === "error") sourceRecordLinkage.records_linked_to_error_connection++;
+    if (!Object.prototype.hasOwnProperty.call(sourceConnectionStatuses, connectionStatus)) {
+      sourceRecordLinkage.records_linked_to_unknown_connection_status++;
+    }
     if (sourceConnectionPermissionAttestationInvalid.has(id)) {
       sourceRecordLinkage.records_linked_to_invalid_permission_attestation++;
     }
@@ -369,6 +374,7 @@ export function buildDatasetEvidenceProfile({
     || sourceRecordLinkage.records_linked_to_non_authorized_permission > 0
     || sourceRecordLinkage.records_linked_to_revoked_connection > 0
     || sourceRecordLinkage.records_linked_to_error_connection > 0
+    || sourceRecordLinkage.records_linked_to_unknown_connection_status > 0
     || duplicateRecordIds > 0
     || duplicateFingerprints > 0
   ));
@@ -409,6 +415,7 @@ export function buildDatasetEvidenceProfile({
       records_linked_to_non_authorized_permission: sourceRecordLinkage.records_linked_to_non_authorized_permission,
       records_linked_to_revoked_connection: sourceRecordLinkage.records_linked_to_revoked_connection,
       records_linked_to_error_connection: sourceRecordLinkage.records_linked_to_error_connection,
+      records_linked_to_unknown_connection_status: sourceRecordLinkage.records_linked_to_unknown_connection_status,
       records_linked_to_invalid_permission_attestation: sourceRecordLinkage.records_linked_to_invalid_permission_attestation,
       synthetic_demo_rows: syntheticRows,
       raw_content_retained_rows: rawContentRetainedRows,
