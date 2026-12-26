@@ -21,6 +21,7 @@ import {
   validateReportPeriod,
   runApprovedReportDelivery
 } from "./client-workflow.js";
+import { buildReportVersionEvidenceSummary, buildEvidenceVersionDiff } from "./evidence-diff.js";
 
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
@@ -2495,6 +2496,17 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
     review_snapshot_sha256:passport.analyst_review?.dataset_snapshot_sha256||null,
     review_event_id:passport.analyst_review?.review_event_id||null,
     import_diagnostics:passport.import_diagnostics||{},
+    evidence_summary:buildReportVersionEvidenceSummary({
+      rows,
+      truncated,
+      importDiagnostics:passport.import_diagnostics||{},
+      manifestSha256:passport.verification.manifest_sha256,
+      reportingWindow:{
+        start:passport.reporting_period?.requested_start||passport.reporting_period?.start||"",
+        end:passport.reporting_period?.requested_end||passport.reporting_period?.end||""
+      }
+    }),
+    evidence_summary_schema:"sil/report-version-evidence-summary/v1",
     history_schema:"social-intelligence-lab/report-version/v1"};
   assertWorkspaceContext(context);
   const inserted=await query(neon.from("audit_events").insert({
@@ -2508,6 +2520,22 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
     history_event_id:inserted?.audit_event_id||null,history_storage:"private_workspace_audit_log"};
   passport.verification.history_chain_sha256=chainSha256;
   return passport;
+}
+function renderEvidenceDiffPanel(previousMetadata,currentMetadata) {
+  const diff=buildEvidenceVersionDiff(previousMetadata,currentMetadata);
+  if(!diff.available) {
+    return '<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Latest version compared with the previous version</small></div><span class="ag-pill muted">NOT AVAILABLE</span></div><p class="ag-help">'+esc(diff.reason)+'</p></section>';
+  }
+  const rows=diff.changes.map(change=>
+    '<tr><td><b>'+esc(change.label)+'</b><small>'+esc(change.detail||"")+'</small></td><td>'+esc(change.before)+'</td><td>'+esc(change.after)+'</td><td><span class="ag-pill '+(change.severity==="blocker"?"warn":change.severity==="review"?"muted":"")+'">'+esc(change.severity)+'</span></td></tr>'
+  ).join("");
+  const status=diff.changed?"CHANGES DETECTED":"NO CHANGES";
+  const intro=diff.changed
+    ?"Review these differences before relying on the latest report. A changed manifest is evidence of changed normalized records, not proof that the new data is better."
+    :"The stored evidence summary, record manifest and review binding are unchanged between these versions.";
+  return '<section class="ag-section-card ag-evidence-diff-card" aria-label="Evidence difference between report versions"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>v'+esc(diff.previous_version)+' → v'+esc(diff.current_version)+' · latest vs previous</small></div><span class="ag-pill '+(diff.changed?"warn":"")+'">'+status+'</span></div><p class="ag-help">'+intro+'</p>'+
+    (rows?'<div class="ag-table-wrap"><table class="ag-table ag-evidence-diff-table"><thead><tr><th>What changed</th><th>Previous</th><th>Latest</th><th>Review</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="ag-evidence-diff-empty">No differences were found in the recorded summary fields.</div>')+
+    '<p class="ag-help ag-evidence-diff-foot">This comparison uses compact metadata saved with each report version. Older versions without that summary cannot be reconstructed. It does not verify source authenticity, legal permission, representativeness or causal impact.</p></section>';
 }
 async function viewReportHistory(reportId) {
   const context=captureWorkspaceContext();
@@ -2534,7 +2562,10 @@ async function viewReportHistory(reportId) {
     const manifest=String(m.manifest_sha256||""),review=String(m.review_snapshot_sha256||""),reviewEvent=String(m.review_event_id||""),previous=String(m.previous_manifest_sha256||""),chain=String(m.chain_sha256||"");
     return '<tr><td><b>v'+esc(m.version_number??(events.length-index))+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
   }).join("");
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div><div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  const diffPanel=events.length>=2
+    ?renderEvidenceDiffPanel(events[1]?.metadata||{},events[0]?.metadata||{})
+    :'<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Compare two report versions</small></div><span class="ag-pill muted">WAITING FOR NEXT VERSION</span></div><p class="ag-help">The first report version is the baseline. Generate a later report version to see changed reporting windows, metric dimensions, import diagnostics, metadata coverage and review binding here.</p></section>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {

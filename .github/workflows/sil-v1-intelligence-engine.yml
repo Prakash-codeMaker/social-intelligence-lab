@@ -131,6 +131,8 @@ jobs:
           node --check src/agency.js
           node --check src/dataset-evidence-profile.js
           node --check src/client-workflow.js
+          node --check src/evidence-diff.js
+          node --check agency-preview/evidence-diff.js
           node --check src/csv-preflight.js
           node --check src/evidence-review-pack.js
           node --check agency-preview/evidence-review-pack.js

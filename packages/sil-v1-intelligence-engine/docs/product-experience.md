@@ -118,6 +118,28 @@ Monthly reporting analysis must detect missing months across the report's explic
 7. **Make interfaces resilient.** Switching context must invalidate older in-flight reads so delayed responses cannot render data from the previous workspace.
 8. **Accessible by default.** All controls need labels, keyboard focus, sufficient contrast and touch-friendly targets; motion must respect reduced-motion preferences.
 
+## Report-version Evidence Diff
+
+New report versions may include a compact `sil/report-version-evidence-summary/v1` metadata object in the existing private `report.passport.generated` audit event. The summary is designed for version-to-version comparison and contains only:
+
+- Included observation count and partial-snapshot state.
+- Requested and observed reporting-window boundaries.
+- Distinct platform, metric-key, unit, data-scope and collection-method dimensions.
+- Count of distinct measurement series.
+- Import-registry digest and aggregate import-state counts.
+- Metadata-coverage counts and percentages for source references, source connections, sample size, timestamps, rights declarations and license references.
+- The existing normalized-record manifest digest.
+
+The summary must not copy row-level metric values, entity names, source URLs, original CSV contents, raw text, credentials or customer contact information into the audit event. The manifest digest remains the reference for exact normalized-record changes; the summary is not a replacement for the Evidence Passport or an independent source-verification mechanism.
+
+The version-history UI compares the newest version with its immediate predecessor. It must distinguish:
+- A field-level comparison when both versions have the v1 evidence summary.
+- A legacy state when either version predates that summary, without inventing a diff.
+- A partial current snapshot, which remains visibly review-required.
+- A digest change, which means the normalized record manifest changed, but does not say whether the new evidence is better.
+
+Evidence Diff is explanatory metadata. It does not approve a report, change an analyst decision, rewrite a prior event, infer causality, certify legal permission or establish source authenticity. Existing exact-snapshot approval and client-delivery gates remain authoritative.
+
 ## Trust and security contract
 
 - Neon Auth supplies the signed-in identity. The database's row-level security policies are the authority for tenant access; hiding a control is never a substitute for backend authorization.
