@@ -204,7 +204,7 @@ The authenticated analyst workflow and generated report methodology use the same
 
 - The existing `buildCompetitorComparisons` function remains the only authority for eligible exact-match series. The matrix explains its results; it does not create a second path to comparison.
 - Each requested primary/comparator pair shows Match, Mismatch, Missing or Not assessed for platform, metric key, unit, metric-dictionary denominator, data scope, collection method and exact observation period.
-- Reason codes are stable and dimension-specific (`COMPARABILITY_<DIMENSION>_<STATE>`). `NO_EXACT_MATCHING_SERIES` explains a blocked pair even when individual dimension value sets appear to overlap.
+- Reason codes are stable and dimension-specific (`COMPARABILITY_<DIMENSION>_<STATE>`). `NO_EXACT_MATCHING_SERIES` explains a blocked pair even when individual dimension value sets appear to overlap. `COMPARABILITY_PARTIAL_SERIES_COVERAGE` prevents a pair from being labelled a full match when some rows remain outside the exact-match series, even if its overall dimension value sets are equal.
 - A partial pair may contain some exact-match series. Only those series are listed as eligible; unmatched rows remain excluded.
 - A missing denominator in the metric dictionary is Missing, not a match. If the dictionary is not supplied to the assessment, denominator status is Not assessed, never Match.
 - Suggested next steps request source-backed correction or narrower selection. SIL never imputes, normalizes or transforms unlike measurements to make a comparison pass.
