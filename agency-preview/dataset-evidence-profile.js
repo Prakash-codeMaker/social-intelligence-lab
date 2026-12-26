@@ -237,6 +237,7 @@ export function buildDatasetEvidenceProfile({
   let missingPermittedUseRows = 0;
   let invalidPermittedUseRows = 0;
   let missingRightsStatusRows = 0;
+  const permittedUseCounts = new Map();
   for (const row of rows) {
     const status = String(row?.rights_status || "").trim().toLowerCase();
     if (!status) {
@@ -248,6 +249,16 @@ export function buildDatasetEvidenceProfile({
     const uses = row?.permitted_uses;
     if (!Array.isArray(uses) || uses.length === 0) missingPermittedUseRows++;
     else if (!isValidPermittedUses(uses)) invalidPermittedUseRows++;
+    else {
+      const uniqueRowUses = new Set(uses.map(use => use.trim().toLowerCase()));
+      for (const normalized of uniqueRowUses) {
+        const existing = permittedUseCounts.get(normalized);
+        permittedUseCounts.set(normalized, {
+          label: existing?.label || uses.find(use => use.trim().toLowerCase() === normalized).trim(),
+          record_count: (existing?.record_count || 0) + 1
+        });
+      }
+    }
   }
   const restrictedRightsRows = rightsStatusCounts.restricted;
   const researchOnlyRightsRows = rightsStatusCounts.research_only;
@@ -287,6 +298,14 @@ export function buildDatasetEvidenceProfile({
     coverage,
     fully_described_records: fullyDescribedRecords,
     import_reconciliation: importReconciliation,
+    rights_summary: {
+      status_counts: { ...rightsStatusCounts },
+      permitted_use_labels: Array.from(permittedUseCounts.values())
+        .sort((a, b) => a.label.localeCompare(b.label)),
+      missing_rights_status_rows: missingRightsStatusRows,
+      missing_permitted_use_rows: missingPermittedUseRows,
+      invalid_permitted_use_rows: invalidPermittedUseRows
+    },
     quality_signals: {
       failed_import_batches: importStatusCounts.failed,
       cancelled_import_batches: importStatusCounts.cancelled,
