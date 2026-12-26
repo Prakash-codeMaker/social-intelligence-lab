@@ -38,7 +38,7 @@ The CI job deletes the two synthetic organizations in a finally cleanup path and
 
 ## Operator cleanup
 
-Dataset deletion is deliberately restricted to the staging database operator. The runner does not attempt to bypass that boundary. It prints `CLEANUP_REQUIRED` lines and uploads the organization IDs and Neon Auth subjects in the seven-day private Actions artifact. For each listed organization, follow the existing SIL dataset deletion protocol: record `data.deletion.requested` for each dataset, delete its linked observation and import rows as `sil_staging_owner`, delete the now-empty dataset, record `data.deletion.completed`, then remove the synthetic organization. Finally delete the listed Neon Auth users with Neon staging user management. Do not grant broad DELETE privileges to `authenticated`.
+Dataset deletion is deliberately restricted to the staging database operator. The runner records the authenticated owner's `data.deletion.requested` event for its one synthetic dataset, prints `CLEANUP_REQUIRED` lines, and uploads the IDs in the seven-day private Actions artifact. For each listed dataset, verify the matching pending request, delete linked observation/import rows as `sil_staging_owner`, delete the now-empty dataset, then record `data.deletion.completed` with schema `sil/dataset-deletion-operator/v1`, execution_mode `manual_operator`, manual_verification=true and backup_and_external_copy_reviewed=true. Remove the synthetic organizations only after their datasets are gone. Finally delete the listed Neon Auth users through Neon staging user management. Do not grant broad DELETE privileges to `authenticated`.
 
 ## Staging scope
 
@@ -54,4 +54,8 @@ Dataset deletion is deliberately restricted to the staging database operator. Th
 node scripts/sil-neon-authenticated-api-acceptance.cjs
 ```
 
-Requirements: Node.js 20+, outbound HTTPS access to the isolated Neon Auth/Data API endpoints and Mail.tm. The script uses Node's built-in fetch; it has no additional npm dependencies.
+## Verified execution — 2026-12-26
+
+GitHub Actions run [51895107191](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/51895107191) completed successfully. Both jobs passed: the real Neon Auth/Data API acceptance and the main unit/integration, synthetic demo, JWT verifier, syntax and public-preview browser regression suite. The authenticated job passed separate real OTP verification and cryptographic JWT checks for A and B; organization/workspace/client/dataset creation; atomic synthetic import and report readback; B's cross-tenant read/write denial; and A's governed deletion request. The accepted fixture's dataset, record, import, organizations and both Neon Auth users were removed through the staging operator workflow after the job.
+
+Requirements: Node.js 20+, outbound HTTPS access to the isolated Neon Auth/Data API endpoints and TempMailKey (Anonibox fallback). The script uses Node's built-in fetch; it has no additional npm dependencies.
