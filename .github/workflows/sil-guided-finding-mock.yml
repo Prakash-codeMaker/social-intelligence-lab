@@ -1,0 +1,45 @@
+name: SIL Guided Finding Mock Acceptance
+
+on:
+  push:
+    branches:
+      - qa/sil-guided-finding-mock
+    paths:
+      - "src/report-insights.js"
+      - "agency-preview/report-insights.js"
+      - "packages/sil-v1-intelligence-engine/tests/report-insights.test.js"
+      - "scripts/sil-guided-finding-mock-acceptance.cjs"
+      - ".github/workflows/sil-guided-finding-mock.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  guided-finding-mock-acceptance:
+    name: Synthetic Agency Desk guided-finding workflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run report-insights unit tests
+        run: node --test packages/sil-v1-intelligence-engine/tests/report-insights.test.js
+
+      - name: Check mocked browser test syntax
+        run: node --check scripts/sil-guided-finding-mock-acceptance.cjs
+
+      - name: Install Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sil-playwright" --no-save --no-package-lock playwright@1.63.0
+          "$RUNNER_TEMP/sil-playwright/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Run authenticated-code-path test with an in-memory Neon mock
+        env:
+          NODE_PATH: ${{ runner.temp }}/sil-playwright/node_modules
+        run: node scripts/sil-guided-finding-mock-acceptance.cjs
