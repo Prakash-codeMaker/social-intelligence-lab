@@ -229,6 +229,38 @@ test("rejects malformed inputs rather than silently treating them as empty datas
   assert.throws(() => buildDatasetEvidenceProfile({ registryComplete: "yes" }), /registryComplete must be a boolean/i);
 });
 
+test("records the complete read interval and explicitly labels the assessment non-atomic", () => {
+  const profile = buildDatasetEvidenceProfile({
+    rows: [completeRow],
+    importBatches: completedImports,
+    metricDefinitions,
+    sourceConnections: [{ source_connection_id: "source-1" }],
+    assessmentWindow: {
+      startedAt: "2026-12-26T10:00:00.000Z",
+      completedAt: "2026-12-26T10:00:02.500Z"
+    }
+  });
+  assert.deepEqual(profile.assessment_window, {
+    started_at: "2026-12-26T10:00:00.000Z",
+    completed_at: "2026-12-26T10:00:02.500Z",
+    duration_ms: 2500,
+    consistency: "best_effort_non_atomic",
+    atomic_snapshot: false,
+    change_detection: "not_available",
+    read_counts: { records: 1, import_batches: 1, source_connections: 1 }
+  });
+});
+
+test("rejects missing, malformed and reversed assessment-window timestamps", () => {
+  assert.throws(() => buildDatasetEvidenceProfile({
+    assessmentWindow: { startedAt: "not-a-date", completedAt: "2026-12-26T10:00:02.500Z" }
+  }), /valid dates/i);
+  assert.throws(() => buildDatasetEvidenceProfile({
+    assessmentWindow: { startedAt: "2026-12-26T10:00:02.500Z", completedAt: "2026-12-26T10:00:00.000Z" }
+  }), /cannot precede/i);
+  assert.throws(() => buildDatasetEvidenceProfile({ assessmentWindow: [] }), /must be an object/i);
+});
+
 test("source and public preview use the same evidence-profile engine and UI integration", async () => {
   const [sourceHelper, previewHelper, sourceAgency, previewAgency] = await Promise.all([
     read("src/dataset-evidence-profile.js"),

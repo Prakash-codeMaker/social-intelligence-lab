@@ -66,6 +66,34 @@ function ratio(count, total) {
   return total ? Math.round(count / total * 1000) / 10 : 0;
 }
 
+function normalizeAssessmentWindow(value, readCounts) {
+  if (value === null || value === undefined) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("assessmentWindow must be an object when provided.");
+  }
+  if (typeof value.startedAt !== "string" || !value.startedAt.trim()
+    || typeof value.completedAt !== "string" || !value.completedAt.trim()) {
+    throw new TypeError("assessmentWindow requires startedAt and completedAt timestamps.");
+  }
+  const startedAtMs = Date.parse(value.startedAt);
+  const completedAtMs = Date.parse(value.completedAt);
+  if (!Number.isFinite(startedAtMs) || !Number.isFinite(completedAtMs)) {
+    throw new TypeError("assessmentWindow timestamps must be valid dates.");
+  }
+  if (completedAtMs < startedAtMs) {
+    throw new RangeError("assessmentWindow.completedAt cannot precede startedAt.");
+  }
+  return {
+    started_at: new Date(startedAtMs).toISOString(),
+    completed_at: new Date(completedAtMs).toISOString(),
+    duration_ms: completedAtMs - startedAtMs,
+    consistency: "best_effort_non_atomic",
+    atomic_snapshot: false,
+    change_detection: "not_available",
+    read_counts: { ...readCounts }
+  };
+}
+
 /**
  * Build a complete-dataset evidence profile. The score measures metadata
  * completeness only; it is deliberately not a source-authenticity or legal
@@ -78,6 +106,7 @@ export function buildDatasetEvidenceProfile({
   sourceConnections = [],
   metricDefinitions = [],
   registryComplete = true,
+  assessmentWindow = null,
   assessedAt = new Date().toISOString()
 } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("Dataset evidence rows must be an array.");
@@ -87,6 +116,11 @@ export function buildDatasetEvidenceProfile({
   if (typeof registryComplete !== "boolean") throw new TypeError("registryComplete must be a boolean.");
 
   const total = rows.length;
+  const normalizedAssessmentWindow = normalizeAssessmentWindow(assessmentWindow, {
+    records: rows.length,
+    import_batches: importBatches.length,
+    source_connections: sourceConnections.length
+  });
   const metricKeys = new Set(metricDefinitions.map(item => String(item?.metric_key || "")).filter(Boolean));
   const checks = {
     source_reference: row => isPresent(row?.source_reference),
@@ -392,6 +426,7 @@ export function buildDatasetEvidenceProfile({
   return {
     schema_version: DATASET_EVIDENCE_PROFILE_VERSION,
     assessed_at: assessedAt,
+    assessment_window: normalizedAssessmentWindow,
     records_assessed: total,
     metadata_coverage_score: metadataCoverageScore,
     score_definition: "Weighted completeness of six declared metadata dimensions. Not a measure of source authenticity, accuracy, representativeness or legal permission.",

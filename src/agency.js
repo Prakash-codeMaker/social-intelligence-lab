@@ -444,6 +444,15 @@ function renderDatasetEvidenceProfile(profile) {
   const imports=profile.import_reconciliation;
   const recordLinks=imports.records;
   const signals=profile.quality_signals;
+  const scanWindow=profile.assessment_window;
+  const scanWindowHtml=scanWindow
+    ?'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Assessment read window</h4><small>Best-effort · non-atomic</small></div>'
+      +'<dl class="ag-detail-facts"><div><dt>Started</dt><dd>'+esc(scanWindow.started_at)+'</dd></div>'
+      +'<div><dt>Completed</dt><dd>'+esc(scanWindow.completed_at)+'</dd></div>'
+      +'<div><dt>Elapsed</dt><dd>'+Math.round(scanWindow.duration_ms/1000).toLocaleString("en-IN")+' seconds</dd></div>'
+      +'<div><dt>Observations / imports / source connections</dt><dd>'+scanWindow.read_counts.records.toLocaleString("en-IN")+' / '+scanWindow.read_counts.import_batches.toLocaleString("en-IN")+' / '+scanWindow.read_counts.source_connections.toLocaleString("en-IN")+'</dd></div></dl>'
+      +'<p class="ag-help">This is a read-only scan across separate database requests, not an atomic point-in-time snapshot. Concurrent changes may fall within the scan window and may not be represented consistently. Re-run after active imports or edits have settled.</p></div>'
+    :'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Assessment read window</h4><small>Not recorded</small></div><p class="ag-help">This profile does not include read-window metadata; do not treat it as a point-in-time snapshot.</p></div>';
   const signalItems=[
     ["Failed import batches",imports.statuses.failed],
     ["Cancelled import batches",imports.statuses.cancelled],
@@ -502,6 +511,7 @@ function renderDatasetEvidenceProfile(profile) {
     +'<p class="ag-help">Only status, permission labels and review timestamps are read. Credentials and secret references are excluded. An “authorized” status is an internal declaration, not independent verification of provider terms or legal rights.</p></div>';
   return '<div class="ag-detail-block ag-dataset-evidence-profile">'
     +'<div class="ag-detail-block-head"><div><h4>Dataset evidence profile</h4><small>Complete dataset scan · '+profile.records_assessed.toLocaleString("en-IN")+' observations</small></div><span class="ag-pill '+(profile.review_required?"warn":"")+'">'+status+'</span></div>'
+    +scanWindowHtml
     +'<div class="ag-detail-stats"><div><small>METADATA COVERAGE SCORE</small><b>'+profile.metadata_coverage_score+'/100</b></div>'
     +'<div><small>FULLY DESCRIBED RECORDS</small><b>'+profile.fully_described_records.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'
     +'<div><small>RECORDS FROM COMPLETED IMPORTS</small><b>'+recordLinks.linked_to_completed.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'
@@ -534,6 +544,7 @@ async function openDatasetDetails(datasetId) {
   if(!panel||!target||!dataset)return;
   const sequence=++datasetEvidenceSequence;
   const context=captureWorkspaceContext();
+  const assessmentStartedAt=new Date().toISOString();
   target.innerHTML='<div class="ag-detail-block-head"><h4>Dataset evidence profile</h4><small>Loading all records and import history…</small></div>';
   try {
     const rows=await loadAllDatasetRows({
@@ -581,8 +592,11 @@ async function openDatasetDetails(datasetId) {
       sourceConnections.push(...page);
     }
     assertWorkspaceContext(context);
+    const assessmentCompletedAt=new Date().toISOString();
     const profile=buildDatasetEvidenceProfile({
-      rows,importBatches,sourceConnections,metricDefinitions:state.metrics,registryComplete,assessedAt:new Date().toISOString()
+      rows,importBatches,sourceConnections,metricDefinitions:state.metrics,registryComplete,
+      assessmentWindow:{startedAt:assessmentStartedAt,completedAt:assessmentCompletedAt},
+      assessedAt:assessmentCompletedAt
     });
     if(sequence!==datasetEvidenceSequence||panel.hidden||panel.dataset.datasetId!==String(datasetId))return;
     target.innerHTML=renderDatasetEvidenceProfile(profile);
