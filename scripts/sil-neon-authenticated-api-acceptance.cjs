@@ -59,7 +59,12 @@ async function requestJson(url, options = {}, expectedStatuses = [200]) {
     try { body = JSON.parse(text); } catch { body = { text }; }
   }
   if (!expectedStatuses.includes(response.status)) {
-    const error = new Error("Request to " + new URL(url).host + new URL(url).pathname + " failed");
+    const safe = value => typeof value === "string" ? value.replace(/[\\r\\n]+/g, " ").slice(0, 240) : "";
+    const diagnostic = body && typeof body === "object"
+      ? [safe(body.code), safe(body.message || body.error), safe(body.details), safe(body.hint)].filter(Boolean).join(" | ")
+      : "";
+    const error = new Error("Request to " + new URL(url).host + new URL(url).pathname + " failed" +
+      (diagnostic ? ": " + diagnostic : ""));
     error.status = response.status;
     error.responseBody = body;
     throw error;
@@ -218,7 +223,12 @@ async function provisionVerifiedUser(label) {
   await auth.signIn(mailbox.address, password);
   const jwt = await auth.getJwt();
   const verified = await verifyNeonJwt(jwt, { jwksUrl: JWKS_URL });
+  const jwtPayload = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8"));
   assert.ok(verified.subject, "Verified Neon JWT has no subject.");
+  logPass(label + " JWT Data API role claim", "role=" + String(jwtPayload.role || "<missing>") +
+    "; subject matches cryptographically verified token");
+  assert.equal(String(jwtPayload.role || ""), "authenticated",
+    "Neon Data API JWT must carry the authenticated role claim because the Data API is configured with jwt_role_claim_key=$.role.");
   if (account.id) assert.equal(account.id, verified.subject, "JWT subject does not match the newly registered Neon user.");
   const user = { label, email: mailbox.address, password, subject: verified.subject, jwt, auth, mailbox, accountId: account.id || verified.subject };
   users.push(user);
