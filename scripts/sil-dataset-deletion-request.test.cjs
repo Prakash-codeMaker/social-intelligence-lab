@@ -94,11 +94,32 @@ test("allows mailbox cleanup after a deletion request is durably recorded", () =
   assert.equal(canDeleteMailboxForUser("owner-a", tenants), true);
 });
 
-test("allows mailbox cleanup for identities that only created an empty tenant", () => {
+test("preserves the OTP mailbox for an empty tenant until owner deletion is confirmed", () => {
   const tenants = [{
     user: { subject: "owner-b" },
     datasetId: null,
+    organizationDeleted: false,
+    deletionRequestRecorded: false
+  }];
+  assert.equal(canDeleteMailboxForUser("owner-b", tenants), false);
+});
+
+test("allows mailbox cleanup after the verified owner deletes an empty tenant", () => {
+  const tenants = [{
+    user: { subject: "owner-b" },
+    datasetId: null,
+    organizationDeleted: true,
     deletionRequestRecorded: false
   }];
   assert.equal(canDeleteMailboxForUser("owner-b", tenants), true);
+});
+
+test("does not treat a missing tenant inventory as proof of cleanup for an identified owner", () => {
+  const tenants = [{
+    user: { subject: "owner-b" },
+    datasetId: null,
+    organizationDeleted: false,
+    deletionRequestRecorded: false
+  }];
+  assert.equal(canDeleteMailboxForUser("owner-b", tenants), false);
 });
