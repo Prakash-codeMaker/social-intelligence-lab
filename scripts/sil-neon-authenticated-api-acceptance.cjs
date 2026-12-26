@@ -235,8 +235,8 @@ async function provisionVerifiedUser(label) {
   const authContext = await dataApi(user, "POST", "rpc/_ci_neon_auth_context", {}, {});
   assert.ok(authContext.body && typeof authContext.body === "object",
     "The staging JWT diagnostic did not return an auth context.");
-  assert.equal(String(authContext.body.auth_user_id || ""), verified.subject,
-    "Postgres auth.user_id() does not resolve to the Neon-issued JWT subject.");
+  assert.equal(String(authContext.body.jwt_user_id || ""), verified.subject,
+    "SIL current_user_id() does not resolve to the Neon-issued JWT subject.");
   assert.equal(String(authContext.body.database_role || ""), "authenticated",
     "Postgres did not execute the diagnostic as the authenticated database role.");
   logPass(label + " Postgres JWT context", "auth.user_id() matches the signed Neon JWT subject; role=authenticated");
