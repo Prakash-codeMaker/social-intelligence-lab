@@ -273,7 +273,8 @@ test("source and public preview use the same evidence-profile engine and UI inte
   assert.match(sourceAgency, /loadAllDatasetRows\(\{/);
   assert.match(sourceAgency, /\.eq\("org_id",context\.orgId\)/);
   assert.match(sourceAgency, /\.eq\("workspace_id",context\.workspaceId\)/);
-  assert.match(sourceAgency, /registryComplete,assessedAt/);
+  assert.match(sourceAgency, /assessmentWindow:\{startedAt:assessmentStartedAt,completedAt:assessmentCompletedAt\}/);
+  assert.match(sourceAgency, /assessedAt:assessmentCompletedAt/);
   assert.match(sourceAgency, /No partial score has been calculated/);
 });
 
