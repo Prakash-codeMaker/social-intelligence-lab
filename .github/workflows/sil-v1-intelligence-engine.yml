@@ -16,6 +16,9 @@ on:
       - "scripts/sil-neon-authenticated-api-acceptance.cjs"
       - "scripts/sil-dataset-deletion-request.cjs"
       - "scripts/sil-dataset-deletion-request.test.cjs"
+      - "scripts/sil-owner-recovery-preflight.cjs"
+      - "scripts/sil-owner-recovery-preflight.test.cjs"
+      - "docs/operations/**"
       - "scripts/neon-jwt-verifier.cjs"
       - "scripts/neon-jwt-verifier.test.cjs"
       - "research-api/**"
@@ -37,6 +40,9 @@ on:
       - "scripts/sil-neon-authenticated-api-acceptance.cjs"
       - "scripts/sil-dataset-deletion-request.cjs"
       - "scripts/sil-dataset-deletion-request.test.cjs"
+      - "scripts/sil-owner-recovery-preflight.cjs"
+      - "scripts/sil-owner-recovery-preflight.test.cjs"
+      - "docs/operations/**"
       - "scripts/neon-jwt-verifier.cjs"
       - "scripts/neon-jwt-verifier.test.cjs"
       - "research-api/**"
@@ -70,6 +76,8 @@ jobs:
           node --check scripts/sil-neon-authenticated-api-acceptance.cjs
           node --check scripts/sil-dataset-deletion-request.cjs
           node --check scripts/sil-dataset-deletion-request.test.cjs
+          node --check scripts/sil-owner-recovery-preflight.cjs
+          node --check scripts/sil-owner-recovery-preflight.test.cjs
       - name: Run real Neon Auth and Data API acceptance
         run: node scripts/sil-neon-authenticated-api-acceptance.cjs
       - name: Upload sanitized Neon acceptance result
@@ -161,6 +169,8 @@ jobs:
           node --check agency-preview/demo-data.js
           node --check demo-preview/demo.js
           node --check demo-preview/demo-data.js
+      - name: Check legacy owner recovery preflight syntax
+        run: node --check scripts/sil-owner-recovery-preflight.cjs
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
@@ -169,6 +179,8 @@ jobs:
         run: node --test scripts/neon-jwt-verifier.test.cjs
       - name: Test staging dataset deletion request safeguards
         run: node --test scripts/sil-dataset-deletion-request.test.cjs
+      - name: Test legacy owner recovery preflight
+        run: node --test scripts/sil-owner-recovery-preflight.test.cjs
 
       - name: Check authenticated acceptance runner syntax
         run: |
