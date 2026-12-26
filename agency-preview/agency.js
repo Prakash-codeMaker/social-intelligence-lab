@@ -492,14 +492,18 @@ async function openDatasetDetails(datasetId) {
   target.innerHTML='<div class="ag-detail-block-head"><h4>Dataset evidence profile</h4><small>Loading all records and import history…</small></div>';
   try {
     const rows=await loadAllDatasetRows({
-      fetchPage:(offset,size)=>query(neon.from("dataset_records").select(DATASET_EXPORT_FIELDS.join(","))
-        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("dataset_id",datasetId)
-        .order("record_id",{ascending:true}).range(offset,offset+size-1))
+      fetchPage:(offset,size)=>{
+        assertWorkspaceContext(context);
+        return query(neon.from("dataset_records").select(DATASET_EXPORT_FIELDS.join(","))
+          .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("dataset_id",datasetId)
+          .order("record_id",{ascending:true}).range(offset,offset+size-1));
+      }
     });
     const importBatches=[];
     const importPageSize=500;
     let registryComplete=false;
     for(let offset=0;offset<5000;offset+=importPageSize) {
+      assertWorkspaceContext(context);
       const page=await query(neon.from("dataset_imports").select("import_id,import_status")
         .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("dataset_id",datasetId)
         .order("created_at",{ascending:true}).order("import_id",{ascending:true})
@@ -508,6 +512,7 @@ async function openDatasetDetails(datasetId) {
       if(page.length<importPageSize){registryComplete=true;break;}
     }
     if(!registryComplete) {
+      assertWorkspaceContext(context);
       const boundary=await query(neon.from("dataset_imports").select("import_id")
         .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("dataset_id",datasetId)
         .order("created_at",{ascending:true}).order("import_id",{ascending:true})
@@ -523,7 +528,11 @@ async function openDatasetDetails(datasetId) {
     target.innerHTML=renderDatasetEvidenceProfile(profile);
   } catch(error) {
     if(sequence!==datasetEvidenceSequence||panel.hidden||panel.dataset.datasetId!==String(datasetId))return;
-    target.innerHTML='<div class="ag-detail-block-head"><h4>Dataset evidence profile unavailable</h4><span class="ag-pill warn">NOT ASSESSED</span></div><p class="ag-help">'+esc(error.message||"The full dataset evidence scan could not be completed.")+' No partial score has been calculated. Reopen the dataset and retry after resolving the issue.</p>';
+    const message=String(error?.message||"The full dataset evidence scan could not be completed.");
+    const detail=message.includes("50,000-record self-serve export limit")
+      ?"This dataset exceeds the 50,000-observation profile limit. No partial score was calculated. Split the dataset before retrying."
+      :message;
+    target.innerHTML='<div class="ag-detail-block-head"><h4>Dataset evidence profile unavailable</h4><span class="ag-pill warn">NOT ASSESSED</span></div><p class="ag-help">'+esc(detail)+' No partial score has been calculated. Reopen the dataset and retry after resolving the issue.</p>';
   }
 }
 
