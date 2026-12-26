@@ -446,6 +446,12 @@ function renderDatasetEvidenceProfile(profile) {
   const signals=profile.quality_signals;
   const signalItems=[
     ["Failed import batches",imports.statuses.failed],
+    ["Cancelled import batches",imports.statuses.cancelled],
+    ["Restricted-rights rows",signals.restricted_rights_rows],
+    ["Research-only rights rows",signals.research_only_rights_rows],
+    ["Expired-rights rows",signals.expired_rights_rows],
+    ["Unknown rights status",signals.unknown_rights_status_rows],
+    ["Missing permitted-use labels",signals.missing_permitted_use_rows],
     ["Synthetic demonstration rows",signals.synthetic_demo_rows],
     ["Raw-content-retained rows",signals.raw_content_retained_rows],
     ["Invalid sample sizes",signals.invalid_sample_size_rows],
@@ -469,11 +475,13 @@ function renderDatasetEvidenceProfile(profile) {
     +'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Evidence dimension</th><th>Records covered</th><th>Coverage</th><th>Gaps</th></tr></thead><tbody>'+coverageRows+'</tbody></table></div>'
     +'<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Import reconciliation</h4><small>'+(imports.reconciled?"Links reconciled":"Needs reconciliation")+'</small></div>'
     +'<dl class="ag-detail-facts"><div><dt>Import batches</dt><dd>'+imports.import_batch_count+'</dd></div>'
-    +'<div><dt>Completed / pending / failed / unknown</dt><dd>'+imports.statuses.completed+' / '+imports.statuses.pending+' / '+imports.statuses.failed+' / '+imports.statuses.unknown+'</dd></div>'
+    +'<div><dt>Completed / pending / failed / cancelled / unknown</dt><dd>'+imports.statuses.completed+' / '+imports.statuses.pending+' / '+imports.statuses.failed+' / '+imports.statuses.cancelled+' / '+imports.statuses.unknown+'</dd></div>'
     +'<div><dt>Linked to pending imports</dt><dd>'+recordLinks.linked_to_pending+'</dd></div>'
     +'<div><dt>Linked to failed imports</dt><dd>'+recordLinks.linked_to_failed+'</dd></div>'
+    +'<div><dt>Linked to cancelled imports</dt><dd>'+recordLinks.linked_to_cancelled+'</dd></div>'
     +'<div><dt>Linked to unknown imports</dt><dd>'+recordLinks.linked_to_unknown+'</dd></div>'
     +'<div><dt>Missing import ID / missing batch</dt><dd>'+recordLinks.missing_import_id+' / '+recordLinks.missing_import_batch+'</dd></div>'
+    +'<div><dt>Missing / duplicate registry IDs</dt><dd>'+imports.registry_integrity.missing_import_id_batches+' / '+imports.registry_integrity.duplicate_import_id_groups+'</dd></div>'
     +'<div><dt>Unresolved import batches</dt><dd>'+imports.unresolved_batches.toLocaleString("en-IN")+'</dd></div>'
     +'<div><dt>Import registry</dt><dd>'+(imports.registry_complete?"Complete within scan limit":"Incomplete — assessment held")+'</dd></div></dl></div>'
     +'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Quality signals</h4><small>'+signalItems.length+' signal types</small></div>'+reviewHtml+'</div></div>'
