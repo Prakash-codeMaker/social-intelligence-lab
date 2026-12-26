@@ -113,6 +113,235 @@ export function buildCompetitorComparisons({ rows = [], primaryEntityName = "", 
   );
 }
 
+
+const COMPARABILITY_DIMENSIONS = Object.freeze([
+  { key: "platform", code: "PLATFORM", label: "Platform", get: row => row?.platform },
+  { key: "metric", code: "METRIC", label: "Metric key", get: row => row?.metric_key },
+  { key: "unit", code: "UNIT", label: "Unit", get: row => row?.metric_unit },
+  { key: "data_scope", code: "DATA_SCOPE", label: "Data scope", get: row => row?.data_scope },
+  { key: "collection_method", code: "COLLECTION_METHOD", label: "Collection method", get: row => row?.collection_method },
+  {
+    key: "reporting_period",
+    code: "REPORTING_PERIOD",
+    label: "Observation period",
+    get: row => {
+      const start = String(row?.period_start ?? "").trim();
+      const end = String(row?.period_end ?? "").trim();
+      return start && end ? start + " → " + end : "";
+    }
+  }
+]);
+
+function comparabilityValues(values) {
+  return [...new Set(values.map(value => String(value ?? "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function rowsForComparabilityEntity(rows, entityName) {
+  const entityKey = normalizeName(entityName);
+  if (!entityKey) return [];
+  return rows.filter(row => {
+    if (!row || row.data_scope === "synthetic_demo_only" ||
+        String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")) return false;
+    if (normalizeName(row.entity_name || row.entity_key) !== entityKey) return false;
+    return validMetric(row.metric_value) !== null;
+  });
+}
+
+function denominatorDimension(rows, metricDefinitions, registryLoaded) {
+  if (!registryLoaded) {
+    return {
+      key: "denominator",
+      code: "DENOMINATOR",
+      label: "Metric denominator",
+      primaryValues: [],
+      comparatorValues: [],
+      primaryMissingCount: 0,
+      comparatorMissingCount: 0,
+      status: "not_assessed",
+      basis: "The metric dictionary was not supplied to this assessment; no denominator is inferred."
+    };
+  }
+
+  const definitions = Array.isArray(metricDefinitions) ? metricDefinitions : [];
+  const valuesFor = entityRows => {
+    const keys = comparabilityValues(entityRows.map(row => row?.metric_key));
+    const values = [];
+    const missingKeys = [];
+    for (const key of keys) {
+      const matching = definitions.filter(item => String(item?.metric_key ?? "").trim() === key);
+      const denominators = comparabilityValues(matching.map(item => item?.denominator));
+      if (!denominators.length) missingKeys.push(key);
+      values.push(...denominators);
+    }
+    return { values: comparabilityValues(values), missingKeys };
+  };
+
+  const primary = valuesFor(rows.primary);
+  const comparator = valuesFor(rows.comparator);
+  const status = !primary.values.length || !comparator.values.length ||
+      primary.missingKeys.length > 0 || comparator.missingKeys.length > 0
+    ? "missing"
+    : JSON.stringify(primary.values) === JSON.stringify(comparator.values)
+      ? "match" : "mismatch";
+
+  return {
+    key: "denominator",
+    code: "DENOMINATOR",
+    label: "Metric denominator",
+    primaryValues: primary.values,
+    comparatorValues: comparator.values,
+    primaryMissingCount: primary.missingKeys.length,
+    comparatorMissingCount: comparator.missingKeys.length,
+    status,
+    basis: "Exact denominator text from the workspace metric dictionary; no denominator is inferred from values or units.",
+    primaryMissingMetricKeys: primary.missingKeys,
+    comparatorMissingMetricKeys: comparator.missingKeys
+  };
+}
+
+function assessComparabilityDimension(spec, primaryRows, comparatorRows) {
+  const valuesFor = (sourceRows, getter) => {
+    const values = [];
+    let missingCount = 0;
+    for (const row of sourceRows) {
+      const value = String(getter(row) ?? "").trim();
+      if (!value) missingCount++;
+      else values.push(value);
+    }
+    return { values: comparabilityValues(values), missingCount };
+  };
+  const primary = valuesFor(primaryRows, spec.get);
+  const comparator = valuesFor(comparatorRows, spec.get);
+  const status = !primary.values.length || !comparator.values.length ||
+      primary.missingCount > 0 || comparator.missingCount > 0
+    ? "missing"
+    : JSON.stringify(primary.values) === JSON.stringify(comparator.values)
+      ? "match" : "mismatch";
+  return {
+    key: spec.key,
+    code: spec.code,
+    label: spec.label,
+    primaryValues: primary.values,
+    comparatorValues: comparator.values,
+    primaryMissingCount: primary.missingCount,
+    comparatorMissingCount: comparator.missingCount,
+    status,
+    basis: "Exact normalized observation fields; values are not coerced or cross-walked."
+  };
+}
+
+/**
+ * Explains the existing exact-match comparison engine without changing its
+ * eligibility rules. buildCompetitorComparisons remains the sole authority for
+ * matched series; this matrix surfaces field-level reasons around its results.
+ */
+export function buildComparabilityMatrix({
+  rows = [],
+  primaryEntityName = "",
+  competitors = [],
+  metricDefinitions,
+  requestedPeriod = null
+} = {}) {
+  if (!Array.isArray(rows)) throw new TypeError("rows must be an array.");
+  if (!Array.isArray(metricDefinitions) && metricDefinitions !== undefined) {
+    throw new TypeError("metricDefinitions must be an array when supplied.");
+  }
+
+  const primaryName = String(primaryEntityName ?? "").trim();
+  const competitorNames = parseCompetitorNames(
+    Array.isArray(competitors) ? competitors.join("\n") : String(competitors ?? "")
+  );
+  const requestedWindow = {
+    start: String(requestedPeriod?.start ?? "").trim() || null,
+    end: String(requestedPeriod?.end ?? "").trim() || null
+  };
+
+  if (!primaryName || !competitorNames.length) {
+    return {
+      schema: "sil/comparability-matrix/v1",
+      primary_entity: primaryName || null,
+      requested_period: requestedWindow,
+      pairs: [],
+      message: !primaryName
+        ? "Choose a primary entity that matches an entity in the dataset."
+        : "Add at least one comparator to assess pairwise comparability."
+    };
+  }
+
+  const exactMatches = buildCompetitorComparisons({
+    rows, primaryEntityName: primaryName, competitors: competitorNames
+  });
+  const primaryRows = rowsForComparabilityEntity(rows, primaryName);
+  const pairs = competitorNames.map(competitor => {
+    const comparatorRows = rowsForComparabilityEntity(rows, competitor);
+    const rowGroups = { primary: primaryRows, comparator: comparatorRows };
+    const dimensions = COMPARABILITY_DIMENSIONS.map(spec =>
+      assessComparabilityDimension(spec, primaryRows, comparatorRows)
+    );
+    dimensions.push(denominatorDimension(rowGroups, metricDefinitions, Array.isArray(metricDefinitions)));
+
+    const matchedSeries = exactMatches
+      .filter(item => normalizeName(item.competitor) === normalizeName(competitor))
+      .map(item => ({
+        platform: item.platform,
+        metric_key: item.metricKey,
+        unit: item.unit,
+        data_scope: item.dataScope,
+        collection_method: item.collectionMethod,
+        period_start: item.periodStart,
+        period_end: item.periodEnd,
+        primary_record_count: item.primaryRecordCount,
+        comparator_record_count: item.competitorRecordCount
+      }));
+
+    const reasonCodes = dimensions
+      .filter(item => item.status !== "match")
+      .map(item => "COMPARABILITY_" + item.code + "_" + item.status.toUpperCase());
+    if (!matchedSeries.length) reasonCodes.push("NO_EXACT_MATCHING_SERIES");
+
+    const matchedPrimary = matchedSeries.reduce((sum, item) => sum + item.primary_record_count, 0);
+    const matchedComparator = matchedSeries.reduce((sum, item) => sum + item.comparator_record_count, 0);
+    const status = !matchedSeries.length
+      ? "blocked"
+      : dimensions.every(item => item.status === "match") ? "match" : "partial";
+
+    let nextStep;
+    if (!primaryRows.length || !comparatorRows.length) {
+      nextStep = "Add at least one valid, non-synthetic numeric observation for both entities. Do not create a substitute estimate.";
+    } else if (dimensions.some(item => item.status === "missing")) {
+      nextStep = "Complete the missing measurement fields or metric-dictionary denominator from the original source context. Do not infer or impute them.";
+    } else if (dimensions.some(item => item.status === "mismatch")) {
+      nextStep = "Keep incompatible series separate. Select a segment with identical dimensions or correct the source metadata; do not normalize unlike metrics to force a match.";
+    } else if (!matchedSeries.length) {
+      nextStep = "Inspect the combined measurement-dimension tuples and valid numeric values. Each eligible pair must match on every existing comparison key.";
+    } else {
+      nextStep = "Review only the listed exact-match series and their source limitations. Other rows remain outside the comparison.";
+    }
+
+    return {
+      competitor,
+      status,
+      primary_record_count: primaryRows.length,
+      comparator_record_count: comparatorRows.length,
+      matched_series_count: matchedSeries.length,
+      unmatched_primary_record_count: Math.max(0, primaryRows.length - matchedPrimary),
+      unmatched_comparator_record_count: Math.max(0, comparatorRows.length - matchedComparator),
+      dimensions,
+      reason_codes: [...new Set(reasonCodes)],
+      matched_series: matchedSeries,
+      next_step: nextStep
+    };
+  });
+
+  return {
+    schema: "sil/comparability-matrix/v1",
+    primary_entity: primaryName,
+    requested_period: requestedWindow,
+    pairs
+  };
+}
+
 export function latestWorkflowReview(events = []) {
   return events
     .filter(event => event?.action === "report.analyst.reviewed" &&
