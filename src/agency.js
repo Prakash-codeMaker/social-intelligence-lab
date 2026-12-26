@@ -459,6 +459,7 @@ function renderDatasetEvidenceProfile(profile) {
     ["Records linked to revoked source connections",signals.records_linked_to_revoked_connection],
     ["Records linked to source connection errors",signals.records_linked_to_error_connection],
     ["Records with unknown source connection status",signals.records_linked_to_unknown_connection_status],
+    ["Records exceeding source permitted-use declarations",signals.records_with_use_scope_exceeding_source_connection],
     ["Invalid source permission attestations",signals.records_linked_to_invalid_permission_attestation],
     ["Synthetic demonstration rows",signals.synthetic_demo_rows],
     ["Raw-content-retained rows",signals.raw_content_retained_rows],
