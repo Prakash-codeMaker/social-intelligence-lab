@@ -24,6 +24,7 @@ import {
 } from "./client-workflow.js";
 import { buildReportVersionEvidenceSummary, buildEvidenceVersionDiff, evidenceGraphStagesForDiff } from "./evidence-diff.js";
 import { buildReportEvidenceGraph, findEvidenceGraphSeriesTargets } from "./evidence-graph.js";
+import { buildEvidenceImpactAnalysis } from "./evidence-impact.js";
 
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
@@ -2632,8 +2633,11 @@ async function viewReportHistory(reportId) {
     snapshotSha256:snapshotHash,tenantContext:context
   });
   const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
+  const impactVersions=[...events].filter(event=>event.action==="report.passport.generated").sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  const impactDiff=impactVersions.length>=2?buildEvidenceVersionDiff(impactVersions[1]?.metadata||{},impactVersions[0]?.metadata||{}):null;
+  const evidenceImpactHtml=renderEvidenceImpactHtml(buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:context}));
   if(!events.length){
-    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>'+evidenceGraphHtml;
+    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>'+evidenceImpactHtml+evidenceGraphHtml;
     return;
   }
   const rows=events.map((event,index)=>{
@@ -2645,7 +2649,7 @@ async function viewReportHistory(reportId) {
   const diffPanel=events.length>=2
     ?renderEvidenceDiffPanel(events[1]?.metadata||{},events[0]?.metadata||{},evidenceGraph)
     :'<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Compare two report versions</small></div><span class="ag-pill muted">WAITING FOR NEXT VERSION</span></div><p class="ag-help">The first report version is the baseline. Generate a later report version to see changed reporting windows, metric dimensions, import diagnostics, metadata coverage and review binding here.</p></section>';
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+evidenceGraphHtml+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+evidenceImpactHtml+evidenceGraphHtml+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {
@@ -2774,6 +2778,31 @@ function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false, e
     requested + pairsHtml + '<p class="comparability-disclaimer">Dimension matching does not verify source authenticity, denominator quality, legal permission, representativeness or statistical equivalence.</p></section>';
 }
 
+
+
+function renderEvidenceImpactHtml(analysis) {
+  const summary=analysis?.summary||{};
+  const statusLabels={action_required:"REVIEW ACTIONS IDENTIFIED",unknown:"IMPACT PARTLY UNKNOWN",clear:"NO CHANGED PATHS DETECTED",not_assessed:"VERSION COMPARISON NOT AVAILABLE"};
+  const certaintyLabels={exact:"Exact selection",indirect:"Recorded lineage",stale_binding:"Stale binding",unknown:"Unknown"};
+  const priorityClass=value=>value==="P0"?"warn":value==="P1"?"muted":"";
+  const rows=(analysis?.items||[]).map(item=>{
+    const path=Array.isArray(item.path)?item.path.join(" → "):"";
+    const target=item.anchor?'<a class="ag-ei-open ag-eg-jump" href="#'+esc(item.anchor)+'">Inspect graph node →</a>':'<span class="ag-ei-unknown">No exact graph target</span>';
+    return '<article class="ag-ei-item status-'+esc(item.status)+'"><div class="ag-ei-item-head"><div><b>'+esc(item.label)+'</b><small>'+esc(item.node_type.replaceAll("_"," "))+' · '+esc(certaintyLabels[item.certainty]||"Unknown")+'</small></div><span class="ag-pill '+priorityClass(item.priority)+'">'+esc(item.priority)+'</span></div>'
+      +'<p>'+esc(item.reason)+'</p>'+(path?'<small class="ag-ei-path">'+esc(path)+'</small>':"")
+      +'<p><b>Next:</b> '+esc(item.next_step)+'</p><small><b>Close when:</b> '+esc(item.close_condition)+'</small>'+target+'</article>';
+  }).join("");
+  const status=analysis?.status||"unknown";
+  const intro=status==="action_required"?"These are conservative review paths through recorded Evidence Graph edges. A dependency path is not an automatic decision to change or reject a report."
+    :status==="unknown"?"SIL cannot establish a complete impact path from the available snapshot. Unknown dependencies must not be treated as unaffected."
+    :status==="clear"?"No changed downstream path was identified in the available graph. This does not independently verify source authenticity, rights or representativeness."
+    :"A prior report version is needed for a version-to-version impact comparison. Current graph integrity signals are still shown where available.";
+  return '<section class="ag-section-card ag-evidence-impact" id="sil-evidence-impact" aria-label="Evidence impact analysis"><div class="ag-section-title"><div><h4>Evidence Impact</h4><small>What may need review after an evidence change</small></div><span class="ag-eg-status status-'+esc(status)+'">'+esc(statusLabels[status]||"IMPACT STATUS UNKNOWN")+'</span></div>'
+    +'<p class="ag-help">'+intro+'</p><div class="ag-ei-summary"><div><small>REVIEW ITEMS</small><b>'+Number(summary.total_items||0)+'</b></div><div><small>P0 / P1 / P2</small><b>'+Number(summary.priority_counts?.P0||0)+' / '+Number(summary.priority_counts?.P1||0)+' / '+Number(summary.priority_counts?.P2||0)+'</b></div><div><small>STALE / UNKNOWN</small><b>'+Number(summary.stale_items||0)+' / '+Number(summary.unknown_items||0)+'</b></div><div><small>EXACT / INDIRECT</small><b>'+Number(summary.exact_relationships||0)+' / '+Number(summary.indirect_relationships||0)+'</b></div></div>'
+    +(rows?'<div class="ag-ei-list">'+rows+'</div>':'<p class="ag-ei-empty">No current impact items were identified. A clean result is limited to the graph and version evidence currently available.</p>')
+    +(Number(summary.omitted_items||0)>0?'<p class="ag-help">Showing '+Number(summary.visible_items||0)+' of '+Number(summary.total_items||0)+' items. Narrow the review or inspect the full graph for the remaining bounded results.</p>':"")
+    +'<p class="ag-ei-foot">Read-only analysis. SIL does not rewrite observations, approvals, historical receipts, comparison eligibility or delivery permissions. Unknown lineage remains unknown.</p></section>';
+}
 
 function renderEvidenceGraphHtml(graph) {
   const statusLabels = {
@@ -2906,6 +2935,9 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
     snapshotSha256:snapshotHash,tenantContext:workspaceContext
   });
   const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
+  const impactVersions=[...events].filter(event=>event.action==="report.passport.generated").sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
+  const impactDiff=impactVersions.length>=2?buildEvidenceVersionDiff(impactVersions[1]?.metadata||{},impactVersions[0]?.metadata||{}):null;
+  const evidenceImpactHtml=renderEvidenceImpactHtml(buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:workspaceContext}));
   const reviewLabels={
     pending_review:"pending review",
     changes_requested:"changes requested",
@@ -3106,6 +3138,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
   panel.innerHTML=`
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     ${reportContextHtml}
+    ${evidenceImpactHtml}
     ${evidenceGraphHtml}
     ${expiryNotice}
     ${importNotice}
