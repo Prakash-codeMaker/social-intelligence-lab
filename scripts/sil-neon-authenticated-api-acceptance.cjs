@@ -9,6 +9,10 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { verifyNeonJwt } = require("./neon-jwt-verifier.cjs");
+const {
+  buildDatasetDeletionRequest,
+  canDeleteMailboxForUser
+} = require("./sil-dataset-deletion-request.cjs");
 
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const JWKS_URL = AUTH_URL + "/.well-known/jwks.json";
@@ -230,6 +234,7 @@ async function provisionVerifiedUser(label) {
   assert.equal(String(jwtPayload.role || ""), "authenticated",
     "Neon Data API JWT must carry the authenticated role claim because the Data API is configured with jwt_role_claim_key=$.role.");
   if (account.id) assert.equal(account.id, verified.subject, "JWT subject does not match the newly registered Neon user.");
+  mailbox.userSubject = verified.subject;
   const user = { label, email: mailbox.address, password, subject: verified.subject, jwt, auth, mailbox, accountId: account.id || verified.subject };
   users.push(user);
   logPass(label + " Neon email verification and sign-in", "real OTP delivery, verification, password sign-in and Neon-issued JWT");
@@ -266,6 +271,81 @@ async function readRows(user, table, query) {
   assert.ok(Array.isArray(result.body), "Data API read from " + table + " did not return a row array.");
   return result.body;
 }
+
+async function ensureDatasetDeletionRequest(tenant) {
+  if (!tenant || !tenant.datasetId) return null;
+  const user = tenant.user;
+  const expected = {
+    datasetId: tenant.datasetId,
+    orgId: tenant.orgId,
+    workspaceId: tenant.workspaceId,
+    clientId: tenant.clientId
+  };
+  const datasetRows = await readRows(user, "datasets", {
+    select: "dataset_id,org_id,workspace_id,client_id",
+    dataset_id: "eq." + tenant.datasetId
+  });
+  assert.equal(datasetRows.length, 1,
+    "Expected one owner-visible dataset before recording its deletion request; found " + datasetRows.length + ".");
+  const request = buildDatasetDeletionRequest(
+    datasetRows[0],
+    expected,
+    user.subject,
+    new Date().toISOString()
+  );
+
+  const stateQuery = {
+    select: "audit_event_id,action,target_id,occurred_at",
+    org_id: "eq." + tenant.orgId,
+    workspace_id: "eq." + tenant.workspaceId,
+    target_type: "eq.dataset",
+    target_id: "eq." + tenant.datasetId,
+    action: "in.(data.deletion.requested,data.deletion.cancelled,data.deletion.completed,data.deletion.rejected)",
+    order: "occurred_at.desc,audit_event_id.desc",
+    limit: "1"
+  };
+  const latestState = await readRows(user, "audit_events", stateQuery);
+  if (latestState.length && latestState[0].action === "data.deletion.requested") {
+    tenant.deletionRequestRecorded = true;
+    tenant.deletionRequestError = null;
+    return latestState[0];
+  }
+
+  try {
+    const saved = await insert(user, "audit_events", request, "audit_event_id,action,target_id");
+    assert.equal(saved.action, "data.deletion.requested");
+    assert.equal(saved.target_id, tenant.datasetId);
+    tenant.deletionRequestRecorded = true;
+    tenant.deletionRequestError = null;
+    logPass("A requested governed cleanup",
+      "workspace administrator recorded the request using a verified signed identity and re-read dataset linkage");
+    return saved;
+  } catch (error) {
+    // A lost HTTP response must not make the job duplicate an already-committed request.
+    const afterState = await readRows(user, "audit_events", stateQuery);
+    if (afterState.length && afterState[0].action === "data.deletion.requested") {
+      tenant.deletionRequestRecorded = true;
+      tenant.deletionRequestError = null;
+      logPass("A requested governed cleanup",
+        "request was confirmed by read-back after the write response failed");
+      return afterState[0];
+    }
+
+    const diagnostic = [
+      "dataset_id=" + request.target_id,
+      "org_id=" + request.org_id,
+      "workspace_id=" + request.workspace_id,
+      "client_id=" + request.metadata.schema
+    ].join("; ");
+    tenant.deletionRequestError = {
+      code: error && error.responseBody && error.responseBody.code || error.code || null,
+      message: safeErrorLabel(error)
+    };
+    error.message = safeErrorLabel(error) + "; verified pre-write linkage: " + diagnostic;
+    throw error;
+  }
+}
+
 async function createTenant(user, label) {
   const orgId = crypto.randomUUID();
   const orgPayload = {
@@ -302,7 +382,17 @@ async function createTenant(user, label) {
   assert.ok(org, "Organization INSERT succeeded without RETURNING but owner could not read it back.");
   assert.equal(org.owner_subject, user.subject);
   logPass(label + " organization insert/readback", "minimal insert succeeded and owner SELECT policy returned the row");
-  tenants.push({ user, orgId: org.org_id, label });
+  const tenantState = {
+    user,
+    orgId: org.org_id,
+    workspaceId: null,
+    clientId: null,
+    datasetId: null,
+    deletionRequestRecorded: false,
+    deletionRequestError: null,
+    label
+  };
+  tenants.push(tenantState);
   await insert(user, "organization_members", {
     org_id: org.org_id,
     user_subject: user.subject,
@@ -350,11 +440,12 @@ async function createTenant(user, label) {
     workspace_id: "eq." + workspaceId
   });
   assert.ok(workspace, "Creator could not read back the workspace after membership was added.");
+  tenantState.workspaceId = workspace.workspace_id;
   logPass(label + " created organization and workspace", "workspace inserted minimally, membership added, then row read back");
-  return { org, workspace };
+  return { org, workspace, tenantState };
 }
 async function runDataApiJourney(userA, userB) {
-  const { org, workspace } = await createTenant(userA, "A");
+  const { org, workspace, tenantState: tenantA } = await createTenant(userA, "A");
   const client = await insert(userA, "clients", {
     org_id: org.org_id,
     workspace_id: workspace.workspace_id,
@@ -364,6 +455,7 @@ async function runDataApiJourney(userA, userB) {
     created_by: userA.subject
   }, "client_id,org_id,workspace_id,name,created_by");
   assert.equal(client.created_by, userA.subject);
+  tenantA.clientId = client.client_id;
   logPass("A created a client", "creator claim reconciles to the verified JWT subject");
 
   const configuredAt = new Date().toISOString();
@@ -390,6 +482,7 @@ async function runDataApiJourney(userA, userB) {
     },
     created_by: userA.subject
   }, "dataset_id,client_id,org_id,workspace_id,methodology");
+  tenantA.datasetId = dataset.dataset_id;
   logPass("A created a retention-controlled dataset", "30-day future-import policy persisted");
 
   const csv = [
@@ -519,26 +612,7 @@ async function runDataApiJourney(userA, userB) {
   assert.deepEqual(leaked, []);
   logPass("B's cross-tenant client write is denied", "PostgREST rejected the insert and A verified no row was created");
 
-  const deletionRequest = await insert(userA, "audit_events", {
-    org_id: org.org_id,
-    workspace_id: workspace.workspace_id,
-    actor_subject: userA.subject,
-    action: "data.deletion.requested",
-    target_type: "dataset",
-    target_id: dataset.dataset_id,
-    metadata: {
-      schema: "sil/dataset-deletion-request/v1",
-      requested_at: new Date().toISOString(),
-      requested_scope: "dataset_records_and_linked_import_metadata",
-      status: "pending_operator_review",
-      execution_mode: "manual_operator_required",
-      customer_data_copied_into_request: false,
-      note: "Synthetic CI acceptance fixture; remove through the staging operator deletion workflow."
-    }
-  }, "audit_event_id,action,target_id");
-  assert.equal(deletionRequest.action, "data.deletion.requested");
-  assert.equal(deletionRequest.target_id, dataset.dataset_id);
-  logPass("A requested governed cleanup", "workspace administrator recorded the required deletion request using its real signed Neon JWT");
+  await ensureDatasetDeletionRequest(tenantA);
 
   return {
     aOrgId: org.org_id,
@@ -572,33 +646,90 @@ async function cleanupTenant(tenant) {
   // that control with direct DELETE grants or a client-privileged RPC.
   console.log("CLEANUP_REQUIRED " + tenant.label +
     " org_id=" + tenant.orgId +
+    " workspace_id=" + (tenant.workspaceId || "<not-created>") +
+    " dataset_id=" + (tenant.datasetId || "<not-created>") +
+    " deletion_request_recorded=" + String(tenant.deletionRequestRecorded) +
     " auth_subject=" + tenant.user.subject +
     " — remove through the staging operator deletion workflow after acceptance.");
+}
+
+function writeAcceptanceArtifact(status, error) {
+  const cleanupTenants = tenants.map(tenant => ({
+    label: tenant.label,
+    org_id: tenant.orgId,
+    workspace_id: tenant.workspaceId,
+    client_id: tenant.clientId,
+    dataset_id: tenant.datasetId,
+    auth_subject: tenant.user.subject,
+    deletion_request_recorded: tenant.deletionRequestRecorded,
+    deletion_request_error: tenant.deletionRequestError
+  }));
+  const result = {
+    status,
+    completed_at: new Date().toISOString(),
+    elapsed_seconds: Math.round((Date.now() - startedAt) / 1000),
+    results,
+    test_auth_subjects: users.map(user => user.subject),
+    test_tenants: cleanupTenants.map(item => item.org_id),
+    test_datasets: cleanupTenants.filter(item => item.dataset_id).map(item => ({
+      org_id: item.org_id,
+      workspace_id: item.workspace_id,
+      dataset_id: item.dataset_id,
+      deletion_request_recorded: item.deletion_request_recorded
+    })),
+    cleanup_tenants: cleanupTenants,
+    failure: error ? safeErrorLabel(error) : null,
+    cleanup: "Use the isolated staging operator workflow for every listed tenant; only datasets with deletion_request_recorded=true are eligible for guarded completion."
+  };
+  fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
+  fs.writeFileSync(
+    path.join(process.cwd(), "test-results/sil-neon-authenticated-api-acceptance.json"),
+    JSON.stringify(result, null, 2)
+  );
+  console.log("ACCEPTANCE_RESULT " + JSON.stringify(result));
 }
 async function main() {
   assert.equal(new URL(APP_ORIGIN).origin, "https://sil-agency-ui-preview.vercel.app");
   console.log("SIL authenticated API acceptance — staging branch only; disposable email identities and synthetic records.");
-  let userA, userB;
+  let runError = null;
   try {
-    userA = await provisionVerifiedUser("Identity A");
-    userB = await provisionVerifiedUser("Identity B");
-    const ids = await runDataApiJourney(userA, userB);
+    const userA = await provisionVerifiedUser("Identity A");
+    const userB = await provisionVerifiedUser("Identity B");
+    await runDataApiJourney(userA, userB);
     logPass("Full signed-identity RLS acceptance", "two independent Neon Auth users exercised the real Data API");
-    const result = {
-      completed_at: new Date().toISOString(),
-      elapsed_seconds: Math.round((Date.now() - startedAt) / 1000),
-      results,
-      test_auth_subjects: ids.subjects,
-      test_tenants: [ids.aOrgId, ids.bOrgId],
-      test_datasets: [{ org_id: ids.aOrgId, workspace_id: ids.aWorkspaceId, dataset_id: ids.aDatasetId }],
-      cleanup: "operator cleanup required: use the explicit test_tenants IDs with the staging dataset-deletion workflow, then delete test_auth_subjects from Neon Auth"
-    };
-    fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
-    fs.writeFileSync(path.join(process.cwd(), "test-results/sil-neon-authenticated-api-acceptance.json"), JSON.stringify(result, null, 2));
-    console.log("ACCEPTANCE_RESULT " + JSON.stringify(result));
+  } catch (error) {
+    runError = error;
+    throw error;
   } finally {
-    for (const tenant of tenants.slice().reverse()) await cleanupTenant(tenant);
-    for (const mailbox of mailboxes) await cleanupMailbox(mailbox);
+    // If a test failed after creating a dataset, use the still-live signed user
+    // session to record its guarded deletion request before any OTP inbox is removed.
+    for (const tenant of tenants.slice().reverse()) {
+      if (tenant.datasetId && !tenant.deletionRequestRecorded) {
+        try {
+          await ensureDatasetDeletionRequest(tenant);
+        } catch (error) {
+          tenant.deletionRequestError = {
+            code: error && error.responseBody && error.responseBody.code || error.code || null,
+            message: safeErrorLabel(error)
+          };
+          console.error("CLEANUP_BLOCKED deletion request could not be recorded for " +
+            tenant.label + " org_id=" + tenant.orgId + " dataset_id=" + tenant.datasetId +
+            ": " + safeErrorLabel(error));
+        }
+      }
+      await cleanupTenant(tenant);
+    }
+
+    for (const mailbox of mailboxes) {
+      if (!canDeleteMailboxForUser(mailbox.userSubject, tenants)) {
+        console.error("CLEANUP_BLOCKED OTP inbox retained because a data-bearing tenant owned by " +
+          String(mailbox.userSubject || "<unknown>") +
+          " has no confirmed deletion request. The Auth identity must not be removed.");
+        continue;
+      }
+      await cleanupMailbox(mailbox);
+    }
+    writeAcceptanceArtifact(runError ? "failed" : "passed", runError);
   }
 }
 
