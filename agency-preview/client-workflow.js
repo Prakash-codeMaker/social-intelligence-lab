@@ -506,6 +506,29 @@ export function reportDeliveryStatus(report, events = [], imports = [], datasets
 }
 
 /** Five-step onboarding only reaches 100% after a current reviewed report is generated. */
+function isValidClientOutcomeEvent(event) {
+  const metadata = event?.metadata;
+  if (event?.action !== "report.outcome.recorded" ||
+      event?.target_type !== "saved_report" ||
+      metadata?.outcome_schema !== "sil/client-outcome/v1" ||
+      metadata?.evidence_type !== "client_reported_first_party_kpi") {
+    return false;
+  }
+  try {
+    validateOutcomeRecord({
+      outcome: metadata.outcome,
+      metric: metadata.metric,
+      baseline: metadata.baseline,
+      current: metadata.current,
+      measuredOn: metadata.measuredOn ?? metadata.measured_on,
+      notes: metadata.notes
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function buildAgencyOnboardingProgress({
   clients = [], datasets = [], imports = [], reports = [], reportEvents = []
 } = {}) {
@@ -515,6 +538,25 @@ export function buildAgencyOnboardingProgress({
   const hasCurrentGeneratedReport = clientReports.some(report =>
     reportDeliveryStatus(report, reportEvents, imports, datasets) === "generated_current"
   );
+  const hasRecordedClientOutcome = clientReports.some(report => {
+    const eventsForReport = reportEvents.filter(event =>
+      event?.target_type === "saved_report" &&
+      String(event?.target_id ?? "") === String(report?.report_id ?? "")
+    );
+    if (reportDeliveryStatus(report, eventsForReport, imports, datasets) !== "generated_current") {
+      return false;
+    }
+    const passports = eventsForReport
+      .filter(event => event?.action === "report.passport.generated")
+      .sort((a, b) => String(a?.occurred_at ?? "").localeCompare(String(b?.occurred_at ?? "")));
+    const latestPassportAt = Date.parse(passports[passports.length - 1]?.occurred_at ?? "");
+    if (!Number.isFinite(latestPassportAt)) return false;
+    return eventsForReport.some(event => {
+      const outcomeAt = Date.parse(event?.occurred_at ?? "");
+      return isValidClientOutcomeEvent(event) &&
+        Number.isFinite(outcomeAt) && outcomeAt >= latestPassportAt;
+    });
+  });
 
   const steps = [
     {
@@ -551,6 +593,13 @@ export function buildAgencyOnboardingProgress({
       copy: "Review the current evidence snapshot, record approval and generate its Evidence Passport.",
       done: hasCurrentGeneratedReport,
       action: "go-reports"
+    },
+    {
+      key: "outcome",
+      title: "Measure the client outcome",
+      copy: "Record the client's first-party KPI after delivery and note other changes during the measurement period.",
+      done: hasRecordedClientOutcome,
+      action: "go-reports"
     }
   ];
 
@@ -560,7 +609,8 @@ export function buildAgencyOnboardingProgress({
     completedCount,
     total: steps.length,
     percent: Math.round(completedCount / steps.length * 100),
-    hasCurrentGeneratedReport
+    hasCurrentGeneratedReport,
+    hasRecordedClientOutcome
   };
 }
 

@@ -292,6 +292,24 @@ const pilotPassport = {
     version_number: 1
   }
 };
+const pilotOutcome = {
+  audit_event_id: "outcome-1",
+  action: "report.outcome.recorded",
+  target_type: "saved_report",
+  target_id: "report-1",
+  occurred_at: "2026-12-22T10:10:00.000Z",
+  metadata: {
+    outcome_schema: "sil/client-outcome/v1",
+    outcome: "achieved",
+    metric: "Qualified enquiries",
+    baseline: 10,
+    current: 14,
+    measuredOn: "2026-12-22",
+    measured_on: "2026-12-22",
+    notes: "Reported by the client from its CRM.",
+    evidence_type: "client_reported_first_party_kpi"
+  }
+};
 
 test("report delivery is complete only when the latest approval is linked to a complete generated passport", () => {
   assert.equal(reportDeliveryStatus(pilotReport, [pilotReview, pilotPassport], [], [pilotDataset]), "generated_current");
@@ -388,7 +406,7 @@ test("incomplete or missing source datasets cannot finish onboarding", () => {
   assert.equal(reportDeliveryStatus(pilotReport, [pilotReview, pilotPassport], [], []), "source_dataset_missing");
 });
 
-test("agency onboarding has five milestones and does not complete at report-brief creation", () => {
+test("agency onboarding follows the report through a measured client outcome", () => {
   const inputs = {
     clients: [{ client_id: "client-1" }],
     datasets: [pilotDataset],
@@ -398,17 +416,53 @@ test("agency onboarding has five milestones and does not complete at report-brie
   };
   const pending = buildAgencyOnboardingProgress(inputs);
   assert.equal(pending.completedCount, 4);
-  assert.equal(pending.total, 5);
-  assert.equal(pending.percent, 80);
+  assert.equal(pending.total, 6);
+  assert.equal(pending.percent, 67);
   assert.equal(pending.steps[4].done, false);
+  assert.equal(pending.steps[5].done, false);
 
-  const complete = buildAgencyOnboardingProgress({
+  const delivered = buildAgencyOnboardingProgress({
     ...inputs,
     reportEvents: [pilotReview, pilotPassport]
   });
-  assert.equal(complete.completedCount, 5);
-  assert.equal(complete.percent, 100);
-  assert.equal(complete.hasCurrentGeneratedReport, true);
+  assert.equal(delivered.completedCount, 5);
+  assert.equal(delivered.percent, 83);
+  assert.equal(delivered.hasCurrentGeneratedReport, true);
+  assert.equal(delivered.hasRecordedClientOutcome, false);
+
+  const closedLoop = buildAgencyOnboardingProgress({
+    ...inputs,
+    reportEvents: [pilotReview, pilotPassport, pilotOutcome]
+  });
+  assert.equal(closedLoop.completedCount, 6);
+  assert.equal(closedLoop.percent, 100);
+  assert.equal(closedLoop.hasCurrentGeneratedReport, true);
+  assert.equal(closedLoop.hasRecordedClientOutcome, true);
+});
+
+test("onboarding ignores malformed, unrelated or pre-delivery outcome events", () => {
+  const inputs = {
+    clients: [{ client_id: "client-1" }],
+    datasets: [pilotDataset],
+    imports: [{ dataset_id: "dataset-1", import_status: "completed", created_at: "2026-12-21T10:00:00Z" }],
+    reports: [pilotReport],
+    reportEvents: [pilotReview, pilotPassport]
+  };
+  const invalidEvents = [
+    { ...pilotOutcome, metadata: { ...pilotOutcome.metadata, outcome_schema: "unknown/v1" } },
+    { ...pilotOutcome, target_type: "monitoring_alert" },
+    { ...pilotOutcome, target_id: "another-report" },
+    { ...pilotOutcome, occurred_at: "2026-12-22T10:04:00.000Z" },
+    { ...pilotOutcome, metadata: { ...pilotOutcome.metadata, measuredOn: "2026-02-30" } }
+  ];
+  for (const event of invalidEvents) {
+    const progress = buildAgencyOnboardingProgress({
+      ...inputs,
+      reportEvents: [...inputs.reportEvents, event]
+    });
+    assert.equal(progress.hasRecordedClientOutcome, false);
+    assert.equal(progress.steps[5].done, false);
+  }
 });
 
 test("monitoring rules do not count as customer report briefs in onboarding", () => {
@@ -417,6 +471,7 @@ test("monitoring rules do not count as customer report briefs in onboarding", ()
   });
   assert.equal(progress.steps[3].done, false);
   assert.equal(progress.steps[4].done, false);
+  assert.equal(progress.steps[5].done, false);
 });
 
 

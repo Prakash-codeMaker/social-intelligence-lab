@@ -194,7 +194,7 @@ async function loadWorkspaceData() {
             .eq("org_id",state.organization.org_id).eq("workspace_id",state.workspace.workspace_id)
             .eq("target_type","saved_report")
             .in("target_id",reports.filter(report=>report.report_config?.schema !== "sil/monitoring-rule/v1").map(report=>report.report_id))
-            .in("action",["report.analyst.reviewed","report.passport.generated"])
+            .in("action",["report.analyst.reviewed","report.passport.generated","report.outcome.recorded"])
             .order("occurred_at",{ascending:false}).limit(250))
         : Promise.resolve([]),
       datasets.length
@@ -349,12 +349,14 @@ function renderOverview() {
   const setupSteps=onboarding.steps;
   const setupDone=onboarding.completedCount;
   const setupPercent=onboarding.percent;
-  const deliveryCopy=onboarding.hasCurrentGeneratedReport
-    ?"A current approval is linked to the latest generated Evidence Passport."
-    :state.reports.some(report=>!isMonitoringRule(report))
-      ?"Your brief is saved. Review the evidence, approve the current snapshot and generate its Evidence Passport to complete setup."
-      :"Once your report brief is saved, review the evidence and generate an approved client report.";
-  const onboardingHtml='<div class="ag-section-card ag-onboarding"><div class="ag-section-title"><div><h4>Your first evidence-backed report</h4><small>'+setupDone+' of '+onboarding.total+' setup steps complete</small></div><span class="ag-pill">'+setupDone+'/'+onboarding.total+'</span></div><div class="ag-onboard-track"><span style="width:'+setupPercent+'%"></span></div><div class="ag-onboard-list">'+setupSteps.map((step,index)=>'<div class="ag-onboard-step '+(step.done?'is-done':'')+'"><span class="ag-onboard-index">'+(step.done?'&#10003;':String(index+1).padStart(2,"0"))+'</span><div><b>'+esc(step.title)+'</b><small>'+esc(step.copy)+'</small></div><button class="ag-button ag-button-quiet" data-action="'+step.action+'" type="button">'+(step.done?'Review':'Continue')+' &rarr;</button></div>').join("")+'</div><p class="ag-help">'+esc(deliveryCopy)+'</p></div>';
+  const deliveryCopy=onboarding.hasRecordedClientOutcome
+    ?"A client-reported KPI outcome is recorded. Review the confounders and decide what to test next; before/after movement is descriptive, not causal."
+    :onboarding.hasCurrentGeneratedReport
+      ?"Your report and Evidence Passport are ready. Close the loop by recording the client's first-party KPI result and any other changes during the measurement period."
+      :state.reports.some(report=>!isMonitoringRule(report))
+        ?"Your brief is saved. Review the evidence, approve the current snapshot and generate its Evidence Passport to complete setup."
+        :"Once your report brief is saved, review the evidence and generate an approved client report.";
+  const onboardingHtml='<div class="ag-section-card ag-onboarding"><div class="ag-section-title"><div><h4>Your evidence-to-outcome workflow</h4><small>'+setupDone+' of '+onboarding.total+' setup steps complete</small></div><span class="ag-pill">'+setupDone+'/'+onboarding.total+'</span></div><div class="ag-onboard-track"><span style="width:'+setupPercent+'%"></span></div><div class="ag-onboard-list">'+setupSteps.map((step,index)=>'<div class="ag-onboard-step '+(step.done?'is-done':'')+'"><span class="ag-onboard-index">'+(step.done?'&#10003;':String(index+1).padStart(2,"0"))+'</span><div><b>'+esc(step.title)+'</b><small>'+esc(step.copy)+'</small></div><button class="ag-button ag-button-quiet" data-action="'+step.action+'" type="button">'+(step.done?'Review':'Continue')+' &rarr;</button></div>').join("")+'</div><p class="ag-help">'+esc(deliveryCopy)+'</p></div>';
   return `
     <div class="ag-view-head"><div><h3>Workspace overview</h3><p>Your client portfolio, structured datasets and recent research activity.</p></div><span class="ag-pill">PRIVATE WORKSPACE</span></div>
     ${onboardingHtml}

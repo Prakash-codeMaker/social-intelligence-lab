@@ -351,7 +351,7 @@ test("customer report review and passport reads are scoped to the active tenant 
   assert.match(load, /neon\.from\("audit_events"\)[\s\S]*?\.eq\("org_id",state\.organization\.org_id\)\.eq\("workspace_id",state\.workspace\.workspace_id\)/);
   assert.match(load, /\.eq\("target_type","saved_report"\)/);
   assert.match(load, /\.in\("target_id",reports\.filter\(report=>report\.report_config\?\.schema !== "sil\/monitoring-rule\/v1"\)/);
-  assert.match(load, /\.in\("action",\["report\.analyst\.reviewed","report\.passport\.generated"\]\)/);
+  assert.match(load, /\.in\("action",\["report\.analyst\.reviewed","report\.passport\.generated","report\.outcome\.recorded"\]\)/);
 
   const reviewStart = agency.indexOf("async function recordAnalystReview(");
   const reviewEnd = agency.indexOf("\nasync function ", reviewStart + 10);
