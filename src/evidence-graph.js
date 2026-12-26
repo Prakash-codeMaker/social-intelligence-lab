@@ -675,6 +675,7 @@ export function buildReportEvidenceGraph({
     const planEventId = text(metadata.growth_plan_event_id);
     const planNodeId = planEventId ? growthNodeIds.get(planEventId) : null;
     const isPlanSnapshotCurrent = Boolean(planNodeId) &&
+      nodeById.get(planNodeId)?.status === "current" &&
       text(metadata.growth_plan_snapshot_sha256) === text(nodeById.get(planNodeId)?.snapshot_sha256);
     const outcomeNode = addNode({
       id: "outcome:" + (text(event.audit_event_id) || index),
