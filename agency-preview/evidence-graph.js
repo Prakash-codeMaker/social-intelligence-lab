@@ -120,7 +120,8 @@ export function buildReportEvidenceGraph({
 
   const reportId = text(report.report_id);
   const datasetId = text(dataset.dataset_id);
-  const sourceRows = rows.filter(row => belongsToTenant(row, tenantContext));
+  const sourceRows = rows.filter(row => belongsToTenant(row, tenantContext) &&
+    (!text(row?.dataset_id) || text(row.dataset_id) === datasetId));
   const includedRows = sourceRows.slice(0, MAX_ROWS);
   const rowLimitReached = sourceRows.length > MAX_ROWS;
   const partial = truncated === true || rowLimitReached ||
@@ -394,14 +395,8 @@ export function buildReportEvidenceGraph({
     if (node) addEdge(reportNode?.id, node.id, "observation_groups_aggregated", "partial");
   }
 
-  const missingSourceCount = rowsWithoutSourceId +
-    selectedSourceIds.slice(0, LIMITS.sources)
-      .filter(([sourceId]) => !sourceRecords.has(sourceId))
-      .reduce((sum, [sourceId]) => sum + (sourceCounts.get(sourceId) || 0), 0);
-  const missingImportCount = rowsWithoutImportId +
-    selectedImportIds.slice(0, LIMITS.imports)
-      .filter(([importId]) => !importRecords.has(importId))
-      .reduce((sum, [importId]) => sum + (importCounts.get(importId) || 0), 0);
+  const missingSourceCount = rowsWithoutSourceId;
+  const missingImportCount = rowsWithoutImportId;
 
   let missingSourceNodeId = null;
   if (rowsWithoutSourceId > 0) {
@@ -680,6 +675,7 @@ export function buildReportEvidenceGraph({
     const planEventId = text(metadata.growth_plan_event_id);
     const planNodeId = planEventId ? growthNodeIds.get(planEventId) : null;
     const isPlanSnapshotCurrent = Boolean(planNodeId) &&
+      nodeById.get(planNodeId)?.status === "current" &&
       text(metadata.growth_plan_snapshot_sha256) === text(nodeById.get(planNodeId)?.snapshot_sha256);
     const outcomeNode = addNode({
       id: "outcome:" + (text(event.audit_event_id) || index),
