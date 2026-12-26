@@ -122,3 +122,14 @@ test("identical summaries and review bindings produce an unchanged result", () =
   assert.equal(diff.changed, false);
   assert.deepEqual(diff.changes, []);
 });
+
+test("uses the requested report window and maps source-connection coverage correctly", () => {
+  const result = buildReportVersionEvidenceSummary({
+    rows: [base],
+    reportingWindow: { start: "2026-10-01", end: "2026-10-31" },
+    importDiagnostics: {}
+  });
+  assert.equal(result.reporting_window.start, "2026-10-01");
+  assert.equal(result.reporting_window.end, "2026-10-31");
+  assert.equal(result.coverage.source_connection.percent, 100);
+});
