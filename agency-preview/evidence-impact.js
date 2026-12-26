@@ -392,22 +392,22 @@ export function buildEvidenceImpactAnalysis({
   const sorted = sortItems([...items.values(), ...unknownItems]);
   const visible = sorted.slice(0, itemLimit);
   const priorityCounts = { P0: 0, P1: 0, P2: 0 };
-  for (const item of visible) priorityCounts[item.priority] += 1;
+  for (const item of sorted) priorityCounts[item.priority] += 1;
   const summary = {
     total_items: sorted.length,
     visible_items: visible.length,
-    affected_items: visible.filter(item => item.status === "affected").length,
-    stale_items: visible.filter(item => item.status === "stale").length,
-    unknown_items: visible.filter(item => item.status === "unknown").length,
-    exact_relationships: visible.filter(item => item.certainty === "exact").length,
-    indirect_relationships: visible.filter(item => item.certainty === "indirect").length,
-    stale_bindings: visible.filter(item => item.certainty === "stale_binding").length,
+    affected_items: sorted.filter(item => item.status === "affected").length,
+    stale_items: sorted.filter(item => item.status === "stale").length,
+    unknown_items: sorted.filter(item => item.status === "unknown").length,
+    exact_relationships: sorted.filter(item => item.certainty === "exact").length,
+    indirect_relationships: sorted.filter(item => item.certainty === "indirect").length,
+    stale_bindings: sorted.filter(item => item.certainty === "stale_binding").length,
     priority_counts: priorityCounts,
     omitted_items: Math.max(0, sorted.length - visible.length),
     traversal_truncated: visits >= MAX_VISITS
   };
   const hasAction = summary.affected_items > 0 || summary.stale_items > 0;
-  const hasUnknown = summary.unknown_items > 0 || summary.traversal_truncated;
+  const hasUnknown = summary.unknown_items > 0 || summary.traversal_truncated || summary.omitted_items > 0;
   const status = hasAction ? "action_required" :
     hasUnknown ? "unknown" :
       asText(selectedNodeId) ? "clear" :
