@@ -269,3 +269,32 @@ export function buildEvidenceVersionDiff(previousMetadata, currentMetadata) {
 }
 
 export { SUMMARY_SCHEMA as REPORT_VERSION_EVIDENCE_SUMMARY_SCHEMA };
+
+
+const EVIDENCE_DIFF_GRAPH_STAGES = Object.freeze({
+  record_count: ["observations"],
+  reporting_window: ["observations", "series", "findings"],
+  platforms: ["series"],
+  metric_keys: ["series"],
+  units: ["series"],
+  data_scopes: ["series"],
+  collection_methods: ["series"],
+  series_count: ["series"],
+  imports: ["imports", "observations"],
+  coverage_source_reference: ["sources", "observations"],
+  coverage_source_connection: ["sources", "observations"],
+  coverage_sample_size: ["observations"],
+  coverage_observed_at: ["observations"],
+  coverage_collected_at: ["observations"],
+  coverage_rights_status: ["sources", "observations"],
+  coverage_permitted_uses: ["sources", "observations"],
+  coverage_license_reference: ["sources", "observations"],
+  partial: ["observations", "imports"],
+  manifest: ["observations", "series"],
+  review_binding: ["reviews"]
+});
+
+/** Returns stable Evidence Graph stage keys for a persisted Evidence Diff field. */
+export function evidenceGraphStagesForDiff(changeKey) {
+  return [...(EVIDENCE_DIFF_GRAPH_STAGES[String(changeKey ?? "").trim()] || [])];
+}
