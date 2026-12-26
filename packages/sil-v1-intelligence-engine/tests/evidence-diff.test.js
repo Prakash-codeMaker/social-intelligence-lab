@@ -146,3 +146,23 @@ test("maps Evidence Diff fields to relevant Evidence Graph stages", () => {
   assert.deepEqual(evidenceGraphStagesForDiff(" imports "), ["imports", "observations"]);
   assert.deepEqual(evidenceGraphStagesForDiff("unknown-field"), []);
 });
+
+
+test("dimension diffs preserve exact current values for deterministic graph navigation", () => {
+  const previous = {
+    version_number: 1,
+    evidence_summary: summary([base]).evidence_summary
+  };
+  const current = {
+    version_number: 2,
+    evidence_summary: summary([
+      base,
+      { ...base, platform: "TikTok", metric_key: "video_views" }
+    ]).evidence_summary
+  };
+  const diff = buildEvidenceVersionDiff(previous, current);
+  const platformChange = diff.changes.find(change => change.key === "platforms");
+  const metricChange = diff.changes.find(change => change.key === "metric_keys");
+  assert.deepEqual(platformChange.graph_values, ["Instagram", "TikTok"]);
+  assert.deepEqual(metricChange.graph_values, ["reach", "video_views"]);
+});
