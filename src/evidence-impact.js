@@ -425,3 +425,197 @@ export function buildEvidenceImpactAnalysis({
     summary
   };
 }
+
+
+function evidenceSeriesKey(row) {
+  return JSON.stringify([
+    asText(row?.platform),
+    asText(row?.entity_type),
+    asText(row?.entity_key || row?.entity_name),
+    asText(row?.entity_name || row?.entity_key),
+    asText(row?.metric_key),
+    asText(row?.metric_unit),
+    asText(row?.data_scope),
+    asText(row?.collection_method),
+    asText(row?.period_start),
+    asText(row?.period_end)
+  ]);
+}
+
+function shortEvidenceRef(value) {
+  const candidate = asText(value);
+  return candidate ? candidate.slice(0, 8) : null;
+}
+
+/**
+ * Produces an authenticated, finding-scoped evidence detail from exact graph
+ * lineage and the already-loaded report rows. Raw source references, license
+ * references, and connector details are deliberately excluded.
+ */
+export function buildFindingEvidenceDetail({
+  graph,
+  rows = [],
+  selectedNodeId = "",
+  truncated = false,
+  tenantContext = {},
+  maxRows = 120
+} = {}) {
+  if (!graph || graph.schema !== "sil/report-evidence-graph/v1" ||
+      !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) {
+    throw new TypeError("A valid report-scoped Evidence Graph is required.");
+  }
+  if (!Array.isArray(rows)) throw new TypeError("Finding evidence rows must be an array.");
+  const nodes = graph.nodes.filter(node =>
+    node && typeof node.id === "string" && belongsToTenant(node, tenantContext));
+  const nodeMap = new Map(nodes.map(node => [node.id, node]));
+  const finding = nodeMap.get(asText(selectedNodeId));
+  if (!finding || finding.type !== "report_finding") {
+    throw new TypeError("Select an available report finding to inspect its supporting observations.");
+  }
+  const inbound = new Map();
+  const edges = graph.edges.filter(edge =>
+    nodeMap.has(edge?.from) && nodeMap.has(edge?.to)).slice(0, MAX_VISITS);
+  for (const edge of edges) {
+    if (!inbound.has(edge.to)) inbound.set(edge.to, []);
+    inbound.get(edge.to).push(edge);
+  }
+  for (const list of inbound.values()) {
+    list.sort((a, b) =>
+      a.from.localeCompare(b.from) || asText(a.type).localeCompare(asText(b.type)));
+  }
+
+  const visited = new Set();
+  const queue = [finding.id];
+  const supportingSeries = new Map();
+  const observationGroups = new Map();
+  const lineageNodes = new Map();
+  const limitations = new Set();
+  let visits = 0;
+  const uncertainStatuses = new Set(["missing", "unlinked", "partial", "aggregated", "unbound"]);
+  while (queue.length && visits < MAX_VISITS) {
+    const nodeId = queue.shift();
+    if (visited.has(nodeId)) continue;
+    visited.add(nodeId);
+    visits++;
+    const node = nodeMap.get(nodeId);
+    if (!node) continue;
+    if (node.id !== finding.id) lineageNodes.set(node.id, node);
+    if (node.type === "metric_series" && node.series_key) supportingSeries.set(node.id, node);
+    if (node.type === "observation_group") observationGroups.set(node.id, node);
+    if (node.type === "aggregated_metric_series" || node.type === "aggregated_observation_groups" ||
+        node.type === "missing_finding_evidence" || node.type === "missing_import" ||
+        node.type === "missing_source" || node.type === "missing_review_binding") {
+      limitations.add(asText(node.detail || node.label || "A supporting evidence link is incomplete."));
+    }
+    if (uncertainStatuses.has(asText(node.status))) {
+      limitations.add("Lineage node "" + asText(node.label || node.id) +
+        "" has status "" + asText(node.status) + "".");
+    } else if (node.status === "stale") {
+      limitations.add("Lineage node "" + asText(node.label || node.id) + "" is stale.");
+    }
+    for (const edge of inbound.get(nodeId) || []) {
+      if (edge.status && !["linked", "current"].includes(asText(edge.status))) {
+        limitations.add("Supporting edge "" + asText(edge.type) +
+          "" is marked "" + asText(edge.status) + "".");
+      }
+      queue.push(edge.from);
+    }
+  }
+  if (queue.length) limitations.add("The bounded lineage traversal reached its visit limit.");
+  if (graph.status === "partial" || graph.status === "lineage_gaps" ||
+      Number(graph.summary?.omitted_nodes || 0) > 0 ||
+      Number(graph.summary?.omitted_edges || 0) > 0 ||
+      graph.alerts?.length) {
+    limitations.add("The report Evidence Graph reports partial or omitted lineage; displayed observations may not represent every dependency.");
+  }
+
+  const datasetNode = nodes.find(node => node.type === "dataset");
+  const datasetId = asText(datasetNode?.object_id);
+  const seriesKeys = new Set([...supportingSeries.values()].map(node => asText(node.series_key)));
+  const matchingRows = rows.filter(row => {
+    if (!row || typeof row !== "object") return false;
+    if (row.org_id && asText(row.org_id) !== asText(tenantContext.orgId || tenantContext.org_id)) return false;
+    if (row.workspace_id && asText(row.workspace_id) !== asText(tenantContext.workspaceId || tenantContext.workspace_id)) return false;
+    if (datasetId && row.dataset_id && asText(row.dataset_id) !== datasetId) return false;
+    return seriesKeys.has(evidenceSeriesKey(row));
+  }).sort((a, b) =>
+    asText(a.period_start).localeCompare(asText(b.period_start)) ||
+    asText(a.observed_at || a.collected_at).localeCompare(asText(b.observed_at || b.collected_at)) ||
+    asText(a.record_id).localeCompare(asText(b.record_id)));
+
+  const expectedObservations = [...supportingSeries.values()]
+    .reduce((sum, node) => sum + Math.max(0, Number(node.record_count || 0)), 0);
+  const graphGroupObservations = [...observationGroups.values()]
+    .reduce((sum, node) => sum + Math.max(0, Number(node.record_count || 0)), 0);
+  if (!supportingSeries.size) {
+    limitations.add("No exact metric-series node is linked to this finding in the current graph.");
+  }
+  if (supportingSeries.size && graphGroupObservations < expectedObservations) {
+    limitations.add("Some supporting observation groups are omitted from the graph; exact series matches are shown from the loaded dataset only.");
+  }
+  if (matchingRows.length < expectedObservations) {
+    limitations.add("The loaded observation rows do not cover the full record count attached to the supporting series.");
+  }
+  if (truncated) limitations.add("The report dataset retrieval was truncated. This panel shows only the rows loaded for the current report review.");
+  const rowLimit = Number.isInteger(maxRows) && maxRows > 0 ? Math.min(maxRows, 500) : 120;
+  const observations = matchingRows.slice(0, rowLimit).map(row => ({
+    record_ref: shortEvidenceRef(row.record_id),
+    entity: asText(row.entity_name || row.entity_key) || "Entity not recorded",
+    platform: asText(row.platform) || "Platform not recorded",
+    metric: asText(row.metric_key) || "Metric not recorded",
+    value: row.metric_value ?? null,
+    unit: asText(row.metric_unit),
+    period_start: asText(row.period_start),
+    period_end: asText(row.period_end),
+    observed_at: asText(row.observed_at || row.collected_at),
+    sample_size: row.sample_size ?? null,
+    data_scope: asText(row.data_scope),
+    collection_method: asText(row.collection_method),
+    quality_score: row.quality_score ?? null,
+    quality_flags: Array.isArray(row.quality_flags) ? row.quality_flags.map(asText).filter(Boolean).slice(0, 8) : [],
+    rights_status: asText(row.rights_status),
+    permitted_uses: asText(row.permitted_uses),
+    source_reference_present: Boolean(asText(row.source_reference)),
+    import_ref: shortEvidenceRef(row.import_id),
+    source_ref: shortEvidenceRef(row.source_connection_id)
+  }));
+  const orderedLimitations = [...limitations].sort((a, b) => a.localeCompare(b));
+  return {
+    schema: "sil/finding-evidence-detail/v1",
+    report_id: asText(graph.report_id),
+    finding: {
+      node_id: finding.id,
+      label: asText(finding.label) || "Report finding",
+      detail: asText(finding.detail),
+      status: asText(finding.status)
+    },
+    status: !supportingSeries.size ? "unknown" :
+      orderedLimitations.length ? "partial" : "exact",
+    supporting_series: [...supportingSeries.values()].map(node => ({
+      node_id: node.id,
+      label: asText(node.label),
+      detail: asText(node.detail),
+      status: asText(node.status),
+      record_count: Number(node.record_count || 0)
+    })).sort((a, b) => a.label.localeCompare(b.label) || a.node_id.localeCompare(b.node_id)),
+    observation_group_count: observationGroups.size,
+    lineage_nodes: [...lineageNodes.values()].map(node => ({
+      node_id: node.id,
+      type: asText(node.type),
+      label: asText(node.label),
+      status: asText(node.status)
+    })).sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label)),
+    observations,
+    limitations: orderedLimitations,
+    summary: {
+      supporting_series_count: supportingSeries.size,
+      observation_group_count: observationGroups.size,
+      expected_observation_count: expectedObservations,
+      matched_observation_count: matchingRows.length,
+      displayed_observation_count: observations.length,
+      omitted_observation_count: Math.max(0, matchingRows.length - observations.length),
+      retrieval_truncated: truncated === true,
+      lineage_truncated: queue.length > 0
+    }
+  };
+}
