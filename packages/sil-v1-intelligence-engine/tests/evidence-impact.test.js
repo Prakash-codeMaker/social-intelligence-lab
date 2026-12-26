@@ -158,3 +158,17 @@ test("impact output is bounded and deterministically ordered", () => {
 test("rejects malformed graphs instead of manufacturing impact links", () => {
   assert.throws(() => buildEvidenceImpactAnalysis({ graph: null }), /valid report-scoped Evidence Graph/);
 });
+
+
+test("removed-only dimension changes do not seed unrelated current series", () => {
+  const analysis = buildEvidenceImpactAnalysis({
+    graph: makeGraph(),
+    diff: { available: true, changed: true, changes: [
+      { key: "metric_keys", label: "Metric definitions", detail: "Removed: impressions",
+        graph_values: ["reach"] }
+    ] }
+  });
+  assert.equal(analysis.items.some(item => item.node_id === "series:reach"), false);
+  assert.equal(analysis.items.some(item => item.node_id === "series:impressions"), false);
+  assert.ok(analysis.items.some(item => item.id === "unknown:removed-dimension:metric_keys"));
+});
