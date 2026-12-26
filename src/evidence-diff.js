@@ -139,14 +139,15 @@ function valueLabel(value) {
   return String(value);
 }
 
-function addChange(changes, key, label, before, after, detail = "", severity = "info") {
+function addChange(changes, key, label, before, after, detail = "", severity = "info", graphValues = null) {
   changes.push({
     key,
     label,
     before: valueLabel(before),
     after: valueLabel(after),
     detail,
-    severity
+    severity,
+    ...(Array.isArray(graphValues) ? { graph_values: uniqueSorted(graphValues) } : {})
   });
 }
 
@@ -202,7 +203,7 @@ export function buildEvidenceVersionDiff(previousMetadata, currentMetadata) {
         removed.length ? "Removed: " + removed.join(", ") : ""
       ].filter(Boolean).join(" · ");
       addChange(changes, field, label, uniqueSorted(previousValues).join(", ") || "None",
-        uniqueSorted(currentValues).join(", ") || "None", detail, "review");
+        uniqueSorted(currentValues).join(", ") || "None", detail, "review", uniqueSorted(currentValues));
     }
   }
 
