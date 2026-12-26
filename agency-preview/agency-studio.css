@@ -319,3 +319,16 @@ tr.ag-command-match td{animation:ag-command-pulse 1.4s ease-out}
 .ag-ei-empty{padding:12px;border:1px dashed var(--ag-line,#dfe5dc);border-radius:9px;font-size:10px;color:var(--ag-muted,#718075)}
 .ag-ei-foot{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--ag-line,#dfe5dc);font-size:9px;line-height:1.5;color:var(--ag-muted,#718075)}
 @media(max-width:720px){.ag-evidence-impact{padding:13px}.ag-ei-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-ei-item-head{align-items:flex-start}}
+
+/* Interactive analyst investigation: selected lineage stays visible; unrelated nodes recede. */
+.ag-eg-node.is-investigation-selected{border-color:var(--ag-link,#456c8b);box-shadow:0 0 0 2px rgba(69,108,139,.12)}
+.ag-eg-node.is-investigation-related{border-color:#aabbb0}
+.ag-eg-node.is-investigation-dimmed{opacity:.48}
+.ag-eg-investigate{margin:8px 0 0;padding:6px 9px;border:1px solid var(--ag-line,#dfe5dc);border-radius:7px;background:#f7f9f6;color:var(--ag-link,#456c8b);font:inherit;font-size:9px;font-weight:750;cursor:pointer}
+.ag-eg-investigate[aria-pressed="true"]{background:#eaf0f5;border-color:#9aafc0;color:#244760}
+.ag-eg-investigate:focus-visible,.ag-ei-selection button:focus-visible{outline:2px solid var(--ag-focus,#627eab);outline-offset:2px}
+.ag-ei-selection{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;padding:10px 12px;border:1px solid var(--ag-line,#dfe5dc);border-radius:9px;background:#f7f9f6;font-size:10px}
+.ag-ei-selection span{color:var(--ag-muted,#718075)}
+.ag-ei-selection button{margin-left:auto;padding:5px 8px;border:1px solid var(--ag-line,#dfe5dc);border-radius:7px;background:#fff;color:var(--ag-link,#456c8b);font-size:9px;font-weight:750;cursor:pointer}
+.ag-ei-direction{display:inline-block;margin:5px 5px 0 0;padding:3px 6px;border-radius:5px;background:#f0f4f1;color:#51665a;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+@media(prefers-reduced-motion:reduce){.ag-eg-node,.ag-ei-item{transition:none}}
