@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   buildReportVersionEvidenceSummary,
   buildEvidenceVersionDiff,
-  REPORT_VERSION_EVIDENCE_SUMMARY_SCHEMA
+  REPORT_VERSION_EVIDENCE_SUMMARY_SCHEMA,
+  evidenceGraphStagesForDiff
 } from "../../../src/evidence-diff.js";
 
 const base = {
@@ -133,4 +134,15 @@ test("uses the requested report window and maps source-connection coverage corre
   assert.equal(result.reporting_window.start, "2026-10-01");
   assert.equal(result.reporting_window.end, "2026-10-31");
   assert.equal(result.coverage.source_connection.percent, 100);
+});
+
+
+test("maps Evidence Diff fields to relevant Evidence Graph stages", () => {
+  assert.deepEqual(evidenceGraphStagesForDiff("imports"), ["imports", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("coverage_source_connection"), ["sources", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("coverage_license_reference"), ["sources", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("reporting_window"), ["observations", "series", "findings"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("review_binding"), ["reviews"]);
+  assert.deepEqual(evidenceGraphStagesForDiff(" imports "), ["imports", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("unknown-field"), []);
 });
