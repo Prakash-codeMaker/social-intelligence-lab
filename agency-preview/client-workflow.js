@@ -302,9 +302,15 @@ export function buildComparabilityMatrix({
 
     const matchedPrimary = matchedSeries.reduce((sum, item) => sum + item.primary_record_count, 0);
     const matchedComparator = matchedSeries.reduce((sum, item) => sum + item.comparator_record_count, 0);
+    const unmatchedPrimary = Math.max(0, primaryRows.length - matchedPrimary);
+    const unmatchedComparator = Math.max(0, comparatorRows.length - matchedComparator);
+    const hasUnmatchedRows = unmatchedPrimary > 0 || unmatchedComparator > 0;
+    if (matchedSeries.length && hasUnmatchedRows) {
+      reasonCodes.push("COMPARABILITY_PARTIAL_SERIES_COVERAGE");
+    }
     const status = !matchedSeries.length
       ? "blocked"
-      : dimensions.every(item => item.status === "match") ? "match" : "partial";
+      : dimensions.every(item => item.status === "match") && !hasUnmatchedRows ? "match" : "partial";
 
     let nextStep;
     if (!primaryRows.length || !comparatorRows.length) {
@@ -325,8 +331,8 @@ export function buildComparabilityMatrix({
       primary_record_count: primaryRows.length,
       comparator_record_count: comparatorRows.length,
       matched_series_count: matchedSeries.length,
-      unmatched_primary_record_count: Math.max(0, primaryRows.length - matchedPrimary),
-      unmatched_comparator_record_count: Math.max(0, comparatorRows.length - matchedComparator),
+      unmatched_primary_record_count: unmatchedPrimary,
+      unmatched_comparator_record_count: unmatchedComparator,
       dimensions,
       reason_codes: [...new Set(reasonCodes)],
       matched_series: matchedSeries,
