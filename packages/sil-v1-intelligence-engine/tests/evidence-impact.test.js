@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildEvidenceImpactAnalysis } from "../../../src/evidence-impact.js";
+import { buildEvidenceImpactAnalysis, buildFindingEvidenceDetail } from "../../../src/evidence-impact.js";
 
 function makeGraph(overrides = {}) {
   const nodes = [
@@ -231,4 +231,129 @@ test("an isolated selected node is not mislabeled as an affected dependency", ()
   assert.equal(analysis.items[0].status, "selected");
   assert.equal(analysis.items[0].trace_direction, "selected");
   assert.equal(analysis.summary.affected_items, 0);
+});
+
+
+function evidenceRow(overrides = {}) {
+  return {
+    record_id: "record-0001",
+    dataset_id: "dataset-1",
+    platform: "Instagram",
+    entity_type: "brand",
+    entity_key: "brand-1",
+    entity_name: "Acme",
+    metric_key: "reach",
+    metric_value: 1200,
+    metric_unit: "accounts",
+    data_scope: "organic",
+    collection_method: "native_export",
+    period_start: "2026-12-01",
+    period_end: "2026-12-07",
+    observed_at: "2026-12-08T10:00:00.000Z",
+    sample_size: 1,
+    quality_score: 0.95,
+    quality_flags: [],
+    rights_status: "customer_confirmed",
+    permitted_uses: "internal_analysis",
+    source_reference: "https://private.example/source",
+    import_id: "import-12345678",
+    source_connection_id: "source-12345678",
+    ...overrides
+  };
+}
+
+function findingGraphWithExactSeries() {
+  const row = evidenceRow();
+  const seriesKey = JSON.stringify([
+    row.platform, row.entity_type, row.entity_key, row.entity_name, row.metric_key,
+    row.metric_unit, row.data_scope, row.collection_method, row.period_start, row.period_end
+  ]);
+  const graph = makeGraph({
+    nodes: [
+      { id: "import:1", anchor: "a-import", type: "import_batch", label: "Import batch 1", status: "recorded" },
+      { id: "observation:1", anchor: "a-observation", type: "observation_group", label: "Observation group 1", status: "recorded", record_count: 2 },
+      { id: "series:reach", anchor: "a-reach", type: "metric_series", label: "Reach · Instagram", status: "recorded", series_key: seriesKey, record_count: 2 },
+      { id: "finding:1", anchor: "a-finding", type: "report_finding", label: "Reach movement finding", detail: "Descriptive reach movement.", status: "recorded" }
+    ],
+    edges: [
+      { from: "import:1", to: "observation:1", type: "contains_observations", status: "linked" },
+      { from: "observation:1", to: "series:reach", type: "aggregates_into", status: "linked" },
+      { from: "series:reach", to: "finding:1", type: "supports_finding", status: "linked" }
+    ]
+  });
+  return { graph, row };
+}
+
+test("finding evidence detail shows only observations matching exact linked series", () => {
+  const { graph, row } = findingGraphWithExactSeries();
+  const detail = buildFindingEvidenceDetail({
+    graph,
+    selectedNodeId: "finding:1",
+    tenantContext: { orgId: "org-1", workspaceId: "workspace-1" },
+    rows: [
+      row,
+      evidenceRow({ record_id: "record-0002", metric_value: 1400, period_start: "2026-12-08", period_end: "2026-12-14" }),
+      evidenceRow({ record_id: "record-0003", metric_key: "impressions", metric_unit: "views" }),
+      evidenceRow({ record_id: "foreign-0001", org_id: "org-2", workspace_id: "workspace-2" })
+    ]
+  });
+  assert.equal(detail.status, "exact");
+  assert.equal(detail.summary.supporting_series_count, 1);
+  assert.equal(detail.summary.matched_observation_count, 2);
+  assert.deepEqual(detail.observations.map(item => item.record_ref), ["record-00", "record-00"]);
+  assert.equal("source_reference" in detail.observations[0], false);
+  assert.equal("license_reference" in detail.observations[0], false);
+  assert.equal(detail.observations[0].source_reference_present, true);
+});
+
+test("finding evidence detail marks partial lineage and truncated rows explicitly", () => {
+  const { graph, row } = findingGraphWithExactSeries();
+  graph.edges[1].status = "partial";
+  graph.summary.omitted_edges = 1;
+  const detail = buildFindingEvidenceDetail({
+    graph, rows: [row], selectedNodeId: "finding:1", truncated: true
+  });
+  assert.equal(detail.status, "partial");
+  assert.ok(detail.limitations.some(item => item.includes("partial")));
+  assert.ok(detail.limitations.some(item => item.includes("truncated")));
+});
+
+test("finding evidence detail never guesses support from an aggregated series", () => {
+  const { graph, row } = findingGraphWithExactSeries();
+  graph.nodes = graph.nodes.filter(node => node.id !== "series:reach");
+  graph.nodes.push({
+    id: "series:aggregated", type: "aggregated_metric_series",
+    label: "Additional metric series", status: "aggregated", record_count: 2
+  });
+  graph.edges = [
+    { from: "series:aggregated", to: "finding:1", type: "supports_finding", status: "partial" }
+  ];
+  const detail = buildFindingEvidenceDetail({ graph, rows: [row], selectedNodeId: "finding:1" });
+  assert.equal(detail.status, "unknown");
+  assert.equal(detail.summary.matched_observation_count, 0);
+  assert.equal(detail.summary.supporting_series_count, 0);
+  assert.ok(detail.limitations.some(item => item.includes("aggregated")));
+});
+
+test("finding evidence detail bounds displayed rows without losing total match count", () => {
+  const { graph, row } = findingGraphWithExactSeries();
+  const rows = Array.from({ length: 4 }, (_, index) => evidenceRow({
+    record_id: "record-" + String(index + 1).padStart(4, "0"),
+    period_start: "2026-12-" + String(index + 1).padStart(2, "0"),
+    period_end: "2026-12-" + String(index + 1).padStart(2, "0")
+  }));
+  graph.nodes.find(node => node.id === "series:reach").record_count = rows.length;
+  graph.nodes.find(node => node.id === "observation:1").record_count = rows.length;
+  const detail = buildFindingEvidenceDetail({ graph, rows, selectedNodeId: "finding:1", maxRows: 2 });
+  assert.equal(detail.summary.matched_observation_count, 4);
+  assert.equal(detail.summary.displayed_observation_count, 2);
+  assert.equal(detail.summary.omitted_observation_count, 2);
+});
+
+test("finding evidence detail rejects a non-finding selection", () => {
+  const { graph } = findingGraphWithExactSeries();
+  assert.throws(
+    () => buildFindingEvidenceDetail({ graph, selectedNodeId: "series:reach" }),
+    /Select an available report finding/
+  );
 });
