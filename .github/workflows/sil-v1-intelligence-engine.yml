@@ -52,6 +52,7 @@ on:
       - "**/package-lock.json"
       - "**/npm-shrinkwrap.json"
       - ".npmrc"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -59,6 +60,7 @@ permissions:
 jobs:
   authenticated-api-acceptance:
     name: Real Neon Auth and Data API acceptance
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -125,6 +127,11 @@ jobs:
       - name: Run secret-free public-preview browser regression tests
         run: |
           NODE_PATH="$RUNNER_TEMP/sil-playwright/node_modules" node scripts/public-preview-browser-smoke.cjs
+
+      - name: Run guided-finding browser acceptance with an in-memory Neon mock
+        env:
+          NODE_PATH: ${{ runner.temp }}/sil-playwright/node_modules
+        run: node scripts/sil-guided-finding-mock-acceptance.cjs
       - name: Check application and API JavaScript syntax
         run: |
           node --check src/app.js
