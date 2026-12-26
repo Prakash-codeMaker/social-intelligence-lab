@@ -379,3 +379,88 @@ test("summarizes declared rights statuses and permitted-use labels without imply
   assert.equal(profile.rights_summary.invalid_permitted_use_rows, 1);
   assert.equal(profile.independent_source_verification, "not_performed");
 });
+
+
+test("reconciles a linked source connection with an authorized and reviewed permission declaration", () => {
+  const row = { ...completeRow, source_connection_id: "source-1" };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    sourceConnections: [{
+      source_connection_id: "source-1",
+      connection_status: "connected",
+      permission_status: "authorized",
+      permitted_uses: ["workspace_analysis"],
+      permission_reviewed_at: "2026-01-15T10:00:00.000Z"
+    }],
+    metricDefinitions
+  });
+  assert.equal(profile.source_connection_summary.complete, true);
+  assert.equal(profile.source_connection_summary.connection_statuses.connected, 1);
+  assert.equal(profile.source_connection_summary.permission_statuses.authorized, 1);
+  assert.equal(profile.source_connection_summary.record_linkage.records_with_source_connection, 1);
+  assert.equal(profile.source_connection_summary.record_linkage.records_missing_source_connection, 0);
+  assert.equal(profile.review_required, false);
+});
+
+test("keeps revoked connections and restricted or expired source permissions as review blockers", () => {
+  const rows = [
+    { ...completeRow, record_id: "source-a", record_fingerprint: "source-fp-a", source_connection_id: "source-revoked" },
+    { ...completeRow, record_id: "source-b", record_fingerprint: "source-fp-b", source_connection_id: "source-expired" }
+  ];
+  const sourceConnections = [
+    { source_connection_id: "source-revoked", connection_status: "revoked", permission_status: "revoked", permitted_uses: ["workspace_analysis"] },
+    { source_connection_id: "source-expired", connection_status: "connected", permission_status: "expired", permitted_uses: ["workspace_analysis"] }
+  ];
+  const profile = buildDatasetEvidenceProfile({ rows, importBatches: completedImports, sourceConnections, metricDefinitions });
+  assert.equal(profile.source_connection_summary.record_linkage.records_linked_to_non_authorized_permission, 2);
+  assert.equal(profile.source_connection_summary.record_linkage.records_linked_to_revoked_connection, 1);
+  assert.equal(profile.source_connection_summary.permission_statuses.revoked, 1);
+  assert.equal(profile.source_connection_summary.permission_statuses.expired, 1);
+  assert.equal(profile.review_required, true);
+});
+
+test("fails closed when an observation references a missing source connection", () => {
+  const row = { ...completeRow, source_connection_id: "missing-source" };
+  const profile = buildDatasetEvidenceProfile({ rows: [row], importBatches: completedImports, sourceConnections: [], metricDefinitions });
+  assert.equal(profile.source_connection_summary.complete, false);
+  assert.equal(profile.source_connection_summary.record_linkage.records_missing_source_connection, 1);
+  assert.equal(profile.source_connection_summary.record_linkage.records_linked_to_non_authorized_permission, 1);
+  assert.equal(profile.review_required, true);
+});
+
+test("rejects duplicate source connection IDs rather than overwriting permission state", () => {
+  const row = { ...completeRow, source_connection_id: "duplicate-source" };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    sourceConnections: [
+      { source_connection_id: "duplicate-source", connection_status: "connected", permission_status: "authorized", permission_reviewed_at: "2026-01-15T10:00:00.000Z" },
+      { source_connection_id: "duplicate-source", connection_status: "revoked", permission_status: "revoked" }
+    ],
+    metricDefinitions
+  });
+  assert.equal(profile.source_connection_summary.registry_integrity.duplicate_source_connection_id_groups, 1);
+  assert.equal(profile.source_connection_summary.record_linkage.records_missing_source_connection, 1);
+  assert.equal(profile.source_connection_summary.complete, false);
+  assert.equal(profile.review_required, true);
+});
+
+test("requires an authorization review timestamp for a source connection marked authorized", () => {
+  const row = { ...completeRow, source_connection_id: "unreviewed-source" };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    sourceConnections: [{
+      source_connection_id: "unreviewed-source",
+      connection_status: "connected",
+      permission_status: "authorized",
+      permitted_uses: ["workspace_analysis"],
+      permission_reviewed_at: null
+    }],
+    metricDefinitions
+  });
+  assert.equal(profile.source_connection_summary.complete, false);
+  assert.equal(profile.source_connection_summary.record_linkage.records_linked_to_invalid_permission_attestation, 1);
+  assert.equal(profile.review_required, true);
+});
