@@ -24,7 +24,7 @@ import {
 } from "./client-workflow.js";
 import { buildReportVersionEvidenceSummary, buildEvidenceVersionDiff, evidenceGraphStagesForDiff } from "./evidence-diff.js";
 import { buildReportEvidenceGraph, findEvidenceGraphSeriesTargets } from "./evidence-graph.js";
-import { buildEvidenceImpactAnalysis } from "./evidence-impact.js";
+import { buildEvidenceImpactAnalysis, buildFindingEvidenceDetail } from "./evidence-impact.js";
 
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
@@ -2634,12 +2634,12 @@ async function viewReportHistory(reportId) {
   });
   const impactVersions=[...events].filter(event=>event.action==="report.passport.generated").sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
   const impactDiff=impactVersions.length>=2?buildEvidenceVersionDiff(impactVersions[1]?.metadata||{},impactVersions[0]?.metadata||{}):null;
-  state.evidenceInvestigation={reportId:report.report_id,orgId:context.orgId,workspaceId:context.workspaceId,userId:context.userId,graph:evidenceGraph,diff:impactDiff,tenantContext:context,selectedNodeId:""};
+  state.evidenceInvestigation={reportId:report.report_id,datasetId:dataset.dataset_id,snapshotSha256:snapshotHash,orgId:context.orgId,workspaceId:context.workspaceId,userId:context.userId,graph:evidenceGraph,diff:impactDiff,tenantContext:context,rows:records.rows,recordsTruncated:records.truncated,selectedNodeId:"",reviewFindingNodeId:""};
   const initialImpact=buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:context});
   const evidenceImpactHtml=renderEvidenceImpactHtml(initialImpact);
   const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   if(!events.length){
-    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p><div id="silEvidenceImpactMount">'+evidenceImpactHtml+'</div><div id="silEvidenceGraphMount">'+evidenceGraphHtml+'</div>';
+    panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p><div id="silEvidenceImpactMount">'+evidenceImpactHtml+'</div><div id="silEvidenceDetailMount"><section class="ag-section-card ag-finding-investigation ag-finding-investigation-empty"><h4>Guided finding investigation</h4><p class="ag-help">Select a report finding to inspect exact supporting observations. Open the report workflow to record a review.</p></section></div><div id="silEvidenceGraphMount">'+evidenceGraphHtml+'</div>';
     return;
   }
   const rows=events.map((event,index)=>{
@@ -2651,7 +2651,7 @@ async function viewReportHistory(reportId) {
   const diffPanel=events.length>=2
     ?renderEvidenceDiffPanel(events[1]?.metadata||{},events[0]?.metadata||{},evidenceGraph)
     :'<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Compare two report versions</small></div><span class="ag-pill muted">WAITING FOR NEXT VERSION</span></div><p class="ag-help">The first report version is the baseline. Generate a later report version to see changed reporting windows, metric dimensions, import diagnostics, metadata coverage and review binding here.</p></section>';
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+'<div id="silEvidenceImpactMount">'+evidenceImpactHtml+'</div><div id="silEvidenceGraphMount">'+evidenceGraphHtml+'</div>'+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+'<div id="silEvidenceImpactMount">'+evidenceImpactHtml+'</div><div id="silEvidenceDetailMount"><section class="ag-section-card ag-finding-investigation ag-finding-investigation-empty"><h4>Guided finding investigation</h4><p class="ag-help">Select a report finding to inspect exact supporting observations. Open the report workflow to record a review.</p></section></div><div id="silEvidenceGraphMount">'+evidenceGraphHtml+'</div>'+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {
@@ -2918,6 +2918,40 @@ function renderEvidenceGraphHtml(graph, selectedNodeId="", relatedNodeIds=[]) {
     '</section>';
 }
 
+
+function renderFindingEvidenceDetailHtml(detail, reviewPrepared=false) {
+  if(!detail) return '<section class="ag-section-card ag-finding-investigation ag-finding-investigation-empty"><div class="ag-section-title"><div><h4>Guided finding investigation</h4><small>Select a report finding in the Evidence Graph to inspect its exact supporting observations.</small></div></div><p class="ag-help">Row-level values are resolved only after a finding has an exact linked metric-series node. Missing, aggregated or truncated lineage is shown as a limitation rather than filled with a guessed match.</p></section>';
+  const statusLabels={exact:"EXACT SERIES MATCH",partial:"PARTIAL EVIDENCE VIEW",unknown:"SUPPORTING EVIDENCE UNKNOWN"};
+  const seriesHtml=detail.supporting_series.map(series=>
+    '<article class="ag-finding-series"><div><b>'+esc(series.label)+'</b><small>'+esc(series.detail)+'</small></div><span class="ag-pill '+(series.status==="recorded"?"":"warn")+'">'+Number(series.record_count||0).toLocaleString("en-IN")+' rows</span></article>'
+  ).join("");
+  const observations=detail.observations.map(row=>{
+    const quality=row.quality_flags.length?row.quality_flags.join(", "):"No flags recorded";
+    const context=[row.import_ref?"Import "+row.import_ref:"Import not linked",row.source_ref?"Source "+row.source_ref:"Source not linked"].join(" · ");
+    return '<tr><td><code>'+esc(row.record_ref||"—")+'</code><small>'+esc(row.observed_at||"Date not recorded")+'</small></td>'
+      +'<td><b>'+esc(row.entity)+'</b><small>'+esc(row.platform)+'</small></td>'
+      +'<td><b>'+esc(row.metric)+'</b><small>'+esc(row.data_scope||"Scope not recorded")+' · '+esc(row.collection_method||"Method not recorded")+'</small></td>'
+      +'<td><b>'+esc(row.value??"—")+' '+esc(row.unit)+'</b><small>'+esc(row.period_start||"—")+' → '+esc(row.period_end||"—")+'</small></td>'
+      +'<td>'+esc(row.sample_size??"—")+'<small>'+esc(context)+'</small></td>'
+      +'<td>'+esc(row.rights_status||"Not recorded")+'<small>'+esc(row.permitted_uses||"Permitted use not recorded")+'</small></td>'
+      +'<td>'+esc(row.quality_score??"—")+'<small>'+esc(quality)+(row.source_reference_present?" · source reference stored (hidden)":" · no source reference recorded")+'</small></td></tr>';
+  }).join("");
+  const limitations=detail.limitations.length
+    ?'<div class="ag-finding-limitations"><b>Lineage limitations</b><ul>'+detail.limitations.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>'
+    :'<p class="ag-readiness-clear">Every displayed observation matches an exact supporting series and the visible upstream graph path. This does not independently verify source authenticity, legal rights or representativeness.</p>';
+  const reviewButton='<div class="ag-finding-review-action"><button class="ag-button ag-button-primary" data-action="prepare-finding-review" data-node-id="'+esc(detail.finding.node_id)+'" type="button">'+(reviewPrepared?"Finding linked to review form":"Use this finding in analyst review")+' →</button><small>The existing report-level Analyst review form remains the only place to record a decision. The finding context is added to that review's audit metadata.</small></div>';
+  return '<section class="ag-section-card ag-finding-investigation" id="sil-finding-investigation" aria-label="Guided finding investigation">'
+    +'<div class="ag-section-title"><div><h4>Guided finding investigation</h4><small>'+esc(detail.finding.label)+'</small></div><span class="ag-eg-status status-'+(detail.status==="exact"?"connected":detail.status==="partial"?"partial":"lineage_gaps")+'">'+esc(statusLabels[detail.status]||"EVIDENCE STATUS UNKNOWN")+'</span></div>'
+    +'<p class="ag-help">'+esc(detail.finding.detail||"No additional finding detail is recorded.")+'</p>'
+    +'<div class="ag-ei-summary"><div><small>EXACT SUPPORTING SERIES</small><b>'+detail.summary.supporting_series_count+'</b></div><div><small>GRAPH OBSERVATION GROUPS</small><b>'+detail.summary.observation_group_count+'</b></div><div><small>LOADED OBSERVATIONS</small><b>'+Number(detail.summary.matched_observation_count).toLocaleString("en-IN")+'</b></div><div><small>DISPLAYED / OMITTED</small><b>'+detail.summary.displayed_observation_count+' / '+detail.summary.omitted_observation_count+'</b></div></div>'
+    +(seriesHtml?'<div class="ag-finding-series-list">'+seriesHtml+'</div>':'<p class="ag-ei-empty">No exact supporting metric series was linked to this finding. SIL will not display a nearest or inferred match.</p>')
+    +limitations
+    +(observations?'<div class="ag-table-wrap ag-finding-observations"><table class="ag-table"><thead><tr><th>Record / observed</th><th>Entity / platform</th><th>Metric / collection</th><th>Value / period</th><th>Sample / lineage</th><th>Rights / permitted use</th><th>Quality</th></tr></thead><tbody>'+observations+'</tbody></table></div>':'<p class="ag-ei-empty">No loaded observation rows match the exact supporting series.</p>')
+    +'<p class="ag-help">Raw source URLs, source-reference contents and license-reference contents are intentionally hidden. Short import/source identifiers are shown only to help navigate workspace records.</p>'
+    +(detail.summary.omitted_observation_count?'<p class="ag-help">The table is bounded. '+detail.summary.omitted_observation_count+' additional exact-matching observations were not displayed.</p>':"")
+    +reviewButton+'</section>';
+}
+
 function refreshEvidenceInvestigation(selectedNodeId="") {
   const current=state.evidenceInvestigation;
   if(!current){toast("Open a report review or version history before investigating a graph node.",true);return;}
@@ -2943,15 +2977,64 @@ function refreshEvidenceInvestigation(selectedNodeId="") {
     tenantContext:current.tenantContext
   });
   const impactMount=$("silEvidenceImpactMount");
+  const detailMount=$("silEvidenceDetailMount");
   const graphMount=$("silEvidenceGraphMount");
-  if(!impactMount||!graphMount){toast("Reopen the current report panel to refresh the investigation.",true);return;}
+  if(!impactMount||!detailMount||!graphMount){toast("Reopen the current report panel to refresh the investigation.",true);return;}
   impactMount.innerHTML=renderEvidenceImpactHtml(analysis,current.selectedNodeId,node?.label||"");
+  let findingDetail=null;
+  if(node?.type==="report_finding") {
+    findingDetail=buildFindingEvidenceDetail({
+      graph:current.graph,rows:current.rows||[],selectedNodeId:node.id,
+      truncated:current.recordsTruncated===true,tenantContext:current.tenantContext
+    });
+  }
+  detailMount.innerHTML=renderFindingEvidenceDetailHtml(findingDetail,current.reviewFindingNodeId===node?.id);
   const relatedIds=Array.isArray(analysis.related_node_ids)?analysis.related_node_ids:analysis.items.map(item=>item.node_id).filter(Boolean);
   graphMount.innerHTML=renderEvidenceGraphHtml(current.graph,current.selectedNodeId,relatedIds);
   if(node?.anchor){
     const selectedElement=document.getElementById(node.anchor);
     if(selectedElement){selectedElement.open=true;selectedElement.scrollIntoView({behavior:"smooth",block:"center"});}
   }
+}
+
+
+async function prepareFindingReview(nodeId="") {
+  let current=state.evidenceInvestigation;
+  if(!current)throw new Error("Open this report's Evidence Graph before preparing a finding review.");
+  assertWorkspaceContext({orgId:current.orgId,workspaceId:current.workspaceId,userId:current.userId});
+  const selectedId=String(nodeId||current.selectedNodeId||"");
+  const finding=current.graph.nodes.find(item=>item.id===selectedId&&item.type==="report_finding");
+  if(!finding)throw new Error("Select a report finding before linking it to the analyst review.");
+  if(!$("analystReviewForm")) {
+    await openClientWorkflow(current.reportId);
+    current=state.evidenceInvestigation;
+    if(!current)throw new Error("The report review could not be reopened.");
+    assertWorkspaceContext({orgId:current.orgId,workspaceId:current.workspaceId,userId:current.userId});
+    if(!current.graph.nodes.some(item=>item.id===selectedId&&item.type==="report_finding")) {
+      throw new Error("The selected finding is no longer present in the current report graph. Reopen the finding and try again.");
+    }
+  }
+  current.reviewFindingNodeId=selectedId;
+  refreshEvidenceInvestigation(selectedId);
+  const form=$("analystReviewForm");
+  const notes=form?.querySelector('textarea[name="notes"]');
+  if(!form||!notes)throw new Error("The existing Analyst review form is unavailable.");
+  const detail=buildFindingEvidenceDetail({
+    graph:current.graph,rows:current.rows||[],selectedNodeId:selectedId,
+    truncated:current.recordsTruncated===true,tenantContext:current.tenantContext
+  });
+  if(!notes.value.trim()) {
+    notes.value="Finding-focused review: "+finding.label+". The current graph links "+detail.summary.supporting_series_count+
+      " exact metric series to "+detail.summary.matched_observation_count+
+      " loaded observation(s). Evidence detail status: "+detail.status+
+      ". I inspected the supporting observation rows and lineage limitations above before recording this report-level decision.";
+  }
+  const contextNote=$("analystFindingReviewContext");
+  if(contextNote)contextNote.textContent="This report-level review will include finding "+finding.id+
+    " and the exact-evidence summary in its append-only audit metadata.";
+  form.scrollIntoView({behavior:"smooth",block:"start"});
+  notes.focus({preventScroll:true});
+  toast("Finding context linked. Complete the existing checklist and record your report review.");
 }
 
 function renderClientWorkflow(report, dataset, client, records, comparisons, comparabilityMatrix, events, snapshotHash, workspaceContext) {
@@ -2986,7 +3069,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
   });
   const impactVersions=[...events].filter(event=>event.action==="report.passport.generated").sort((a,b)=>String(b.occurred_at||"").localeCompare(String(a.occurred_at||"")));
   const impactDiff=impactVersions.length>=2?buildEvidenceVersionDiff(impactVersions[1]?.metadata||{},impactVersions[0]?.metadata||{}):null;
-  state.evidenceInvestigation={reportId:report.report_id,orgId:workspaceContext.orgId,workspaceId:workspaceContext.workspaceId,userId:workspaceContext.userId,graph:evidenceGraph,diff:impactDiff,tenantContext:workspaceContext,selectedNodeId:""};
+  state.evidenceInvestigation={reportId:report.report_id,datasetId:dataset.dataset_id,snapshotSha256:snapshotHash,orgId:workspaceContext.orgId,workspaceId:workspaceContext.workspaceId,userId:workspaceContext.userId,graph:evidenceGraph,diff:impactDiff,tenantContext:workspaceContext,rows:records.rows,recordsTruncated:records.truncated,selectedNodeId:"",reviewFindingNodeId:""};
   const initialImpact=buildEvidenceImpactAnalysis({graph:evidenceGraph,diff:impactDiff,tenantContext:workspaceContext});
   const evidenceImpactHtml=renderEvidenceImpactHtml(initialImpact);
   const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
@@ -3191,6 +3274,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
     <div class="ag-section-title"><div><span class="ag-kicker">CLIENT DELIVERY / CONTROL ROOM</span><h4>Client intelligence workflow · ${esc(report.report_name)}</h4><small>${esc(client?.name||"Workspace report")} · ${esc(dataset?.name||"Dataset")} · ${records.rows.length}${records.truncated?"+":""} observations</small></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div></div>
     ${reportContextHtml}
     <div id="silEvidenceImpactMount">${evidenceImpactHtml}</div>
+    <div id="silEvidenceDetailMount"><section class="ag-section-card ag-finding-investigation ag-finding-investigation-empty"><div class="ag-section-title"><div><h4>Guided finding investigation</h4><small>Select a report finding to inspect exact supporting observations.</small></div></div><p class="ag-help">Only exact metric-series links are used. Raw source references are never displayed here.</p></section></div>
     <div id="silEvidenceGraphMount">${evidenceGraphHtml}</div>
     ${expiryNotice}
     ${importNotice}
@@ -3327,6 +3411,34 @@ async function recordAnalystReview(form) {
   assertWorkspaceContext(context);
   await assertDatasetNotPendingDeletion(dataset,"record analyst review for it",context);
   assertWorkspaceContext(context);
+  let findingReviewContext=null;
+  const activeFindingId=String(state.evidenceInvestigation?.reviewFindingNodeId||"");
+  if(activeFindingId) {
+    const active=state.evidenceInvestigation;
+    if(active.reportId!==reportId||active.datasetId!==dataset.dataset_id||
+       active.orgId!==context.orgId||active.workspaceId!==context.workspaceId||
+       active.userId!==context.userId) {
+      throw new Error("The finding investigation belongs to a different report or workspace. Reopen the finding before recording this review.");
+    }
+    if(active.snapshotSha256!==snapshotHash) {
+      throw new Error("The dataset changed after this finding was investigated. Reopen the finding against the current evidence snapshot before recording the review.");
+    }
+    const detail=buildFindingEvidenceDetail({
+      graph:active.graph,rows:records.rows,selectedNodeId:activeFindingId,
+      truncated:records.truncated,tenantContext:context
+    });
+    findingReviewContext={
+      schema:"sil/finding-investigation-review/v1",
+      finding_node_id:detail.finding.node_id,
+      finding_label:detail.finding.label,
+      evidence_detail_status:detail.status,
+      supporting_series_count:detail.summary.supporting_series_count,
+      graph_observation_group_count:detail.summary.observation_group_count,
+      matched_observation_count:detail.summary.matched_observation_count,
+      expected_observation_count:detail.summary.expected_observation_count,
+      dataset_snapshot_sha256:snapshotHash
+    };
+  }
   const reviewEvent=await query(neon.from("audit_events").insert({
     org_id:context.orgId,workspace_id:context.workspaceId,actor_subject:context.userId,
     action:"report.analyst.reviewed",target_type:"saved_report",target_id:reportId,
@@ -3349,7 +3461,8 @@ async function recordAnalystReview(form) {
           matched_series_count:pair.matched_series_count,reason_codes:pair.reason_codes
         }))
       },
-      evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent]))
+      evidence_coverage:Object.fromEntries(evidence.fields.map(item=>[item.key,item.percent])),
+      ...(findingReviewContext?{finding_investigation:findingReviewContext}:{})
     }
   }).select("audit_event_id,action,target_id,metadata,occurred_at").single());
   state.reportEvents.unshift(reviewEvent);
@@ -3715,6 +3828,7 @@ function handleClick(event) {
   if(name==="view-report-history")viewReportHistory(action.dataset.id).catch(e=>toast(e.message||"Could not load report history.",true));
   if(name==="open-client-workflow")openClientWorkflow(action.dataset.id).catch(e=>toast(e.message||"Could not open client workflow.",true));
   if(name==="investigate-evidence-node")refreshEvidenceInvestigation(action.dataset.nodeId||"");
+  if(name==="prepare-finding-review")prepareFindingReview(action.dataset.nodeId||"").catch(error=>toast(error.message||"Could not prepare finding review.",true));
   if(name==="clear-evidence-investigation")refreshEvidenceInvestigation("");
   if(name==="close-report-history"){const panel=$("reportHistoryPanel");if(panel)panel.hidden=true;state.evidenceInvestigation=null;}
   if(name==="billing-start") startAgencySubscription().catch(e=>toast(e.message||"Checkout could not start.",true));
