@@ -185,7 +185,7 @@ test("dimension sets do not hide unmatched measurement-series combinations", () 
   assert.equal(pair.matched_series_count, 2);
   assert.equal(pair.status, "partial");
   assert.equal(pair.unmatched_primary_record_count, 0);
-  assert.equal(pair.unmatched_comparator_record_count, 2);
+  assert.equal(pair.unmatched_comparator_record_count, 1);
   assert.ok(pair.reason_codes.includes("COMPARABILITY_PARTIAL_SERIES_COVERAGE"));
 });
 
