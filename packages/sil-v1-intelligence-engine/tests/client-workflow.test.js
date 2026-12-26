@@ -166,10 +166,9 @@ test("comparability matrix distinguishes partial overlap from a full pair match"
 test("dimension sets do not hide unmatched measurement-series combinations", () => {
   const rows = [
     { ...base, entity_name: "Client Brand", metric_value: 120 },
-    { ...base, entity_name: "Client Brand", platform: "TikTok", metric_value: 90 },
+    { ...base, entity_name: "Client Brand", platform: "TikTok", metric_key: "link_clicks", metric_unit: "clicks", metric_value: 90 },
     { ...base, entity_name: "Rival One", metric_value: 100 },
     { ...base, entity_name: "Rival One", platform: "Instagram", metric_key: "link_clicks", metric_unit: "clicks", metric_value: 40 },
-    { ...base, entity_name: "Rival One", platform: "TikTok", metric_value: 80 },
     { ...base, entity_name: "Rival One", platform: "TikTok", metric_key: "link_clicks", metric_unit: "clicks", metric_value: 30 }
   ];
   const matrix = buildComparabilityMatrix({
