@@ -42,6 +42,26 @@ function hasValidMeasurementWindow(row) {
   return observedDay >= start && observedDay <= end;
 }
 
+const VALID_RIGHTS_STATUSES = new Set([
+  "authorized", "restricted", "research_only", "customer_owned", "expired"
+]);
+
+function isValidRightsStatus(value) {
+  return typeof value === "string" && VALID_RIGHTS_STATUSES.has(value.trim().toLowerCase());
+}
+
+function isValidPermittedUses(value) {
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const seen = new Set();
+  for (const item of value) {
+    if (typeof item !== "string") return false;
+    const normalized = item.trim().toLowerCase();
+    if (!normalized || normalized.length > 120 || seen.has(normalized)) return false;
+    seen.add(normalized);
+  }
+  return true;
+}
+
 function ratio(count, total) {
   return total ? Math.round(count / total * 1000) / 10 : 0;
 }
@@ -72,8 +92,8 @@ export function buildDatasetEvidenceProfile({
     measurement_window: hasValidMeasurementWindow,
     metric_definition: row => metricKeys.has(String(row?.metric_key || "")),
     sample_size: row => isValidSampleSize(row?.sample_size),
-    rights_and_permitted_uses: row => isPresent(row?.rights_status)
-      && Array.isArray(row?.permitted_uses) && row.permitted_uses.some(isPresent)
+    rights_and_permitted_uses: row => isValidRightsStatus(row?.rights_status)
+      && isValidPermittedUses(row?.permitted_uses)
   };
 
   const coverage = WEIGHTED_FIELDS.map(field => {
@@ -85,7 +105,14 @@ export function buildDatasetEvidenceProfile({
           const hasAnyWindow = isPresent(row?.period_start) || isPresent(row?.period_end) || isPresent(row?.observed_at);
           return hasAnyWindow && !hasValidMeasurementWindow(row);
         }).length
-        : 0;
+        : field.key === "rights_and_permitted_uses"
+          ? rows.filter(row => {
+            const hasInvalidStatus = isPresent(row?.rights_status) && !isValidRightsStatus(row.rights_status);
+            const uses = row?.permitted_uses;
+            const hasMalformedUses = Array.isArray(uses) && uses.length > 0 && !isValidPermittedUses(uses);
+            return hasInvalidStatus || hasMalformedUses;
+          }).length
+          : 0;
     return {
       key: field.key,
       label: field.label,
@@ -208,15 +235,19 @@ export function buildDatasetEvidenceProfile({
     missing: 0
   };
   let missingPermittedUseRows = 0;
+  let invalidPermittedUseRows = 0;
+  let missingRightsStatusRows = 0;
   for (const row of rows) {
     const status = String(row?.rights_status || "").trim().toLowerCase();
-    if (!status) rightsStatusCounts.missing++;
-    else if (Object.prototype.hasOwnProperty.call(rightsStatusCounts, status)
+    if (!status) {
+      rightsStatusCounts.missing++;
+      missingRightsStatusRows++;
+    } else if (Object.prototype.hasOwnProperty.call(rightsStatusCounts, status)
         && status !== "unknown" && status !== "missing") rightsStatusCounts[status]++;
     else rightsStatusCounts.unknown++;
-    if (!Array.isArray(row?.permitted_uses) || !row.permitted_uses.some(isPresent)) {
-      missingPermittedUseRows++;
-    }
+    const uses = row?.permitted_uses;
+    if (!Array.isArray(uses) || uses.length === 0) missingPermittedUseRows++;
+    else if (!isValidPermittedUses(uses)) invalidPermittedUseRows++;
   }
   const restrictedRightsRows = rightsStatusCounts.restricted;
   const researchOnlyRightsRows = rightsStatusCounts.research_only;
@@ -239,7 +270,9 @@ export function buildDatasetEvidenceProfile({
     || researchOnlyRightsRows > 0
     || expiredRightsRows > 0
     || unknownRightsStatusRows > 0
+    || missingRightsStatusRows > 0
     || missingPermittedUseRows > 0
+    || invalidPermittedUseRows > 0
     || duplicateRecordIds > 0
     || duplicateFingerprints > 0
   ));
@@ -263,7 +296,9 @@ export function buildDatasetEvidenceProfile({
       research_only_rights_rows: researchOnlyRightsRows,
       expired_rights_rows: expiredRightsRows,
       unknown_rights_status_rows: unknownRightsStatusRows,
+      missing_rights_status_rows: missingRightsStatusRows,
       missing_permitted_use_rows: missingPermittedUseRows,
+      invalid_permitted_use_rows: invalidPermittedUseRows,
       synthetic_demo_rows: syntheticRows,
       raw_content_retained_rows: rawContentRetainedRows,
       invalid_sample_size_rows: invalidSampleSizeRows,
