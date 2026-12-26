@@ -404,6 +404,7 @@ async function createTenant(user, label) {
   const orgWriteBody = await orgWrite.text();
   tenantState.organizationWriteStatus = orgWrite.status;
   if (![201, 204].includes(orgWrite.status)) {
+    tenantState.organizationWriteSucceeded = false;
     const error = new Error("Organization insert without RETURNING failed: HTTP " + orgWrite.status +
       " " + orgWriteBody.replace(/[\\r\\n]+/g, " ").slice(0, 300));
     error.status = orgWrite.status;
