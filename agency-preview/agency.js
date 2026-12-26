@@ -454,6 +454,11 @@ function renderDatasetEvidenceProfile(profile) {
     ["Missing rights status",signals.missing_rights_status_rows],
     ["Missing permitted-use labels",signals.missing_permitted_use_rows],
     ["Malformed permitted-use labels",signals.invalid_permitted_use_rows],
+    ["Records missing linked source connections",signals.records_missing_source_connection],
+    ["Records with non-authorized source permission",signals.records_linked_to_non_authorized_permission],
+    ["Records linked to revoked source connections",signals.records_linked_to_revoked_connection],
+    ["Records linked to source connection errors",signals.records_linked_to_error_connection],
+    ["Invalid source permission attestations",signals.records_linked_to_invalid_permission_attestation],
     ["Synthetic demonstration rows",signals.synthetic_demo_rows],
     ["Raw-content-retained rows",signals.raw_content_retained_rows],
     ["Invalid sample sizes",signals.invalid_sample_size_rows],
@@ -478,6 +483,21 @@ function renderDatasetEvidenceProfile(profile) {
     +'<div class="ag-detail-facts"><div><dt>Missing rights status</dt><dd>'+rights.missing_rights_status_rows+'</dd></div><div><dt>Missing use labels</dt><dd>'+rights.missing_permitted_use_rows+'</dd></div><div><dt>Malformed use labels</dt><dd>'+rights.invalid_permitted_use_rows+'</dd></div></div>'
     +'<div class="ag-detail-block-head"><h4>Declared permitted uses</h4></div>'+permittedUseRows
     +'<p class="ag-help">These are customer/source declarations. SIL checks label structure, not the legal meaning, authenticity, or applicability of the permission.</p></div>';
+  const sources=profile.source_connection_summary;
+  const sourceRecords=sources.record_linkage;
+  const connectionStatusRows=Object.entries(sources.connection_statuses)
+    .map(([status,count])=>'<div><dt>'+esc(status.replace(/_/g," "))+'</dt><dd>'+count.toLocaleString("en-IN")+'</dd></div>').join("");
+  const sourcePermissionRows=Object.entries(sources.permission_statuses)
+    .map(([status,count])=>'<div><dt>'+esc(status.replace(/_/g," "))+'</dt><dd>'+count.toLocaleString("en-IN")+'</dd></div>').join("");
+  const sourceHtml='<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Linked source-connection review</h4><small>'+(sources.complete?"References reconciled":"Review required")+'</small></div>'
+    +'<div class="ag-detail-grid"><div><h5>Connection status</h5><dl class="ag-detail-facts">'+connectionStatusRows+'</dl></div>'
+    +'<div><h5>Permission status</h5><dl class="ag-detail-facts">'+sourcePermissionRows+'</dl></div></div>'
+    +'<dl class="ag-detail-facts"><div><dt>Observation links</dt><dd>'+sourceRecords.records_with_source_connection+'</dd></div>'
+    +'<div><dt>Missing connection records</dt><dd>'+sourceRecords.records_missing_source_connection+'</dd></div>'
+    +'<div><dt>Non-authorized permission links</dt><dd>'+sourceRecords.records_linked_to_non_authorized_permission+'</dd></div>'
+    +'<div><dt>Revoked / errored connections</dt><dd>'+sourceRecords.records_linked_to_revoked_connection+' / '+sourceRecords.records_linked_to_error_connection+'</dd></div>'
+    +'<div><dt>Invalid authorization review timestamp</dt><dd>'+sourceRecords.records_linked_to_invalid_permission_attestation+'</dd></div></dl>'
+    +'<p class="ag-help">Only status, permission labels and review timestamps are read. Credentials and secret references are excluded. An “authorized” status is an internal declaration, not independent verification of provider terms or legal rights.</p></div>';
   return '<div class="ag-detail-block ag-dataset-evidence-profile">'
     +'<div class="ag-detail-block-head"><div><h4>Dataset evidence profile</h4><small>Complete dataset scan · '+profile.records_assessed.toLocaleString("en-IN")+' observations</small></div><span class="ag-pill '+(profile.review_required?"warn":"")+'">'+status+'</span></div>'
     +'<div class="ag-detail-stats"><div><small>METADATA COVERAGE SCORE</small><b>'+profile.metadata_coverage_score+'/100</b></div>'
@@ -499,6 +519,7 @@ function renderDatasetEvidenceProfile(profile) {
     +'<div><dt>Import registry</dt><dd>'+(imports.registry_complete?"Complete within scan limit":"Incomplete — assessment held")+'</dd></div></dl></div>'
     +'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Quality signals</h4><small>'+signalItems.length+' signal types</small></div>'+reviewHtml+'</div></div>'
     +rightsHtml
+    +sourceHtml
     +'<p class="ag-help"><b>Independent source verification:</b> Not performed. Source references, collection methods, rights labels and permitted-use labels are declarations or links supplied to SIL; their presence does not prove source authenticity, accuracy, representativeness or legal permission. Review the underlying agreement before client sharing.</p>'
     +'</div>';
 }
