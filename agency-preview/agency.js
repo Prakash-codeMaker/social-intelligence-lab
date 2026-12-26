@@ -2679,9 +2679,10 @@ function comparabilityGraphLinks(graph, entityName, dimensions, label, escapeHtm
 }
 function comparabilityDimensionTargets(dimension, side) {
   const values=side==="primary"?dimension.primaryValues:dimension.comparatorValues;
+  if(!Array.isArray(values)||!values.length)return {};
   const keyMap={platform:"platform",metric:"metric_key",unit:"metric_unit",data_scope:"data_scope",collection_method:"collection_method"};
-  if(keyMap[dimension.key])return {[keyMap[dimension.key]]:values||[]};
-  if(dimension.key==="reporting_period")return {reporting_period:values||[]};
+  if(keyMap[dimension.key])return {[keyMap[dimension.key]]:values};
+  if(dimension.key==="reporting_period")return {reporting_period:values};
   return {};
 }
 function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false, evidenceGraph = null) {
