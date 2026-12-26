@@ -209,7 +209,7 @@ test("pending and failed import batches stay visible when no observations were i
   });
   assert.equal(failed.status, "review_required");
   assert.equal(failed.review_required, true);
-  assert.equal(failed.quality_signals.failed_import_batches, undefined);
+  assert.equal(failed.quality_signals.failed_import_batches, 1);
   assert.equal(failed.import_reconciliation.statuses.failed, 1);
 });
 
