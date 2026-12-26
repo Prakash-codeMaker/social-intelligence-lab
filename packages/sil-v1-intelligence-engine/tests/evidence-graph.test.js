@@ -274,6 +274,51 @@ test("keeps the graph bounded and records omitted nodes instead of dropping them
   assert.ok(graph.alerts.includes("GRAPH_NODE_LIMIT_REACHED"));
 });
 
+test("exposes exact-series dimensions for direct review-surface navigation", async () => {
+  const graph = build();
+  const { findEvidenceGraphSeriesTargets } = await import("../../../src/evidence-graph.js");
+  const targets = findEvidenceGraphSeriesTargets(graph, {
+    entityName: "Client Brand",
+    dimensions: {
+      platform: "Instagram",
+      metric_key: "post_views",
+      metric_unit: "views",
+      data_scope: "customer_export",
+      collection_method: "native_analytics_export",
+      reporting_period: "2026-12-01 → 2026-12-31"
+    }
+  });
+  assert.equal(targets.length, 1);
+  assert.equal(targets[0].node_id, "series:1");
+  assert.equal(graph.nodes.find(node => node.id === targets[0].node_id).entity_name, "Client Brand");
+});
+
+test("series navigation never fuzzily links a different entity or incompatible metric", async () => {
+  const graph = build();
+  const { findEvidenceGraphSeriesTargets } = await import("../../../src/evidence-graph.js");
+  assert.deepEqual(findEvidenceGraphSeriesTargets(graph, {
+    entityName: "Other Brand",
+    dimensions: { platform: "Instagram", metric_key: "post_views" }
+  }), []);
+  assert.deepEqual(findEvidenceGraphSeriesTargets(graph, {
+    entityName: "Client Brand",
+    dimensions: { platform: "Instagram", metric_key: "link_clicks" }
+  }), []);
+});
+
+test("series navigation leaves omitted series unresolved instead of guessing an aggregate match", async () => {
+  const rows = Array.from({ length: 120 }, (_, index) => ({
+    ...baseRow, record_id: "row-" + index, metric_key: "metric-" + String(index).padStart(3, "0")
+  }));
+  const graph = build({ rows, movements: [], reviewEvents: [], versionEvents: [], growthPlanEvents: [], outcomeEvents: [] });
+  assert.ok(graph.nodes.some(node => node.type === "aggregated_metric_series"));
+  const { findEvidenceGraphSeriesTargets } = await import("../../../src/evidence-graph.js");
+  assert.deepEqual(findEvidenceGraphSeriesTargets(graph, {
+    entityName: "Client Brand",
+    dimensions: { platform: "Instagram", metric_key: "metric-119" }
+  }), []);
+});
+
 test("rejects malformed graph inputs and requires a report plus dataset", () => {
   assert.throws(() => buildReportEvidenceGraph({ report, dataset, rows: {} }), /rows must be an array/);
   assert.throws(() => buildReportEvidenceGraph({ report, dataset, rows: [], importBatches: {} }), /arrays/);

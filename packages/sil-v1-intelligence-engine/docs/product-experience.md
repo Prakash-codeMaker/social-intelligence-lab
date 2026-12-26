@@ -228,3 +228,17 @@ The authenticated Agency Desk can render a bounded navigation graph from data al
 - Connection status, permission labels and source references are customer/workspace context only. A graph edge does not establish source authenticity, legal permission, representativeness, statistical equivalence or causality.
 
 The graph must never alter analyst approval, Evidence Passport generation, report delivery, imports or observations.
+
+
+## Cross-surface Evidence Graph navigation
+
+Evidence Diff and the Comparability Matrix link into the same report-scoped Evidence Graph:
+
+- Each dimension row in the Comparability Matrix offers a separate primary-entity and comparator trace. The target is matched by exact entity name and the relevant measurement dimension(s); exact-match series rows require the complete set of platform, metric, unit, scope, method and observation period.
+- Evidence Diff fields map to stable graph stages. Changes to platforms, metrics, units, scopes and collection methods can also link directly to current exact series nodes using structured current values retained in the diff result.
+- Import registry changes link to import batches and observation groups; provenance coverage changes link to source context and observations; review binding changes link to reviews and report versions.
+- Historical differences are traced against the currently loaded workspace graph. The graph continues to display stale review/version bindings when hashes differ; it does not reconstruct missing historical observations.
+- Stage anchors remain present even when a stage has no nodes. The user lands on an explicit empty-stage explanation rather than a broken link.
+- No fuzzy matching, nearest-series substitution or inferred edges are permitted. A missing exact target falls back only to the relevant stage navigation.
+
+These links are navigation aids and do not alter comparison eligibility, analyst approval, snapshot hashes, report delivery or source permissions.

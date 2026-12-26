@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   buildReportVersionEvidenceSummary,
   buildEvidenceVersionDiff,
-  REPORT_VERSION_EVIDENCE_SUMMARY_SCHEMA
+  REPORT_VERSION_EVIDENCE_SUMMARY_SCHEMA,
+  evidenceGraphStagesForDiff
 } from "../../../src/evidence-diff.js";
 
 const base = {
@@ -133,4 +134,35 @@ test("uses the requested report window and maps source-connection coverage corre
   assert.equal(result.reporting_window.start, "2026-10-01");
   assert.equal(result.reporting_window.end, "2026-10-31");
   assert.equal(result.coverage.source_connection.percent, 100);
+});
+
+
+test("maps Evidence Diff fields to relevant Evidence Graph stages", () => {
+  assert.deepEqual(evidenceGraphStagesForDiff("imports"), ["imports", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("coverage_source_connection"), ["sources", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("coverage_license_reference"), ["sources", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("reporting_window"), ["observations", "series", "findings"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("review_binding"), ["reviews"]);
+  assert.deepEqual(evidenceGraphStagesForDiff(" imports "), ["imports", "observations"]);
+  assert.deepEqual(evidenceGraphStagesForDiff("unknown-field"), []);
+});
+
+
+test("dimension diffs preserve exact current values for deterministic graph navigation", () => {
+  const previous = {
+    version_number: 1,
+    evidence_summary: summary([base])
+  };
+  const current = {
+    version_number: 2,
+    evidence_summary: summary([
+      base,
+      { ...base, platform: "TikTok", metric_key: "video_views" }
+    ])
+  };
+  const diff = buildEvidenceVersionDiff(previous, current);
+  const platformChange = diff.changes.find(change => change.key === "platforms");
+  const metricChange = diff.changes.find(change => change.key === "metric_keys");
+  assert.deepEqual(platformChange.graph_values, ["Instagram", "TikTok"]);
+  assert.deepEqual(metricChange.graph_values, ["reach", "video_views"]);
 });

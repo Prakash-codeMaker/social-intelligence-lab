@@ -287,3 +287,14 @@ tr.ag-command-match td{animation:ag-command-pulse 1.4s ease-out}
 @media(max-width:980px){.ag-eg-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.ag-evidence-graph{padding:13px}.ag-eg-stages{grid-template-columns:1fr}.ag-eg-node>summary{flex-wrap:wrap}.ag-eg-node-title{flex-basis:55%}}
 @media(prefers-reduced-motion:reduce){.ag-evidence-graph *{scroll-behavior:auto}}
+
+/* Cross-surface Evidence Graph navigation. */
+.ag-eg-jump{display:inline-block;color:var(--ag-link,#456c8b);font-size:10px;font-weight:700;text-decoration:underline;text-decoration-color:rgba(69,108,139,.35);text-underline-offset:3px;white-space:normal}
+.ag-eg-jump:hover{text-decoration-color:currentColor}
+.ag-eg-stage,.ag-eg-node{scroll-margin-top:22px}
+.ag-eg-empty-stage{margin:0;padding:9px;border:1px dashed var(--ag-line,#dfe5dc);border-radius:7px;color:var(--ag-muted,#718075);font-size:10px}
+.ag-eg-no-target{color:var(--ag-muted,#718075);font-size:9px}
+.ag-evidence-diff-table td:last-child{min-width:145px}
+.ag-evidence-diff-table td:last-child a{margin:2px 5px 2px 0}
+.comparability-trace{display:block;margin-top:5px;line-height:1.6}
+.comparability-trace a{font-weight:700;font-size:9px;white-space:normal}
