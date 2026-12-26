@@ -14,6 +14,8 @@ on:
       - "scripts/sil-authenticated-staging-acceptance.cjs"
       - "scripts/sil-local-authenticated-acceptance.cjs"
       - "scripts/sil-neon-authenticated-api-acceptance.cjs"
+      - "scripts/sil-dataset-deletion-request.cjs"
+      - "scripts/sil-dataset-deletion-request.test.cjs"
       - "scripts/neon-jwt-verifier.cjs"
       - "scripts/neon-jwt-verifier.test.cjs"
       - "research-api/**"
@@ -33,6 +35,8 @@ on:
       - "scripts/sil-authenticated-staging-acceptance.cjs"
       - "scripts/sil-local-authenticated-acceptance.cjs"
       - "scripts/sil-neon-authenticated-api-acceptance.cjs"
+      - "scripts/sil-dataset-deletion-request.cjs"
+      - "scripts/sil-dataset-deletion-request.test.cjs"
       - "scripts/neon-jwt-verifier.cjs"
       - "scripts/neon-jwt-verifier.test.cjs"
       - "research-api/**"
@@ -51,6 +55,9 @@ jobs:
     name: Real Neon Auth and Data API acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: sil-neon-authenticated-staging
+      cancel-in-progress: false
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -59,7 +66,10 @@ jobs:
         with:
           node-version: 20
       - name: Check acceptance runner syntax
-        run: node --check scripts/sil-neon-authenticated-api-acceptance.cjs
+        run: |
+          node --check scripts/sil-neon-authenticated-api-acceptance.cjs
+          node --check scripts/sil-dataset-deletion-request.cjs
+          node --check scripts/sil-dataset-deletion-request.test.cjs
       - name: Run real Neon Auth and Data API acceptance
         run: node scripts/sil-neon-authenticated-api-acceptance.cjs
       - name: Upload sanitized Neon acceptance result
@@ -157,6 +167,8 @@ jobs:
 
       - name: Test cryptographic Neon JWT verifier
         run: node --test scripts/neon-jwt-verifier.test.cjs
+      - name: Test staging dataset deletion request safeguards
+        run: node --test scripts/sil-dataset-deletion-request.test.cjs
 
       - name: Check authenticated acceptance runner syntax
         run: |
