@@ -292,7 +292,7 @@ test("finding evidence detail shows only observations matching exact linked seri
     tenantContext: { orgId: "org-1", workspaceId: "workspace-1" },
     rows: [
       row,
-      evidenceRow({ record_id: "record-0002", metric_value: 1400, period_start: "2026-12-08", period_end: "2026-12-14" }),
+      evidenceRow({ record_id: "record-0002", metric_value: 1400 }),
       evidenceRow({ record_id: "record-0003", metric_key: "impressions", metric_unit: "views" }),
       evidenceRow({ record_id: "foreign-0001", org_id: "org-2", workspace_id: "workspace-2" })
     ]
@@ -300,7 +300,7 @@ test("finding evidence detail shows only observations matching exact linked seri
   assert.equal(detail.status, "exact");
   assert.equal(detail.summary.supporting_series_count, 1);
   assert.equal(detail.summary.matched_observation_count, 2);
-  assert.deepEqual(detail.observations.map(item => item.record_ref), ["record-00", "record-00"]);
+  assert.deepEqual(detail.observations.map(item => item.record_ref), ["record-0", "record-0"]);
   assert.equal("source_reference" in detail.observations[0], false);
   assert.equal("license_reference" in detail.observations[0], false);
   assert.equal(detail.observations[0].source_reference_present, true);
@@ -339,8 +339,7 @@ test("finding evidence detail bounds displayed rows without losing total match c
   const { graph, row } = findingGraphWithExactSeries();
   const rows = Array.from({ length: 4 }, (_, index) => evidenceRow({
     record_id: "record-" + String(index + 1).padStart(4, "0"),
-    period_start: "2026-12-" + String(index + 1).padStart(2, "0"),
-    period_end: "2026-12-" + String(index + 1).padStart(2, "0")
+    observed_at: "2026-12-" + String(index + 1).padStart(2, "0") + "T10:00:00.000Z"
   }));
   graph.nodes.find(node => node.id === "series:reach").record_count = rows.length;
   graph.nodes.find(node => node.id === "observation:1").record_count = rows.length;
