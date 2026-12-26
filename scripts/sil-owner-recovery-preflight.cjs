@@ -20,6 +20,7 @@ const REQUIRED_EVIDENCE = Object.freeze([
 const MAX_EVIDENCE_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_ADMIN_SESSION_AGE_MS = 15 * 60 * 1000;
 const SECRET_KEY = /(password|secret|token|otp|jwt|cookie|credential|inbox.?key)/i;
+const SECRET_VALUE = /\\bBearer\\s+[A-Za-z0-9._~+/-]{12,}|\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{8,}|(?:password|secret|access[_-]?token|refresh[_-]?token|api[_-]?key|otp|cookie)\\s*[:=]\\s*[^\\s,;]+/i;
 const CASE_REFERENCE = /^SIL-RECOVERY-[A-Z0-9][A-Z0-9-]{5,63}$/;
 const RFC3339_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -47,6 +48,23 @@ function collectSecretKeys(value, path = "$", found = []) {
   return found;
 }
 
+function collectSecretLikeValues(value, path = "$", found = []) {
+  if (typeof value === "string") {
+    if (SECRET_VALUE.test(value)) found.push(path);
+    return found;
+  }
+  if (!value || typeof value !== "object") return found;
+  for (const [key, child] of Object.entries(value)) {
+    collectSecretLikeValues(child, path + "." + key, found);
+  }
+  return found;
+}
+
+function hasUnexpectedFields(value, allowed) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).some(key => !allowed.includes(key)));
+}
+
 function evaluateOwnerRecovery(input, options = {}) {
   const blockers = [];
   const add = code => {
@@ -59,10 +77,18 @@ function evaluateOwnerRecovery(input, options = {}) {
 
   const nowValue = options.now instanceof Date ? options.now.getTime() : Date.now();
   if (!Number.isFinite(nowValue)) add("preflight_clock_invalid");
-  if (collectSecretKeys(input).length) add("recovery_case_contains_secret_material");
+  if (collectSecretKeys(input).length || collectSecretLikeValues(input).length) {
+    add("recovery_case_contains_secret_material");
+  }
+  if (hasUnexpectedFields(input, ["environment", "scope", "tenant", "adminSession", "approval", "evidence"])) {
+    add("recovery_case_has_unexpected_fields");
+  }
 
   const scope = input.scope && typeof input.scope === "object" && !Array.isArray(input.scope)
     ? input.scope : {};
+  if (hasUnexpectedFields(scope, ["projectId", "branchId", "databaseName", "orgId", "workspaceId", "clientId", "datasetId", "ownerSubject"])) {
+    add("recovery_case_has_unexpected_fields");
+  }
   for (const key of ["projectId", "branchId", "databaseName", "orgId", "workspaceId", "clientId", "datasetId", "ownerSubject"]) {
     if (scope[key] !== RECOVERY_SCOPE[key]) add("scope_mismatch_" + key);
   }
@@ -70,6 +96,9 @@ function evaluateOwnerRecovery(input, options = {}) {
 
   const tenant = input.tenant && typeof input.tenant === "object" && !Array.isArray(input.tenant)
     ? input.tenant : {};
+  if (hasUnexpectedFields(tenant, ["authUserId", "organizationOwnerSubject", "emailVerified", "banned", "authRole", "workspaceAdminSubjects", "datasetId", "dataScope", "sourceReference", "rawContentRetained", "storageKey", "externalCopiesPresent", "latestDeletionAction"])) {
+    add("recovery_case_has_unexpected_fields");
+  }
   if (tenant.authUserId !== RECOVERY_SCOPE.ownerSubject
       || tenant.organizationOwnerSubject !== RECOVERY_SCOPE.ownerSubject) {
     add("original_owner_identity_not_proven");
@@ -94,6 +123,9 @@ function evaluateOwnerRecovery(input, options = {}) {
 
   const admin = input.adminSession && typeof input.adminSession === "object" && !Array.isArray(input.adminSession)
     ? input.adminSession : {};
+  if (hasUnexpectedFields(admin, ["authenticated", "role", "projectId", "branchId", "emailVerified", "banned", "sameOrigin", "userId", "checkedAt"])) {
+    add("recovery_case_has_unexpected_fields");
+  }
   if (admin.authenticated !== true || admin.role !== "admin"
       || admin.projectId !== RECOVERY_SCOPE.projectId
       || admin.branchId !== RECOVERY_SCOPE.branchId
@@ -110,6 +142,9 @@ function evaluateOwnerRecovery(input, options = {}) {
 
   const approval = input.approval && typeof input.approval === "object" && !Array.isArray(input.approval)
     ? input.approval : {};
+  if (hasUnexpectedFields(approval, ["caseReference", "requestedBy", "requestedAt", "approvedBy", "approvedAt", "deliveryChannel"])) {
+    add("recovery_case_has_unexpected_fields");
+  }
   const caseReference = typeof approval.caseReference === "string" ? approval.caseReference.trim() : "";
   if (!CASE_REFERENCE.test(caseReference)) add("recovery_case_reference_invalid");
   const requester = normalizeIdentity(approval.requestedBy);
@@ -135,6 +170,9 @@ function evaluateOwnerRecovery(input, options = {}) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
       add("evidence_record_invalid");
       continue;
+    }
+    if (hasUnexpectedFields(item, ["type", "reference", "sha256", "caseReference", "observedAt", "verifiedAt", "verifiedBy"])) {
+      add("recovery_case_has_unexpected_fields");
     }
     const type = typeof item.type === "string" ? item.type.trim() : "";
     if (!REQUIRED_EVIDENCE.includes(type)) {
