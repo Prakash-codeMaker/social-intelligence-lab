@@ -464,3 +464,66 @@ test("requires an authorization review timestamp for a source connection marked 
   assert.equal(profile.source_connection_summary.record_linkage.records_linked_to_invalid_permission_attestation, 1);
   assert.equal(profile.review_required, true);
 });
+
+
+test("requires a permission review date and non-empty structured permitted uses for authorized source connections", () => {
+  const row = { ...completeRow, source_connection_id: "source-authorized" };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    sourceConnections: [{
+      source_connection_id: "source-authorized",
+      connection_status: "connected",
+      permission_status: "authorized",
+      permitted_uses: [],
+      permission_reviewed_at: null
+    }],
+    metricDefinitions
+  });
+  assert.equal(profile.source_connection_summary.complete, false);
+  assert.equal(profile.source_connection_summary.record_linkage.records_linked_to_invalid_permission_attestation, 1);
+  assert.equal(profile.review_required, true);
+});
+
+test("flags a record's declared uses when they exceed the linked source connection's declared use labels", () => {
+  const row = {
+    ...completeRow,
+    source_connection_id: "source-narrow",
+    permitted_uses: ["workspace_analysis", "client_report_review"]
+  };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    sourceConnections: [{
+      source_connection_id: "source-narrow",
+      connection_status: "connected",
+      permission_status: "authorized",
+      permitted_uses: ["workspace_analysis"],
+      permission_reviewed_at: "2026-01-15T10:00:00.000Z"
+    }],
+    metricDefinitions
+  });
+  assert.equal(profile.source_connection_summary.record_linkage.records_with_use_scope_exceeding_source_connection, 1);
+  assert.equal(profile.quality_signals.records_with_use_scope_exceeding_source_connection, 1);
+  assert.equal(profile.review_required, true);
+  assert.equal(profile.independent_source_verification, "not_performed");
+});
+
+test("unknown source connection lifecycle states are not silently accepted", () => {
+  const row = { ...completeRow, source_connection_id: "source-unknown-state" };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    sourceConnections: [{
+      source_connection_id: "source-unknown-state",
+      connection_status: "future_connection_state",
+      permission_status: "authorized",
+      permitted_uses: ["workspace_analysis"],
+      permission_reviewed_at: "2026-01-15T10:00:00.000Z"
+    }],
+    metricDefinitions
+  });
+  assert.equal(profile.source_connection_summary.connection_statuses.unknown, 1);
+  assert.equal(profile.source_connection_summary.record_linkage.records_linked_to_unknown_connection_status, 1);
+  assert.equal(profile.review_required, true);
+});
