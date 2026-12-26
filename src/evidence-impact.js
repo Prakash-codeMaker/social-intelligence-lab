@@ -534,8 +534,10 @@ export function buildFindingEvidenceDetail({
   const seriesKeys = new Set([...supportingSeries.values()].map(node => asText(node.series_key)));
   const matchingRows = rows.filter(row => {
     if (!row || typeof row !== "object") return false;
-    if (row.org_id && asText(row.org_id) !== asText(tenantContext.orgId || tenantContext.org_id)) return false;
-    if (row.workspace_id && asText(row.workspace_id) !== asText(tenantContext.workspaceId || tenantContext.workspace_id)) return false;
+    const tenantOrg = asText(tenantContext.orgId || tenantContext.org_id);
+    const tenantWorkspace = asText(tenantContext.workspaceId || tenantContext.workspace_id);
+    if (tenantOrg && row.org_id && asText(row.org_id) !== tenantOrg) return false;
+    if (tenantWorkspace && row.workspace_id && asText(row.workspace_id) !== tenantWorkspace) return false;
     if (datasetId && row.dataset_id && asText(row.dataset_id) !== datasetId) return false;
     return seriesKeys.has(evidenceSeriesKey(row));
   }).sort((a, b) =>
