@@ -151,14 +151,14 @@ test("maps Evidence Diff fields to relevant Evidence Graph stages", () => {
 test("dimension diffs preserve exact current values for deterministic graph navigation", () => {
   const previous = {
     version_number: 1,
-    evidence_summary: summary([base]).evidence_summary
+    evidence_summary: summary([base])
   };
   const current = {
     version_number: 2,
     evidence_summary: summary([
       base,
       { ...base, platform: "TikTok", metric_key: "video_views" }
-    ]).evidence_summary
+    ])
   };
   const diff = buildEvidenceVersionDiff(previous, current);
   const platformChange = diff.changes.find(change => change.key === "platforms");
