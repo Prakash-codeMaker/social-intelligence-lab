@@ -1,0 +1,186 @@
+# SIL legacy staging owner recovery
+
+Updated: 2026-12-26
+
+## Purpose and safety boundary
+
+This runbook restores access to the **existing** Neon Auth user that owns the preserved SIL staging fixture. It does not create a replacement owner, transfer ownership, impersonate the old account, edit membership rows, or weaken the dataset-deletion trigger.
+
+The supported recovery mechanism is Managed Better Auth's Admin plugin:
+- An authenticated project Auth administrator can call `admin.setUserPassword({ userId, newPassword })`.
+- The administrator can immediately invalidate existing sessions with `admin.revokeUserSessions({ userId })`.
+- After an independently approved reset, the owner signs in normally as the same existing account. The resulting JWT subject must remain the original `sil.organizations.owner_subject` and `sil.workspace_members.user_subject`.
+
+Neon documents the Admin plugin methods and its requirements here:
+- [Managed Better Auth Admin plugin](https://neon.com/docs/auth/guides/plugins/admin)
+- [Neon admin dashboard example](https://neon.com/guides/admin-dashboard-neon-auth)
+
+Admin plugin operations require an authenticated session with HTTP-only cookies on the same site as the Managed Better Auth API. A database-owner SQL session, a Neon API key, or an Auth JWT alone is not a substitute for that admin browser session.
+
+## Verified legacy fixture
+
+Read-only verification on 2026-12-26 confirmed the following on the isolated staging branch:
+
+| Field | Verified value |
+| --- | --- |
+| Neon project | `curly-cherry-67942393` |
+| Neon branch | `br-still-waterfall-biv3fw02` (`sil-data-engine-v1`) |
+| Database | `social_intelligence` |
+| Organization | `8ff227d1-a386-49eb-af06-96d0061c4899` |
+| Workspace | `4d8456cc-bafa-4fb9-9f6f-1a50b77782ff` |
+| Client | `face047a-14e9-4b04-915b-70eab9a4bffa` |
+| Dataset | `4e31b3bf-8113-4ae6-9e5a-66af4dfe2bfa` |
+| Original owner / Auth subject | `00afd044-d5b0-496e-91eb-c1cd84f6a150` |
+| Workspace admins | Exactly one; the original subject above |
+| Auth account | `emailVerified=true`, `banned=false`, role `user` |
+| Dataset evidence | `data_scope=synthetic_demo_only` |
+| Synthetic marker | `SYNTHETIC-DEMO-NOT-REAL-51900520835` |
+| Raw content retention | `false` |
+| Import storage key | `NULL` |
+| Latest deletion-state audit event | None |
+
+The Auth subject, organization owner subject, and only workspace-admin subject match. No legitimate `data.deletion.requested` event exists, so the database guard correctly refuses operator deletion at present.
+
+The staging branch currently has **zero Neon Auth users with role `admin`**. The old Auth user is still role `user`; no recovery administrator has been provisioned. This is the current operational blocker.
+
+## Why the disposable inbox is not recoverable
+
+The original CI identity used a TempMailKey API inbox that was manually deleted. TempMailKey states that the inbox key is stored only as a one-way hash, a lost key cannot be recovered, and a manually deleted inbox cannot be reopened. It also states that API-created inboxes cannot be reopened after expiry. See the [TempMailKey developer documentation](https://tempmailkey.com/developers) and [official explanation of deleted inboxes](https://tempmailkey.com/blog/what-happens-when-temporary-email-expires).
+
+Do not try to recreate the same address, recover a key from Neon, or use the mailbox address alone as proof of ownership.
+
+## Recovery prerequisites
+
+1. **Provision a dedicated, permanent, verified recovery-admin account.** Use a mailbox controlled by the authorized SIL staging operator, not a disposable inbox or customer account.
+2. In the Neon Console for this project/branch, open **Auth → Users** and use the user menu to select **Make admin** for that dedicated recovery-admin account. Neon documents that the first Admin role must be assigned through the Console.
+3. Sign in to the protected same-origin internal admin surface with that account and verify the authenticated session has the `admin` role. Do not use impersonation.
+4. Open a recovery case with a unique case reference and a distinct requester and second approver. The second approver must review all three evidence classes:
+   - GitHub Actions run/artifact proving the CI identity was created for the synthetic acceptance fixture.
+   - A fresh read-only staging database read-back proving exact organization, workspace, client, dataset, Auth subject and sole workspace-admin linkage.
+   - Neon Console confirmation that the recovery-admin account is a separate, authenticated Auth administrator on this staging branch.
+5. Agree on a secure out-of-band channel controlled by the authorized recipient for the temporary password. The password must never appear in Git, a PR, an issue, a CI artifact, a log, or this recovery case file.
+
+The dedicated admin identity is an Auth administration role, not a SIL workspace membership. Do not add it to the legacy workspace or change the original owner's role.
+
+## Fail-closed preflight
+
+Create a **private local** JSON case file. Do not commit it. The file contains IDs and evidence references only; it must not contain a password, OTP, Auth token, cookie, or inbox key.
+
+The expected structure is:
+
+```json
+{
+  "environment": "staging",
+  "scope": {
+    "projectId": "curly-cherry-67942393",
+    "branchId": "br-still-waterfall-biv3fw02",
+    "databaseName": "social_intelligence",
+    "orgId": "8ff227d1-a386-49eb-af06-96d0061c4899",
+    "workspaceId": "4d8456cc-bafa-4fb9-9f6f-1a50b77782ff",
+    "clientId": "face047a-14e9-4b04-915b-70eab9a4bffa",
+    "datasetId": "4e31b3bf-8113-4ae6-9e5a-66af4dfe2bfa",
+    "ownerSubject": "00afd044-d5b0-496e-91eb-c1cd84f6a150"
+  },
+  "tenant": {
+    "authUserId": "00afd044-d5b0-496e-91eb-c1cd84f6a150",
+    "organizationOwnerSubject": "00afd044-d5b0-496e-91eb-c1cd84f6a150",
+    "emailVerified": true,
+    "banned": false,
+    "authRole": "user",
+    "workspaceAdminSubjects": ["00afd044-d5b0-496e-91eb-c1cd84f6a150"],
+    "datasetId": "4e31b3bf-8113-4ae6-9e5a-66af4dfe2bfa",
+    "dataScope": "synthetic_demo_only",
+    "sourceReference": "SYNTHETIC-DEMO-NOT-REAL-51900520835",
+    "rawContentRetained": false,
+    "storageKey": null,
+    "externalCopiesPresent": false,
+    "latestDeletionAction": null
+  },
+  "adminSession": {
+    "authenticated": true,
+    "role": "admin",
+    "userId": "[separate Neon Auth admin user ID]"
+  },
+  "approval": {
+    "caseReference": "[recovery case reference]",
+    "requestedBy": "[requester identity]",
+    "approvedBy": "[different approver identity]",
+    "deliveryChannel": "verified_secure_out_of_band"
+  },
+  "evidence": [
+    {
+      "type": "github_actions_manifest",
+      "reference": "[run and artifact reference]",
+      "verifiedBy": "[second approver identity]"
+    },
+    {
+      "type": "staging_database_readback",
+      "reference": "[read-only query evidence reference]",
+      "verifiedBy": "[second approver identity]"
+    },
+    {
+      "type": "neon_console_admin_attestation",
+      "reference": "[Console review reference]",
+      "verifiedBy": "[second approver identity]"
+    }
+  ]
+}
+```
+
+Run:
+
+```bash
+node scripts/sil-owner-recovery-preflight.cjs /secure/path/sil-owner-recovery-case.json
+node --test scripts/sil-owner-recovery-preflight.test.cjs
+```
+
+The preflight only emits `eligible`, blocker codes and the approved action plan. It does not call Neon, change credentials, grant roles, or mutate the database. It is deliberately pinned to the exact staging scope above; a production or other-branch target is rejected.
+
+## Admin-assisted credential recovery
+
+Only after the preflight passes and the second approver has signed off:
+
+1. In the same-origin protected admin application, use the documented SDK Admin API to locate the exact Auth user by both its user ID and email. Do not select by email alone.
+2. Generate a high-entropy temporary password locally in memory. Do not write it to a file, terminal transcript, telemetry, CI output or ticket.
+3. Call the supported methods in sequence:
+
+```ts
+await authClient.admin.setUserPassword({
+  userId: originalOwnerAuthUserId,
+  newPassword: temporaryPassword,
+});
+
+await authClient.admin.revokeUserSessions({
+  userId: originalOwnerAuthUserId,
+});
+```
+
+4. Deliver the temporary password only through the verified secure out-of-band channel recorded in the case. Do not send it to the deleted TempMailKey inbox.
+5. The owner signs in normally using the **existing email address** and the temporary password. Do not call `admin.impersonateUser`; do not create a replacement Auth user; do not update the organization's `owner_subject`.
+6. Immediately verify the fresh Neon-issued JWT signature and subject, then call `rpc/current_user_id`. Both values must equal the original owner subject `00afd044-d5b0-496e-91eb-c1cd84f6a150`.
+7. Only the signed-in original workspace administrator may submit `data.deletion.requested` through the existing application workflow. The existing trigger continues to require `actor_subject = sil.current_user_id()` and workspace-admin membership.
+8. Once the pending request is durably read back, the isolated database operator may follow the existing guarded deletion workflow documented in [SIL Neon acceptance](../../SIL_NEON_AUTHENTICATED_API_ACCEPTANCE.md). Re-check that the exact request is still pending before deleting records/import metadata/dataset and recording `data.deletion.completed`.
+9. Delete the test Auth identity through Neon Auth management only after data cleanup is fully verified. Record a sanitized recovery receipt referencing the case; never include the temporary password or any Auth credential.
+
+If a step fails, stop and preserve the account and tenant. Do not substitute another actor or bypass the trigger.
+
+## Explicitly prohibited
+
+- No `admin.impersonateUser` for this recovery.
+- No direct Auth-table edits, owner-subject changes, membership inserts, or role escalation through SQL.
+- No direct dataset, record or import deletion before a valid pending request.
+- No trigger disablement, RLS weakening, broad `DELETE` grants, or privileged RPC that bypasses the guard.
+- No credential, email, OTP, token or cookie in GitHub, logs, artifacts or chat.
+- No production or default-branch operations.
+
+## Prevention for new tenants
+
+- Never use disposable email addresses for durable workspace owners or administrators.
+- Require at least two independently controlled, verified workspace administrators for every durable customer workspace.
+- Keep a separate permanent Neon Auth project-admin account for support; do not reuse a customer workspace identity.
+- Test a real password-reset/recovery procedure before a tenant becomes data-bearing.
+- Retain a sanitized ownership and recovery record that can be reconciled to the Auth subject, organization and workspace.
+
+## Current status
+
+**Prepared but not executed.** The recovery code and runbook are in the repository, but the branch currently has no Neon Auth `admin` user. A project operator must provision and verify the separate permanent recovery-admin account in the Neon Console and complete the two-person case approval before the credential reset is authorized.
