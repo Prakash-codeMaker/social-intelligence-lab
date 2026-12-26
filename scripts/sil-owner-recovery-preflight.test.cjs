@@ -21,7 +21,16 @@ function validCase() {
   const caseReference = "SIL-RECOVERY-CASE-001";
   return {
     environment: "staging",
-    scope: { ...RECOVERY_SCOPE },
+    scope: {
+      projectId: RECOVERY_SCOPE.projectId,
+      branchId: RECOVERY_SCOPE.branchId,
+      databaseName: RECOVERY_SCOPE.databaseName,
+      orgId: RECOVERY_SCOPE.orgId,
+      workspaceId: RECOVERY_SCOPE.workspaceId,
+      clientId: RECOVERY_SCOPE.clientId,
+      datasetId: RECOVERY_SCOPE.datasetId,
+      ownerSubject: RECOVERY_SCOPE.ownerSubject
+    },
     tenant: {
       authUserId: RECOVERY_SCOPE.ownerSubject,
       organizationOwnerSubject: RECOVERY_SCOPE.ownerSubject,
@@ -207,5 +216,18 @@ test("rejects customer-data evidence with raw content or external copies", () =>
 test("never accepts secrets or credentials in the recovery case file", () => {
   const input = validCase();
   input.temporaryPassword = "should-never-be-in-this-file";
+  assert.ok(evaluate(input).blockers.includes("recovery_case_contains_secret_material"));
+});
+
+
+test("rejects unexpected fields instead of silently ignoring unreviewed case data", () => {
+  const input = validCase();
+  input.operatorNotes = "unreviewed extra field";
+  assert.ok(evaluate(input).blockers.includes("recovery_case_has_unexpected_fields"));
+});
+
+test("rejects credential-shaped values even when placed in an evidence reference", () => {
+  const input = validCase();
+  input.evidence[0].reference = "https://example.invalid/export?access_token=super-secret-value";
   assert.ok(evaluate(input).blockers.includes("recovery_case_contains_secret_material"));
 });
