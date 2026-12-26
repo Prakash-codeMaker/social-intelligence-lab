@@ -16,7 +16,7 @@ This is the no-browser, no-secret alternative to the local Playwright acceptance
    - Create and read back a report brief.
    - Prove user B cannot read user A's organization, client or dataset.
    - Prove user B's cross-tenant insert is denied and leaves no row.
-6. Deletes both synthetic organizations after the test; database cascades remove the workspace, client, dataset, import, observation, report and linked audit rows. It also deletes the temporary Mail.tm mailboxes.
+6. Deletes both synthetic organizations after the test through a narrowly scoped staging-only cleanup RPC; database cascades remove workspace, client, dataset, import, observation, report and linked audit rows. It also deletes the temporary OTP mailboxes.
 
 ## Why this is a different path
 
@@ -35,6 +35,10 @@ If both disposable inbox APIs rate-limit or block creation, or Neon shared SMTP 
 The workflow uploads a seven-day sanitized artifact at test-results/sil-neon-authenticated-api-acceptance.json. It records test outcomes, elapsed time, and Neon Auth user subjects so the operator can remove the two ephemeral Neon Auth accounts with the connected Neon user-management action after the run. It does not contain mailbox addresses, passwords, mailbox tokens, OTPs, JWTs, session cookies or customer data.
 
 The CI job deletes the two synthetic organizations in a finally cleanup path and deletes both temporary mailbox accounts. If cleanup fails, the job prints a non-secret warning. Neon Auth user rows are intentionally not removed by SQL or by an unauthenticated endpoint; use the Neon staging user-management action with the two recorded subject IDs after the workflow completes.
+
+## One-time staging setup
+
+Apply [scripts/sql/sil-staging-ci-cleanup.sql](./scripts/sql/sil-staging-ci-cleanup.sql) to the isolated `sil-data-engine-v1` staging branch only. It creates the restricted cleanup function needed by the CI runner. Do not install this helper in production; it is a CI fixture cleanup utility, not an application API.
 
 ## Staging scope
 
