@@ -99,7 +99,7 @@ test("customer_upload fallback does not count as an explicitly disclosed collect
   assert.equal(profile.review_required, true);
 });
 
-test("reconciles completed, queued, failed, unknown and orphaned import references", () => {
+test("reconciles completed, in-progress, cancelled, failed, unknown and orphaned import references", () => {
   const statuses = [
     { import_id: "complete", import_status: "completed" },
     { import_id: "queued", import_status: "queued" },
@@ -123,7 +123,6 @@ test("reconciles completed, queued, failed, unknown and orphaned import referenc
   const profile = buildDatasetEvidenceProfile({ rows, importBatches: statuses, metricDefinitions });
 
   assert.equal(profile.import_reconciliation.statuses.completed, 1);
-  assert.equal(profile.import_reconciliation.statuses.pending, 1);
   assert.equal(profile.import_reconciliation.statuses.pending, 3);
   assert.equal(profile.import_reconciliation.statuses.failed, 1);
   assert.equal(profile.import_reconciliation.statuses.cancelled, 1);
