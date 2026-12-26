@@ -589,7 +589,8 @@ async function main() {
       elapsed_seconds: Math.round((Date.now() - startedAt) / 1000),
       results,
       test_auth_subjects: ids.subjects,
-      test_tenants: [ids.aOrgId, ids.bOrgId],\n      test_datasets: [{ org_id: ids.aOrgId, workspace_id: ids.aWorkspaceId, dataset_id: ids.aDatasetId }],
+      test_tenants: [ids.aOrgId, ids.bOrgId],
+      test_datasets: [{ org_id: ids.aOrgId, workspace_id: ids.aWorkspaceId, dataset_id: ids.aDatasetId }],
       cleanup: "operator cleanup required: use the explicit test_tenants IDs with the staging dataset-deletion workflow, then delete test_auth_subjects from Neon Auth"
     };
     fs.mkdirSync(path.join(process.cwd(), "test-results"), { recursive: true });
