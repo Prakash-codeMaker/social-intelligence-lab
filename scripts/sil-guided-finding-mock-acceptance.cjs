@@ -387,7 +387,7 @@ async function main() {
     let historyFindingPanel = page.locator("#sil-finding-investigation");
     await historyFindingPanel.waitFor({ state: "visible", timeout: 15000 });
     assert.match(await historyFindingPanel.innerText(), /EXACT SERIES MATCH/);
-    assert.match(await historyFindingPanel.locator(".ag-ei-summary").innerText(), /LOADED OBSERVATIONS\\s+2/i);
+    assert.match(await historyFindingPanel.locator(".ag-ei-summary").innerText(), /LOADED OBSERVATIONS\s+2/i);
     assert.equal((await historyFindingPanel.innerText()).includes("synthetic.invalid"), false);
 
     // Return to Reports and exercise the existing report-level review workflow.
@@ -556,7 +556,7 @@ async function main() {
     const historyPanel = page.locator("#reportHistoryPanel");
     await historyPanel.getByText("2 recorded versions").waitFor({ state: "visible", timeout: 15000 });
     await historyPanel.getByText("CHANGES DETECTED").waitFor({ state: "visible", timeout: 15000 });
-    assert.match(await historyPanel.innerText(), /v1[\\s\\S]*v2|v2[\\s\\S]*v1/i,
+    assert.match(await historyPanel.innerText(), /v1[\s\S]*v2|v2[\s\S]*v1/i,
       "The history table must render both synthetic version receipts.");
     const evidenceDiff = historyPanel.locator('[aria-label="Evidence difference between report versions"]');
     await evidenceDiff.waitFor({ state: "visible" });
@@ -589,7 +589,7 @@ async function main() {
     historyFindingPanel = page.locator("#sil-finding-investigation");
     await historyFindingPanel.waitFor({ state: "visible", timeout: 15000 });
     assert.match(await historyFindingPanel.innerText(), /EXACT SERIES MATCH/);
-    assert.match(await historyFindingPanel.locator(".ag-ei-summary").innerText(), /LOADED OBSERVATIONS\\s+2/i);
+    assert.match(await historyFindingPanel.locator(".ag-ei-summary").innerText(), /LOADED OBSERVATIONS\s+2/i);
     assert.equal((await historyFindingPanel.innerText()).includes("synthetic.invalid"), false,
       "Historical inspection must not expose raw source URLs.");
 
