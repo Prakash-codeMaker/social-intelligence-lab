@@ -83,7 +83,10 @@ function canDeleteMailboxForUser(userSubject, tenants) {
   }
   const owned = tenants.filter(tenant => tenant && tenant.user
     && tenant.user.subject === userSubject);
-  return owned.every(tenant => !tenant.datasetId || tenant.deletionRequestRecorded === true);
+  return owned.every(tenant =>
+    tenant.organizationDeleted === true
+    || (Boolean(tenant.datasetId) && tenant.deletionRequestRecorded === true)
+  );
 }
 
 module.exports = {
