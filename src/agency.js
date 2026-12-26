@@ -444,8 +444,45 @@ function renderDatasetEvidenceProfile(profile) {
   const imports=profile.import_reconciliation;
   const recordLinks=imports.records;
   const signals=profile.quality_signals;
+  const remediation=profile.remediation_plan;
+  const priorityLabel={P0:"P0 · Resolve before use",P1:"P1 · Reconcile integrity",P2:"P2 · Improve metadata"};
+  const remediationHtml=remediation.items.length
+    ?'<div class="ag-detail-block"><div class="ag-detail-block-head"><div><h4>Prioritized analyst action plan</h4><small>'+remediation.total_actions+' actions · '+remediation.priority_counts.P0+' P0 · '+remediation.priority_counts.P1+' P1 · '+remediation.priority_counts.P2+' P2</small></div><span class="ag-pill warn">ACTION REQUIRED</span></div>'
+      +'<ol class="ag-remediation-list">'+remediation.items.map(item=>
+        '<li class="ag-detail-block"><div class="ag-detail-block-head"><div><h5>'+esc(item.title)+'</h5><small>'+esc(item.suggested_owner)+'</small></div><span class="ag-pill warn">'+esc(priorityLabel[item.priority]||item.priority)+'</span></div>'
+        +'<p><b>Why this is flagged:</b> '+esc(item.why)+'</p>'
+        +'<p><b>Next action:</b> '+esc(item.next_step)+'</p>'
+        +'<p><b>Close when:</b> '+esc(item.close_when)+'</p>'
+        +'<small>'+item.flag_count.toLocaleString("en-IN")+' flag counts · '+esc(Object.entries(item.flag_counts).map(([key,count])=>key.replace(/_/g," ")+": "+count).join(" · "))+'</small></li>'
+      ).join("")+'</ol>'
+      +'<p class="ag-help">'+esc(remediation.interpretation_boundary)+'</p></div>'
+    :'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Prioritized analyst action plan</h4><small>No configured actions</small></div><p class="ag-help">No configured remediation flags were found. This is not independent source verification, legal clearance, or analyst approval.</p></div>';
+  const scanWindow=profile.assessment_window;
+  const scanWindowHtml=scanWindow
+    ?'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Assessment read window</h4><small>Best-effort · non-atomic</small></div>'
+      +'<dl class="ag-detail-facts"><div><dt>Started</dt><dd>'+esc(scanWindow.started_at)+'</dd></div>'
+      +'<div><dt>Completed</dt><dd>'+esc(scanWindow.completed_at)+'</dd></div>'
+      +'<div><dt>Elapsed</dt><dd>'+Math.round(scanWindow.duration_ms/1000).toLocaleString("en-IN")+' seconds</dd></div>'
+      +'<div><dt>Observations / imports / source connections</dt><dd>'+scanWindow.read_counts.records.toLocaleString("en-IN")+' / '+scanWindow.read_counts.import_batches.toLocaleString("en-IN")+' / '+scanWindow.read_counts.source_connections.toLocaleString("en-IN")+'</dd></div></dl>'
+      +'<p class="ag-help">This is a read-only scan across separate database requests, not an atomic point-in-time snapshot. Concurrent changes may fall within the scan window and may not be represented consistently. Re-run after active imports or edits have settled.</p></div>'
+    :'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Assessment read window</h4><small>Not recorded</small></div><p class="ag-help">This profile does not include read-window metadata; do not treat it as a point-in-time snapshot.</p></div>';
   const signalItems=[
     ["Failed import batches",imports.statuses.failed],
+    ["Cancelled import batches",imports.statuses.cancelled],
+    ["Restricted-rights rows",signals.restricted_rights_rows],
+    ["Research-only rights rows",signals.research_only_rights_rows],
+    ["Expired-rights rows",signals.expired_rights_rows],
+    ["Unknown rights status",signals.unknown_rights_status_rows],
+    ["Missing rights status",signals.missing_rights_status_rows],
+    ["Missing permitted-use labels",signals.missing_permitted_use_rows],
+    ["Malformed permitted-use labels",signals.invalid_permitted_use_rows],
+    ["Records missing linked source connections",signals.records_missing_source_connection],
+    ["Records with non-authorized source permission",signals.records_linked_to_non_authorized_permission],
+    ["Records linked to revoked source connections",signals.records_linked_to_revoked_connection],
+    ["Records linked to source connection errors",signals.records_linked_to_error_connection],
+    ["Records with unknown source connection status",signals.records_linked_to_unknown_connection_status],
+    ["Records exceeding source permitted-use declarations",signals.records_with_use_scope_exceeding_source_connection],
+    ["Invalid source permission attestations",signals.records_linked_to_invalid_permission_attestation],
     ["Synthetic demonstration rows",signals.synthetic_demo_rows],
     ["Raw-content-retained rows",signals.raw_content_retained_rows],
     ["Invalid sample sizes",signals.invalid_sample_size_rows],
@@ -459,8 +496,36 @@ function renderDatasetEvidenceProfile(profile) {
   const reviewHtml=signalItems.length
     ?'<ul>'+signalItems.map(([label,count])=>'<li><b>'+count.toLocaleString("en-IN")+'</b> '+esc(label.toLowerCase())+'</li>').join("")+'</ul>'
     :'<p class="ag-help">No configured anomaly flags were found in this profile. This is not an approval or verification result.</p>';
+  const rights=profile.rights_summary;
+  const rightsStatusRows=Object.entries(rights.status_counts)
+    .map(([status,count])=>'<div><dt>'+esc(status.replace(/_/g," "))+'</dt><dd>'+count.toLocaleString("en-IN")+'</dd></div>').join("");
+  const permittedUseRows=rights.permitted_use_labels.length
+    ?'<ul>'+rights.permitted_use_labels.map(item=>'<li><b>'+item.record_count.toLocaleString("en-IN")+'</b> '+esc(item.label)+'</li>').join("")+'</ul>'
+    :'<p class="ag-help">No structurally valid permitted-use labels were declared.</p>';
+  const rightsHtml='<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Rights &amp; permitted-use declarations</h4><small>Declared record metadata</small></div>'
+    +'<dl class="ag-detail-facts">'+rightsStatusRows+'</dl>'
+    +'<div class="ag-detail-facts"><div><dt>Missing rights status</dt><dd>'+rights.missing_rights_status_rows+'</dd></div><div><dt>Missing use labels</dt><dd>'+rights.missing_permitted_use_rows+'</dd></div><div><dt>Malformed use labels</dt><dd>'+rights.invalid_permitted_use_rows+'</dd></div></div>'
+    +'<div class="ag-detail-block-head"><h4>Declared permitted uses</h4></div>'+permittedUseRows
+    +'<p class="ag-help">These are customer/source declarations. SIL checks label structure, not the legal meaning, authenticity, or applicability of the permission.</p></div>';
+  const sources=profile.source_connection_summary;
+  const sourceRecords=sources.record_linkage;
+  const connectionStatusRows=Object.entries(sources.connection_statuses)
+    .map(([status,count])=>'<div><dt>'+esc(status.replace(/_/g," "))+'</dt><dd>'+count.toLocaleString("en-IN")+'</dd></div>').join("");
+  const sourcePermissionRows=Object.entries(sources.permission_statuses)
+    .map(([status,count])=>'<div><dt>'+esc(status.replace(/_/g," "))+'</dt><dd>'+count.toLocaleString("en-IN")+'</dd></div>').join("");
+  const sourceHtml='<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Linked source-connection review</h4><small>'+(sources.complete?"References reconciled":"Review required")+'</small></div>'
+    +'<div class="ag-detail-grid"><div><h5>Connection status</h5><dl class="ag-detail-facts">'+connectionStatusRows+'</dl></div>'
+    +'<div><h5>Permission status</h5><dl class="ag-detail-facts">'+sourcePermissionRows+'</dl></div></div>'
+    +'<dl class="ag-detail-facts"><div><dt>Observation links</dt><dd>'+sourceRecords.records_with_source_connection+'</dd></div>'
+    +'<div><dt>Missing connection records</dt><dd>'+sourceRecords.records_missing_source_connection+'</dd></div>'
+    +'<div><dt>Non-authorized permission links</dt><dd>'+sourceRecords.records_linked_to_non_authorized_permission+'</dd></div>'
+    +'<div><dt>Revoked / errored connections</dt><dd>'+sourceRecords.records_linked_to_revoked_connection+' / '+sourceRecords.records_linked_to_error_connection+'</dd></div>'
+    +'<div><dt>Invalid authorization review timestamp</dt><dd>'+sourceRecords.records_linked_to_invalid_permission_attestation+'</dd></div></dl>'
+    +'<p class="ag-help">Only status, permission labels and review timestamps are read. Credentials and secret references are excluded. An “authorized” status is an internal declaration, not independent verification of provider terms or legal rights.</p></div>';
   return '<div class="ag-detail-block ag-dataset-evidence-profile">'
     +'<div class="ag-detail-block-head"><div><h4>Dataset evidence profile</h4><small>Complete dataset scan · '+profile.records_assessed.toLocaleString("en-IN")+' observations</small></div><span class="ag-pill '+(profile.review_required?"warn":"")+'">'+status+'</span></div>'
+    +scanWindowHtml
+    +remediationHtml
     +'<div class="ag-detail-stats"><div><small>METADATA COVERAGE SCORE</small><b>'+profile.metadata_coverage_score+'/100</b></div>'
     +'<div><small>FULLY DESCRIBED RECORDS</small><b>'+profile.fully_described_records.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'
     +'<div><small>RECORDS FROM COMPLETED IMPORTS</small><b>'+recordLinks.linked_to_completed.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'
@@ -469,14 +534,18 @@ function renderDatasetEvidenceProfile(profile) {
     +'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Evidence dimension</th><th>Records covered</th><th>Coverage</th><th>Gaps</th></tr></thead><tbody>'+coverageRows+'</tbody></table></div>'
     +'<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Import reconciliation</h4><small>'+(imports.reconciled?"Links reconciled":"Needs reconciliation")+'</small></div>'
     +'<dl class="ag-detail-facts"><div><dt>Import batches</dt><dd>'+imports.import_batch_count+'</dd></div>'
-    +'<div><dt>Completed / pending / failed / unknown</dt><dd>'+imports.statuses.completed+' / '+imports.statuses.pending+' / '+imports.statuses.failed+' / '+imports.statuses.unknown+'</dd></div>'
+    +'<div><dt>Completed / pending / failed / cancelled / unknown</dt><dd>'+imports.statuses.completed+' / '+imports.statuses.pending+' / '+imports.statuses.failed+' / '+imports.statuses.cancelled+' / '+imports.statuses.unknown+'</dd></div>'
     +'<div><dt>Linked to pending imports</dt><dd>'+recordLinks.linked_to_pending+'</dd></div>'
     +'<div><dt>Linked to failed imports</dt><dd>'+recordLinks.linked_to_failed+'</dd></div>'
+    +'<div><dt>Linked to cancelled imports</dt><dd>'+recordLinks.linked_to_cancelled+'</dd></div>'
     +'<div><dt>Linked to unknown imports</dt><dd>'+recordLinks.linked_to_unknown+'</dd></div>'
     +'<div><dt>Missing import ID / missing batch</dt><dd>'+recordLinks.missing_import_id+' / '+recordLinks.missing_import_batch+'</dd></div>'
+    +'<div><dt>Missing / duplicate registry IDs</dt><dd>'+imports.registry_integrity.missing_import_id_batches+' / '+imports.registry_integrity.duplicate_import_id_groups+'</dd></div>'
     +'<div><dt>Unresolved import batches</dt><dd>'+imports.unresolved_batches.toLocaleString("en-IN")+'</dd></div>'
     +'<div><dt>Import registry</dt><dd>'+(imports.registry_complete?"Complete within scan limit":"Incomplete — assessment held")+'</dd></div></dl></div>'
     +'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Quality signals</h4><small>'+signalItems.length+' signal types</small></div>'+reviewHtml+'</div></div>'
+    +rightsHtml
+    +sourceHtml
     +'<p class="ag-help"><b>Independent source verification:</b> Not performed. Source references, collection methods, rights labels and permitted-use labels are declarations or links supplied to SIL; their presence does not prove source authenticity, accuracy, representativeness or legal permission. Review the underlying agreement before client sharing.</p>'
     +'</div>';
 }
@@ -489,6 +558,7 @@ async function openDatasetDetails(datasetId) {
   if(!panel||!target||!dataset)return;
   const sequence=++datasetEvidenceSequence;
   const context=captureWorkspaceContext();
+  const assessmentStartedAt=new Date().toISOString();
   target.innerHTML='<div class="ag-detail-block-head"><h4>Dataset evidence profile</h4><small>Loading all records and import history…</small></div>';
   try {
     const rows=await loadAllDatasetRows({
@@ -520,9 +590,27 @@ async function openDatasetDetails(datasetId) {
       if(boundary.length)throw new Error("This dataset has more than 5,000 import batches. Its evidence profile is held rather than reporting partial import history.");
       registryComplete=true;
     }
+    const sourceIds=Array.from(new Set(rows.map(row=>String(row.source_connection_id||"").trim()).filter(Boolean)));
+    if(sourceIds.length>5000) {
+      throw new Error("This dataset references more than 5,000 source connections. Its evidence profile is held rather than reporting a partial permission review.");
+    }
+    const sourceConnections=[];
+    for(let offset=0;offset<sourceIds.length;offset+=500) {
+      assertWorkspaceContext(context);
+      const ids=sourceIds.slice(offset,offset+500);
+      const page=await query(neon.from("source_connections")
+        .select("source_connection_id,connection_status,permission_status,permitted_uses,permission_reviewed_at")
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+        .in("source_connection_id",ids)
+        .order("source_connection_id",{ascending:true}));
+      sourceConnections.push(...page);
+    }
     assertWorkspaceContext(context);
+    const assessmentCompletedAt=new Date().toISOString();
     const profile=buildDatasetEvidenceProfile({
-      rows,importBatches,metricDefinitions:state.metrics,registryComplete,assessedAt:new Date().toISOString()
+      rows,importBatches,sourceConnections,metricDefinitions:state.metrics,registryComplete,
+      assessmentWindow:{startedAt:assessmentStartedAt,completedAt:assessmentCompletedAt},
+      assessedAt:assessmentCompletedAt
     });
     if(sequence!==datasetEvidenceSequence||panel.hidden||panel.dataset.datasetId!==String(datasetId))return;
     target.innerHTML=renderDatasetEvidenceProfile(profile);
