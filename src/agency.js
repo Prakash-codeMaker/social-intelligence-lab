@@ -22,8 +22,8 @@ import {
   validateReportPeriod,
   runApprovedReportDelivery
 } from "./client-workflow.js";
-import { buildReportVersionEvidenceSummary, buildEvidenceVersionDiff } from "./evidence-diff.js";
-import { buildReportEvidenceGraph } from "./evidence-graph.js";
+import { buildReportVersionEvidenceSummary, buildEvidenceVersionDiff, evidenceGraphStagesForDiff } from "./evidence-diff.js";
+import { buildReportEvidenceGraph, findEvidenceGraphSeriesTargets } from "./evidence-graph.js";
 
 const AUTH_URL = "https://ep-old-waterfall-bilhkvhk.neonauth.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/auth";
 const DATA_API_URL = "https://ep-old-waterfall-bilhkvhk.apirest.c-5.ap-southeast-1.aws.neon.tech/social_intelligence/rest/v1";
@@ -2554,21 +2554,29 @@ async function persistReportVersion(report,passport,rows,truncated,context=captu
   passport.verification.history_chain_sha256=chainSha256;
   return passport;
 }
-function renderEvidenceDiffPanel(previousMetadata,currentMetadata) {
+function renderEvidenceDiffPanel(previousMetadata,currentMetadata,evidenceGraph=null) {
   const diff=buildEvidenceVersionDiff(previousMetadata,currentMetadata);
   if(!diff.available) {
-    return '<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Latest version compared with the previous version</small></div><span class="ag-pill muted">NOT AVAILABLE</span></div><p class="ag-help">'+esc(diff.reason)+'</p></section>';
+    return '<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Latest version compared with the previous version</small></div><span class="ag-pill muted">NOT AVAILABLE</span></div><p class="ag-help">'+esc(diff.reason)+'</p>' +
+      (evidenceGraph?'<p class="ag-help"><a class="ag-eg-jump" href="#sil-eg-graph">Open current Evidence Graph →</a> Historical field-level changes cannot be reconstructed, so no specific node is guessed.</p>':'') +
+      '</section>';
   }
-  const rows=diff.changes.map(change=>
-    '<tr><td><b>'+esc(change.label)+'</b><small>'+esc(change.detail||"")+'</small></td><td>'+esc(change.before)+'</td><td>'+esc(change.after)+'</td><td><span class="ag-pill '+(change.severity==="blocker"?"warn":change.severity==="review"?"muted":"")+'">'+esc(change.severity)+'</span></td></tr>'
-  ).join("");
+  const rows=diff.changes.map(change=>{
+    const stages=evidenceGraph?evidenceGraphStagesForDiff(change.key):[];
+    const targets=stages.map(stage=>'<a class="ag-eg-jump" href="#sil-eg-stage-'+esc(stage)+'">'+esc({
+      sources:"Source context",imports:"Import batches",observations:"Observation groups",
+      series:"Measurement series",findings:"Report findings",reviews:"Reviews and versions",
+      outcomes:"Actions and outcomes"
+    }[stage]||stage)+'</a>').join(" · ");
+    return '<tr><td><b>'+esc(change.label)+'</b><small>'+esc(change.detail||"")+'</small></td><td>'+esc(change.before)+'</td><td>'+esc(change.after)+'</td><td><span class="ag-pill '+(change.severity==="blocker"?"warn":change.severity==="review"?"muted":"")+'">'+esc(change.severity)+'</span></td><td>'+(targets||'<span class="ag-eg-no-target">No stage mapping</span>')+'</td></tr>';
+  }).join("");
   const status=diff.changed?"CHANGES DETECTED":"NO CHANGES";
   const intro=diff.changed
     ?"Review these differences before relying on the latest report. A changed manifest is evidence of changed normalized records, not proof that the new data is better."
     :"The stored evidence summary, record manifest and review binding are unchanged between these versions.";
   return '<section class="ag-section-card ag-evidence-diff-card" aria-label="Evidence difference between report versions"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>v'+esc(diff.previous_version)+' → v'+esc(diff.current_version)+' · latest vs previous</small></div><span class="ag-pill '+(diff.changed?"warn":"")+'">'+status+'</span></div><p class="ag-help">'+intro+'</p>'+
-    (rows?'<div class="ag-table-wrap"><table class="ag-table ag-evidence-diff-table"><thead><tr><th>What changed</th><th>Previous</th><th>Latest</th><th>Review</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="ag-evidence-diff-empty">No differences were found in the recorded summary fields.</div>')+
-    '<p class="ag-help ag-evidence-diff-foot">This comparison uses compact metadata saved with each report version. Older versions without that summary cannot be reconstructed. It does not verify source authenticity, legal permission, representativeness or causal impact.</p></section>';
+    (rows?'<div class="ag-table-wrap"><table class="ag-table ag-evidence-diff-table"><thead><tr><th>What changed</th><th>Previous</th><th>Latest</th><th>Review</th><th>Trace in Evidence Graph</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="ag-evidence-diff-empty">No differences were found in the recorded summary fields.</div>')+
+    (evidenceGraph?'<p class="ag-help ag-evidence-diff-foot"><a class="ag-eg-jump" href="#sil-eg-graph">Open current Evidence Graph →</a> Links target the current workspace snapshot. The graph will mark stale review/version bindings when historical snapshots differ.</p>':'<p class="ag-help ag-evidence-diff-foot">This comparison uses compact metadata saved with each report version. Older versions without that summary cannot be reconstructed. It does not verify source authenticity, legal permission, representativeness or causal impact.</p>')+'</section>';
 }
 async function viewReportHistory(reportId) {
   const context=captureWorkspaceContext();
@@ -2579,12 +2587,36 @@ async function viewReportHistory(reportId) {
   if(!report)throw new Error("Saved report not found.");
   panel.hidden=false;
   panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>Loading private audit records…</small></div>';
-  const events=await query(neon.from("audit_events").select("audit_event_id,metadata,occurred_at")
-    .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
-    .eq("target_type","saved_report").eq("target_id",reportId)
-    .eq("action","report.passport.generated")
-    .order("occurred_at",{ascending:false}).limit(100));
+  const dataset=state.datasets.find(item=>item.dataset_id===report.report_config?.dataset_id);
+  if(!dataset)throw new Error("The source dataset for this report is no longer available.");
+  await assertDatasetNotPendingDeletion(dataset,"inspect report version history",context);
+  const [records,reportAuditEvents]=await Promise.all([
+    fetchReportRows(dataset.dataset_id,10000,report.report_config),
+    query(neon.from("audit_events").select("audit_event_id,action,target_type,target_id,metadata,occurred_at,actor_subject")
+      .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId)
+      .eq("target_type","saved_report").eq("target_id",reportId)
+      .order("occurred_at",{ascending:false}).limit(100))
+  ]);
   assertWorkspaceContext(context);
+  const events=reportAuditEvents.filter(event=>event.action==="report.passport.generated");
+  const reviewEvents=reportAuditEvents.filter(event=>event.action==="report.analyst.reviewed");
+  const growthPlanEvents=reportAuditEvents.filter(event=>event.action==="report.growth.plan_saved");
+  const outcomeEvents=reportAuditEvents.filter(event=>event.action==="report.outcome.recorded");
+  const insights=buildReportInsights({
+    rows:records.rows,metricDefinitions:state.metrics,truncated:records.truncated,
+    expectedPeriodStart:report.report_config?.report_period_start||"",
+    expectedPeriodEnd:report.report_config?.report_period_end||""
+  });
+  const snapshotHash=await buildWorkflowSnapshotHash(report,dataset,records.rows,records.importDiagnostics);
+  assertWorkspaceContext(context);
+  const evidenceGraph=buildReportEvidenceGraph({
+    report,dataset,rows:records.rows,truncated:records.truncated,
+    importDiagnostics:records.importDiagnostics||{},importBatches:records.importBatches||[],
+    sourceConnections:state.sources||[],reviewEvents,versionEvents:events,
+    growthPlanEvents,outcomeEvents,movements:insights.movements,warnings:insights.warnings,
+    snapshotSha256:snapshotHash,tenantContext:context
+  });
+  const evidenceGraphHtml=renderEvidenceGraphHtml(evidenceGraph);
   if(!events.length){
     panel.innerHTML='<div class="ag-section-title"><h4>Version history · '+esc(report.report_name)+'</h4><small>No generated passports recorded yet</small></div><p class="ag-help">Generate the first report to start a version history. Earlier report downloads made before version tracking was enabled are not included.</p>';
     return;
@@ -2596,9 +2628,9 @@ async function viewReportHistory(reportId) {
     return '<tr><td><b>v'+esc(m.version_number??(events.length-index))+'</b>'+(index===0?' <span class="ag-pill">LATEST</span>':"")+'</td><td>'+esc(when)+'</td><td>'+esc(m.passport_id||"—")+'</td><td>'+esc(Number(m.record_count||0).toLocaleString("en-IN"))+(m.partial?' <span class="ag-pill warn">PARTIAL</span>':"")+'</td><td><code title="'+esc(manifest)+'">'+esc(manifest?manifest.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(review)+'">'+esc(review?review.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(reviewEvent)+'">'+esc(reviewEvent?reviewEvent.slice(0,18)+"…":"—")+'</code></td><td><code title="'+esc(previous)+'">'+esc(previous?previous.slice(0,18)+"…":"Initial version")+'</code></td><td><code title="'+esc(chain)+'">'+esc(chain?chain.slice(0,18)+"…":"—")+'</code></td></tr>';
   }).join("");
   const diffPanel=events.length>=2
-    ?renderEvidenceDiffPanel(events[1]?.metadata||{},events[0]?.metadata||{})
+    ?renderEvidenceDiffPanel(events[1]?.metadata||{},events[0]?.metadata||{},evidenceGraph)
     :'<section class="ag-section-card ag-evidence-diff-card"><div class="ag-section-title"><div><h4>Evidence Diff</h4><small>Compare two report versions</small></div><span class="ag-pill muted">WAITING FOR NEXT VERSION</span></div><p class="ag-help">The first report version is the baseline. Generate a later report version to see changed reporting windows, metric dimensions, import diagnostics, metadata coverage and review binding here.</p></section>';
-  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
+  panel.innerHTML='<div class="ag-section-title"><div><h4>Version history · '+esc(report.report_name)+'</h4><small>'+events.length+' recorded version'+(events.length===1?"":"s")+' · private to this workspace</small></div><button class="ag-button ag-button-quiet" data-action="close-report-history" type="button">Close</button></div>'+diffPanel+evidenceGraphHtml+'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Version</th><th>Generated</th><th>Passport</th><th>Records</th><th>Manifest digest</th><th>Review snapshot</th><th>Review event</th><th>Previous digest</th><th>Receipt digest</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="ag-help">Each successful generation appends a metadata-only event. The digest chain links recorded versions; it is not a digital signature and does not independently authenticate the underlying source data. Showing the latest 100 events at most.</p>';
 }
 
 async function createReport(form) {
@@ -2620,7 +2652,24 @@ function workflowNumber(value) {
   return Number(value).toLocaleString("en-IN",{maximumFractionDigits:2});
 }
 
-function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false) {
+
+function comparabilityGraphLinks(graph, entityName, dimensions, label, escapeHtml) {
+  if (!graph) return "";
+  const targets=findEvidenceGraphSeriesTargets(graph,{entityName,dimensions,limit:3});
+  if (!targets.length) {
+    return '<a class="ag-eg-jump" href="#sil-eg-stage-series">'+escapeHtml(label)+' · browse series stage</a>';
+  }
+  return targets.map((target,index)=>'<a class="ag-eg-jump" href="#'+escapeHtml(target.anchor)+'">'+
+    escapeHtml(label)+(targets.length>1?' '+(index+1):'')+'</a>').join(" · ");
+}
+function comparabilityDimensionTargets(dimension, side) {
+  const values=side==="primary"?dimension.primaryValues:dimension.comparatorValues;
+  const keyMap={platform:"platform",metric:"metric_key",unit:"metric_unit",data_scope:"data_scope",collection_method:"collection_method"};
+  if(keyMap[dimension.key])return {[keyMap[dimension.key]]:values||[]};
+  if(dimension.key==="reporting_period")return {reporting_period:values||[]};
+  return {};
+}
+function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false, evidenceGraph = null) {
   const h = typeof escapeHtml === "function" ? escapeHtml : value => String(value ?? "");
   const outerClass = reportMode ? "comparability-matrix" : "ag-section-card comparability-matrix";
   const headingTag = reportMode ? "h2" : "h4";
@@ -2642,22 +2691,37 @@ function renderComparabilityMatrixHtml(matrix, escapeHtml, reportMode = false) {
   }
 
   const pairsHtml = matrix.pairs.map(pair => {
-    const dimensionRows = pair.dimensions.map(dimension =>
-      '<tr><td><b>' + h(dimension.label) + '</b><small>' + h(dimension.basis) + '</small></td>' +
-      '<td>' + renderValues(dimension.primaryValues) +
-      (dimension.primaryMissingCount ? '<small>' + dimension.primaryMissingCount + ' missing</small>' : '') +
-      '</td><td>' + renderValues(dimension.comparatorValues) +
-      (dimension.comparatorMissingCount ? '<small>' + dimension.comparatorMissingCount + ' missing</small>' : '') +
-      '</td><td><span class="comparability-state state-' + h(dimension.status) + '">' +
-      stateLabel(dimension.status) + '</span></td></tr>'
-    ).join("");
-    const matchedRows = pair.matched_series.slice(0, 10).map(series =>
-      '<tr><td>' + h(series.platform) + '</td><td>' + h(series.metric_key) +
-      '</td><td>' + h(series.unit) + '</td><td>' + h(series.data_scope) +
-      '</td><td>' + h(series.collection_method) + '</td><td>' +
-      h(series.period_start) + ' → ' + h(series.period_end) + '</td><td>' +
-      h(series.primary_record_count) + ' / ' + h(series.comparator_record_count) + '</td></tr>'
-    ).join("");
+    const dimensionRows = pair.dimensions.map(dimension => {
+      const primaryTrace=comparabilityGraphLinks(evidenceGraph,matrix.primary_entity,
+        comparabilityDimensionTargets(dimension,"primary"),"Trace primary",h);
+      const comparatorTrace=comparabilityGraphLinks(evidenceGraph,pair.competitor,
+        comparabilityDimensionTargets(dimension,"comparator"),"Trace comparator",h);
+      return '<tr><td><b>' + h(dimension.label) + '</b><small>' + h(dimension.basis) + '</small></td>' +
+        '<td>' + renderValues(dimension.primaryValues) +
+        (dimension.primaryMissingCount ? '<small>' + dimension.primaryMissingCount + ' missing</small>' : '') +
+        (primaryTrace?'<small class="comparability-trace">'+primaryTrace+'</small>':'') +
+        '</td><td>' + renderValues(dimension.comparatorValues) +
+        (dimension.comparatorMissingCount ? '<small>' + dimension.comparatorMissingCount + ' missing</small>' : '') +
+        (comparatorTrace?'<small class="comparability-trace">'+comparatorTrace+'</small>':'') +
+        '</td><td><span class="comparability-state state-' + h(dimension.status) + '">' +
+        stateLabel(dimension.status) + '</span></td></tr>';
+    }).join("");
+    const matchedRows = pair.matched_series.slice(0, 10).map(series => {
+      const dimensions={
+        platform:series.platform,metric_key:series.metric_key,metric_unit:series.unit,
+        data_scope:series.data_scope,collection_method:series.collection_method,
+        reporting_period:String(series.period_start||"")+" → "+String(series.period_end||"")
+      };
+      const primaryTrace=comparabilityGraphLinks(evidenceGraph,matrix.primary_entity,dimensions,"Primary evidence",h);
+      const comparatorTrace=comparabilityGraphLinks(evidenceGraph,pair.competitor,dimensions,"Comparator evidence",h);
+      return '<tr><td>' + h(series.platform) + '</td><td>' + h(series.metric_key) +
+        '</td><td>' + h(series.unit) + '</td><td>' + h(series.data_scope) +
+        '</td><td>' + h(series.collection_method) + '</td><td>' +
+        h(series.period_start) + ' → ' + h(series.period_end) + '</td><td>' +
+        h(series.primary_record_count) + ' / ' + h(series.comparator_record_count) +
+        (primaryTrace||comparatorTrace?'<small class="comparability-trace">'+(primaryTrace||"")+(primaryTrace&&comparatorTrace?" · ":"")+(comparatorTrace||"")+'</small>':'')+
+        '</td></tr>';
+    }).join("");
     const matchedHtml = pair.matched_series.length
       ? '<div class="table-wrap comparability-matched"><h5>Exact-match series (' +
         pair.matched_series_count + ')</h5><table><thead><tr><th>Platform</th><th>Metric</th>' +
@@ -2709,13 +2773,13 @@ function renderEvidenceGraphHtml(graph) {
     unbound: "Unbound"
   }[status] || "Recorded");
   const stageDefinitions = [
-    { title: "Source context", description: "Workspace source-connection records and any missing connection links.", types: ["source_context", "missing_source", "aggregated_source_context"] },
-    { title: "Import batches", description: "Import-registry entries associated with included observations.", types: ["import_batch", "missing_import", "aggregated_import_batches"] },
-    { title: "Normalized observations", description: "Bounded groups of observations. Individual values and raw source references are not shown.", types: ["observation_group", "aggregated_observation_groups"] },
-    { title: "Measurement series", description: "Exact platform, entity, metric, unit, scope, method and period groupings.", types: ["metric_series", "aggregated_metric_series"] },
-    { title: "Report findings", description: "Descriptive movement findings and report-wide evidence quality gates.", types: ["report_finding", "quality_gate", "missing_finding_evidence"] },
-    { title: "Review and report versions", description: "Snapshot-bound analyst reviews, Evidence Passport receipts and missing bindings.", types: ["analyst_review", "report_version", "missing_review_binding"] },
-    { title: "Actions and outcomes", description: "Analyst-authored growth actions and client-reported outcomes, linked only by exact event IDs and snapshot hashes.", types: ["growth_action", "measured_outcome", "unlinked_outcome"] }
+    { key:"sources", title: "Source context", description: "Workspace source-connection records and any missing connection links.", types: ["source_context", "missing_source", "aggregated_source_context"] },
+    { key:"imports", title: "Import batches", description: "Import-registry entries associated with included observations.", types: ["import_batch", "missing_import", "aggregated_import_batches"] },
+    { key:"observations", title: "Normalized observations", description: "Bounded groups of observations. Individual values and raw source references are not shown.", types: ["observation_group", "aggregated_observation_groups"] },
+    { key:"series", title: "Measurement series", description: "Exact platform, entity, metric, unit, scope, method and period groupings.", types: ["metric_series", "aggregated_metric_series"] },
+    { key:"findings", title: "Report findings", description: "Descriptive movement findings and report-wide evidence quality gates.", types: ["report_finding", "quality_gate", "missing_finding_evidence"] },
+    { key:"reviews", title: "Review and report versions", description: "Snapshot-bound analyst reviews, Evidence Passport receipts and missing bindings.", types: ["analyst_review", "report_version", "missing_review_binding"] },
+    { key:"outcomes", title: "Actions and outcomes", description: "Analyst-authored growth actions and client-reported outcomes, linked only by exact event IDs and snapshot hashes.", types: ["growth_action", "measured_outcome", "unlinked_outcome"] }
   ];
   const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
   const edges = Array.isArray(graph?.edges) ? graph.edges : [];
@@ -2754,12 +2818,12 @@ function renderEvidenceGraphHtml(graph) {
   };
   const renderStage = stage => {
     const items = nodes.filter(node => stage.types.includes(node.type));
-    if (!items.length) return "";
-    return '<section class="ag-eg-stage" aria-label="' + esc(stage.title) + '">' +
+    return '<section class="ag-eg-stage" id="sil-eg-stage-' + esc(stage.key) + '" aria-label="' + esc(stage.title) + '">' +
       '<div class="ag-eg-stage-heading"><h5>' + esc(stage.title) + '</h5><span>' +
       items.length + ' node' + (items.length === 1 ? "" : "s") + '</span></div>' +
       '<p>' + esc(stage.description) + '</p><div class="ag-eg-node-list">' +
-      items.map(renderNode).join("") + '</div></section>';
+      (items.length?items.map(renderNode).join(""):'<p class="ag-eg-empty-stage">No nodes recorded for this stage in the current graph.</p>') +
+      '</div></section>';
   };
   const summary = graph?.summary || {};
   const alerts = Array.isArray(graph?.alerts) ? graph.alerts : [];
@@ -2778,7 +2842,7 @@ function renderEvidenceGraphHtml(graph) {
       : graph.status === "partial"
         ? "The observation snapshot or graph registry is incomplete, or the graph reached a navigation limit. Missing portions are not reconstructed."
         : "Some expected lineage links or review bindings are missing. Inspect reason codes and affected nodes before relying on the trace.";
-  return '<section class="ag-section-card ag-evidence-graph" aria-label="Report evidence graph">' +
+  return '<section class="ag-section-card ag-evidence-graph" id="sil-eg-graph" aria-label="Report evidence graph">' +
     '<div class="ag-section-title"><div><h4>Evidence Graph</h4><small>Report-scoped lineage · read-only · workspace-private</small></div>' +
     '<span class="ag-eg-status status-' + statusClass(graph.status) + '">' + esc(status) + '</span></div>' +
     '<p class="ag-help">' + esc(statusDetail) + '</p>' +
@@ -2895,7 +2959,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
     const delta=item.percentDifference===null?"Not calculable":(item.percentDifference>0?"+":"")+workflowNumber(item.percentDifference)+"%";
     return '<tr><td>'+esc(item.competitor)+'</td><td>'+esc(item.platform)+' · '+esc(item.metricKey)+' ('+esc(item.unit)+')</td><td>'+esc(item.periodStart)+' → '+esc(item.periodEnd)+'</td><td>'+workflowNumber(item.primaryMean)+' <small>'+item.primaryRecordCount+' rows</small></td><td>'+workflowNumber(item.competitorMean)+' <small>'+item.competitorRecordCount+' rows</small></td><td><b>'+esc(delta)+'</b></td></tr>';
   }).join("");
-  const comparabilityHtml=renderComparabilityMatrixHtml(comparabilityMatrix,esc,false);
+  const comparabilityHtml=renderComparabilityMatrixHtml(comparabilityMatrix,esc,false,evidenceGraph);
   const reportTypeLabels={brand_performance:"Brand performance",competitor_intelligence:"Competitor intelligence",category_trends:"Category trends",creator_benchmark:"Creator benchmark",custom_research:"Custom research"};
   const reportTypeLabel=reportTypeLabels[report.report_type]||String(report.report_type||"custom_research").replaceAll("_"," ");
   const reportingWindow=config.report_period_start&&config.report_period_end?formatDate(config.report_period_start)+" → "+formatDate(config.report_period_end):"Not specified in the brief";
