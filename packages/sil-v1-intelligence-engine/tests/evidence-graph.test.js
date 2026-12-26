@@ -308,7 +308,7 @@ test("series navigation never fuzzily links a different entity or incompatible m
 
 test("series navigation leaves omitted series unresolved instead of guessing an aggregate match", async () => {
   const rows = Array.from({ length: 120 }, (_, index) => ({
-    ...baseRow, record_id: "row-" + index, metric_key: "metric-" + index
+    ...baseRow, record_id: "row-" + index, metric_key: "metric-" + String(index).padStart(3, "0")
   }));
   const graph = build({ rows, movements: [], reviewEvents: [], versionEvents: [], growthPlanEvents: [], outcomeEvents: [] });
   assert.ok(graph.nodes.some(node => node.type === "aggregated_metric_series"));
