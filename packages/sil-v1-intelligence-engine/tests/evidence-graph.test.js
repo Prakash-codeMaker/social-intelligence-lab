@@ -16,7 +16,7 @@ const baseRow = {
   entity_key: "client-brand",
   entity_name: "Client Brand",
   metric_key: "post_views",
-  metric_value: 12345,
+  metric_value: 987654321098,
   metric_unit: "views",
   period_start: "2026-12-01",
   period_end: "2026-12-31",
@@ -145,7 +145,7 @@ test("builds a bounded lineage from source through outcome with exact event bind
 test("does not copy metric values, raw source references, reviewer notes or personal identifiers into graph nodes", () => {
   const graph = build();
   const serialized = JSON.stringify(graph);
-  const metricValueIndex = serialized.indexOf("12345");
+  const metricValueIndex = serialized.indexOf("987654321098");
   assert.equal(metricValueIndex, -1, metricValueIndex >= 0 ? serialized.slice(Math.max(0, metricValueIndex - 50), metricValueIndex + 70) : "");
   assert.equal(serialized.includes("sensitive.example"), false);
   assert.equal(serialized.includes("Private reviewer notes"), false);
