@@ -1257,6 +1257,7 @@ function renderCsvPreflight(review,file,preflight=null) {
     {label:"Source references",value:sourceCoverage+"%",detail:s.missingSourceReference+" valid rows missing a source reference",warn:s.missingSourceReference>0},
     {label:"Sample-size context",value:sampleCoverage+"%",detail:s.missingSampleSize+" valid rows missing sample size",warn:s.missingSampleSize>0},
     {label:"Potential outliers",value:Number(s.potentialOutliers||0).toLocaleString("en-IN"),detail:"Rows flagged for analyst review, not auto-rejected",warn:s.potentialOutliers>0},
+    {label:"Observations after period",value:Number(s.observationAfterPeriod||0).toLocaleString("en-IN"),detail:"Observation timestamps later than the declared reporting window",warn:s.observationAfterPeriod>0},
     {label:"Synthetic demo rows",value:Number(s.syntheticDemoRows||0).toLocaleString("en-IN"),detail:"Fabricated records; not valid client evidence",warn:s.syntheticDemoRows>0},
     {label:"Ignored columns",value:Number(s.unknownColumns?.length||0).toLocaleString("en-IN"),detail:"Columns outside the import schema",warn:(s.unknownColumns?.length||0)>0}
   ];
