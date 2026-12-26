@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@neon/neon-js@0.10.3?bundle";
 import { buildReportInsights } from "./report-insights.js";
+import { buildDatasetEvidenceProfile } from "./dataset-evidence-profile.js";
 import { prepareCsvImport } from "./csv-preflight.js";
 import { verifyEvidenceReviewPack, evidenceReviewPackToCsv } from "./evidence-review-pack.js";
 import { DATASET_EXPORT_FIELDS, loadAllDatasetRows, buildDatasetExportCsv, buildDatasetExportPackage } from "./dataset-portability.js";
@@ -45,6 +46,7 @@ const $ = (id) => document.getElementById(id);
 let activeCsvPreflight = null;
 let activeEvidencePackPreflight = null;
 let evidencePackSequence = 0;
+let datasetEvidenceSequence = 0;
 let csvPreflightSequence = 0;
 let workspaceLoadSequence = 0;
 let workspaceSelectionSequence = 0;
@@ -422,13 +424,107 @@ function renderDatasetDetails(datasetId) {
   const rejectedRows=imports.reduce((sum,item)=>sum+Number(item.rejected_rows||0),0);
   const importHtml=imports.length?imports.slice(0,6).map(item=>'<div class="ag-detail-list-row"><div><b>'+esc(item.file_name)+'</b><small>'+formatDate(item.created_at)+' · '+Number(item.imported_rows||0).toLocaleString("en-IN")+' imported</small></div><div class="ag-detail-row-meta"><span class="ag-pill '+(item.import_status==="completed"?"":"warn")+'">'+esc(item.import_status)+'</span><small>'+Number(item.rejected_rows||0)+' rejected · '+Number(item.validation_report?.duplicate_rows_skipped||0)+' duplicates</small></div></div>').join(""):empty("No import history","No aggregate CSV imports have been recorded for this dataset.");
   const reportHtml=reports.length?reports.slice(0,6).map(report=>'<div class="ag-detail-list-row"><div><b>'+esc(report.report_name)+'</b><small>'+esc(report.report_type||"Research report")+'</small></div><div class="ag-detail-row-meta"><span class="ag-pill">'+esc(report.report_status||"draft")+'</span><small>'+formatDate(report.created_at)+'</small></div><button class="ag-button ag-button-quiet" data-action="open-client-workflow" data-id="'+esc(report.report_id)+'" type="button">Review →</button></div>').join(""):empty("No reports use this dataset","Create a report brief to connect a business question to this collection.");
+  panel.dataset.datasetId=String(datasetId);
   panel.innerHTML='<div class="ag-detail-header"><div><span class="ag-kicker">DATA / COLLECTION RECORD</span><h3>'+esc(dataset.name)+'</h3><p>'+esc(client?.name||"Workspace-level dataset")+' · '+esc(dataset.dataset_kind||"Customer-owned")+'</p></div><button class="ag-button ag-button-quiet" data-action="close-record-detail" data-panel="datasetDetailPanel" type="button" aria-label="Close dataset details">Close ×</button></div>'+
     '<div class="ag-detail-stats"><div><small>ROWS IN LOADED IMPORTS</small><b>'+importedRows.toLocaleString("en-IN")+'</b></div><div><small>RECENT IMPORTS</small><b>'+imports.length+'</b></div><div><small>DUPLICATES IN LOADED IMPORTS</small><b>'+duplicateRows.toLocaleString("en-IN")+'</b></div><div><small>REJECTED IN LOADED IMPORTS</small><b>'+rejectedRows.toLocaleString("en-IN")+'</b></div></div>'+
     '<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Collection context</h4><span class="ag-pill">'+esc(dataset.status||"status unavailable")+'</span></div><dl class="ag-detail-facts"><div><dt>Client</dt><dd>'+esc(client?.name||"Workspace-level")+'</dd></div><div><dt>Created</dt><dd>'+formatDate(dataset.created_at)+'</dd></div><div><dt>Description</dt><dd>'+esc(dataset.description||"No description provided")+'</dd></div><div><dt>Access scope</dt><dd>'+esc(dataset.access_scope||"Not recorded")+'</dd></div><div><dt>Retention policy</dt><dd>'+(retention?retention+' days for future imports':'Not configured')+'</dd></div><div><dt>Deletion workflow</dt><dd>'+esc(deletion.status||"No request")+'</dd></div></dl></div><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Import history</h4><small>'+imports.length+' recent jobs</small></div>'+importHtml+'</div></div>'+
     '<div class="ag-detail-block ag-detail-reports"><div class="ag-detail-block-head"><h4>Linked reports</h4><small>'+reports.length+' briefs</small></div>'+reportHtml+'</div>'+
-    '<div class="ag-detail-actions"><button class="ag-button ag-button-secondary" data-action="export-dataset" data-id="'+esc(dataset.dataset_id)+'" type="button">Export dataset →</button><span class="ag-help">Exports remain workspace-scoped and use the existing export controls.</span></div>';
+    '<div class="ag-detail-actions"><button class="ag-button ag-button-secondary" data-action="export-dataset" data-id="'+esc(dataset.dataset_id)+'" type="button">Export dataset →</button><span class="ag-help">Exports remain workspace-scoped and use the existing export controls.</span></div>'+
+    '<div class="ag-detail-block" id="datasetEvidenceProfile" aria-live="polite"><div class="ag-detail-block-head"><h4>Dataset evidence profile</h4><small>Preparing a complete, bounded scan…</small></div></div>';
   panel.hidden=false;panel.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
+
+function renderDatasetEvidenceProfile(profile) {
+  const coverageRows=profile.coverage.map(field=>
+    '<tr><td><b>'+esc(field.label)+'</b><small>'+field.weight+'% score weight</small></td>'
+    +'<td>'+field.records_present.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</td>'
+    +'<td>'+field.coverage_percent.toFixed(1)+'%</td>'
+    +'<td>'+field.missing.toLocaleString("en-IN")+' missing'+(field.invalid?' · '+field.invalid.toLocaleString("en-IN")+' invalid':'')+'</td></tr>'
+  ).join("");
+  const imports=profile.import_reconciliation;
+  const recordLinks=imports.records;
+  const signals=profile.quality_signals;
+  const signalItems=[
+    ["Synthetic demonstration rows",signals.synthetic_demo_rows],
+    ["Raw-content-retained rows",signals.raw_content_retained_rows],
+    ["Invalid sample sizes",signals.invalid_sample_size_rows],
+    ["Invalid measurement windows",signals.invalid_measurement_window_rows],
+    ["Unmatched metric definitions",signals.missing_metric_definition_rows],
+    ["Expired rows",signals.expired_rows],
+    ["Duplicate record IDs",signals.duplicate_record_ids],
+    ["Duplicate fingerprints",signals.duplicate_fingerprints]
+  ].filter(([,count])=>count>0);
+  const status=profile.status==="empty"?"NO OBSERVATIONS":profile.review_required?"REVIEW REQUIRED":"NO PROFILE FLAGS";
+  const reviewHtml=signalItems.length
+    ?'<ul>'+signalItems.map(([label,count])=>'<li><b>'+count.toLocaleString("en-IN")+'</b> '+esc(label.toLowerCase())+'</li>').join("")+'</ul>'
+    :'<p class="ag-help">No configured anomaly flags were found in this profile. This is not an approval or verification result.</p>';
+  return '<div class="ag-detail-block ag-dataset-evidence-profile">'
+    +'<div class="ag-detail-block-head"><div><h4>Dataset evidence profile</h4><small>Complete dataset scan · '+profile.records_assessed.toLocaleString("en-IN")+' observations</small></div><span class="ag-pill '+(profile.review_required?"warn":"")+'">'+status+'</span></div>'
+    +'<div class="ag-detail-stats"><div><small>METADATA COVERAGE SCORE</small><b>'+profile.metadata_coverage_score+'/100</b></div>'
+    +'<div><small>FULLY DESCRIBED RECORDS</small><b>'+profile.fully_described_records.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'
+    +'<div><small>RECORDS FROM COMPLETED IMPORTS</small><b>'+recordLinks.linked_to_completed.toLocaleString("en-IN")+' / '+profile.records_assessed.toLocaleString("en-IN")+'</b></div>'
+    +'<div><small>UNRESOLVED IMPORT LINKS</small><b>'+imports.unresolved_records.toLocaleString("en-IN")+'</b></div></div>'
+    +'<p class="ag-help"><b>What the score means:</b> '+esc(profile.score_definition)+' The score weights are shown beside each dimension below.</p>'
+    +'<div class="ag-table-wrap"><table class="ag-table"><thead><tr><th>Evidence dimension</th><th>Records covered</th><th>Coverage</th><th>Gaps</th></tr></thead><tbody>'+coverageRows+'</tbody></table></div>'
+    +'<div class="ag-detail-grid"><div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Import reconciliation</h4><small>'+(imports.reconciled?"Complete registry":"Needs reconciliation")+'</small></div>'
+    +'<dl class="ag-detail-facts"><div><dt>Import batches</dt><dd>'+imports.import_batch_count+'</dd></div>'
+    +'<div><dt>Completed / pending / failed / unknown</dt><dd>'+imports.statuses.completed+' / '+imports.statuses.pending+' / '+imports.statuses.failed+' / '+imports.statuses.unknown+'</dd></div>'
+    +'<div><dt>Linked to pending imports</dt><dd>'+recordLinks.linked_to_pending+'</dd></div>'
+    +'<div><dt>Linked to failed imports</dt><dd>'+recordLinks.linked_to_failed+'</dd></div>'
+    +'<div><dt>Linked to unknown imports</dt><dd>'+recordLinks.linked_to_unknown+'</dd></div>'
+    +'<div><dt>Missing import ID / missing batch</dt><dd>'+recordLinks.missing_import_id+' / '+recordLinks.missing_import_batch+'</dd></div>'
+    +'<div><dt>Import registry</dt><dd>'+(imports.registry_complete?"Complete within scan limit":"Incomplete — assessment held")+'</dd></div></dl></div>'
+    +'<div class="ag-detail-block"><div class="ag-detail-block-head"><h4>Quality signals</h4><small>'+signalItems.length+' signal types</small></div>'+reviewHtml+'</div></div>'
+    +'<p class="ag-help"><b>Independent source verification:</b> Not performed. Source references, collection methods, rights labels and permitted-use labels are declarations or links supplied to SIL; their presence does not prove source authenticity, accuracy, representativeness or legal permission. Review the underlying agreement before client sharing.</p>'
+    +'</div>';
+}
+
+async function openDatasetDetails(datasetId) {
+  renderDatasetDetails(datasetId);
+  const panel=$("datasetDetailPanel");
+  const target=$("datasetEvidenceProfile");
+  const dataset=state.datasets.find(item=>String(item.dataset_id)===String(datasetId));
+  if(!panel||!target||!dataset)return;
+  const sequence=++datasetEvidenceSequence;
+  const context=captureWorkspaceContext();
+  target.innerHTML='<div class="ag-detail-block-head"><h4>Dataset evidence profile</h4><small>Loading all records and import history…</small></div>';
+  try {
+    const rows=await loadAllDatasetRows({
+      fetchPage:(offset,size)=>query(neon.from("dataset_records").select(DATASET_EXPORT_FIELDS.join(","))
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("dataset_id",datasetId)
+        .order("record_id",{ascending:true}).range(offset,offset+size-1))
+    });
+    const importBatches=[];
+    const importPageSize=500;
+    let registryComplete=false;
+    for(let offset=0;offset<5000;offset+=importPageSize) {
+      const page=await query(neon.from("dataset_imports").select("import_id,import_status")
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("dataset_id",datasetId)
+        .order("created_at",{ascending:true}).order("import_id",{ascending:true})
+        .range(offset,offset+importPageSize-1));
+      importBatches.push(...page);
+      if(page.length<importPageSize){registryComplete=true;break;}
+    }
+    if(!registryComplete) {
+      const boundary=await query(neon.from("dataset_imports").select("import_id")
+        .eq("org_id",context.orgId).eq("workspace_id",context.workspaceId).eq("dataset_id",datasetId)
+        .order("created_at",{ascending:true}).order("import_id",{ascending:true})
+        .range(5000,5000));
+      if(boundary.length)throw new Error("This dataset has more than 5,000 import batches. Its evidence profile is held rather than reporting partial import history.");
+      registryComplete=true;
+    }
+    assertWorkspaceContext(context);
+    const profile=buildDatasetEvidenceProfile({
+      rows,importBatches,metricDefinitions:state.metrics,registryComplete,assessedAt:new Date().toISOString()
+    });
+    if(sequence!==datasetEvidenceSequence||panel.hidden||panel.dataset.datasetId!==String(datasetId))return;
+    target.innerHTML=renderDatasetEvidenceProfile(profile);
+  } catch(error) {
+    if(sequence!==datasetEvidenceSequence||panel.hidden||panel.dataset.datasetId!==String(datasetId))return;
+    target.innerHTML='<div class="ag-detail-block-head"><h4>Dataset evidence profile unavailable</h4><span class="ag-pill warn">NOT ASSESSED</span></div><p class="ag-help">'+esc(error.message||"The full dataset evidence scan could not be completed.")+' No partial score has been calculated. Reopen the dataset and retry after resolving the issue.</p>';
+  }
+}
+
 function applyWorkspaceFilters() {
   const clientSearch=$("clientSearch");
   if(clientSearch){
@@ -3064,8 +3160,8 @@ function handleClick(event) {
   if(!action)return;
   const name=action.dataset.action;
   if(name==="open-client-details")renderClientDetails(action.dataset.id);
-  if(name==="open-dataset-details")renderDatasetDetails(action.dataset.id);
-  if(name==="close-record-detail"){const panel=$(action.dataset.panel);if(panel)panel.hidden=true;}
+  if(name==="open-dataset-details")openDatasetDetails(action.dataset.id).catch(error=>toast(error.message||"Could not assess this dataset.",true));
+  if(name==="close-record-detail"){const panel=$(action.dataset.panel);if(panel){panel.hidden=true;if(panel.id==="datasetDetailPanel")datasetEvidenceSequence++;}}
   if(name==="retry-workspace-load")loadWorkspace().catch(error=>toast(error.message||"Could not load this workspace.",true));
   if(name==="go-clients")navTo("clients");
   if(name==="go-data")navTo("data");
