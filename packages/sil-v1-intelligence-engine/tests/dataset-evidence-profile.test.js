@@ -103,32 +103,42 @@ test("reconciles completed, queued, failed, unknown and orphaned import referenc
   const statuses = [
     { import_id: "complete", import_status: "completed" },
     { import_id: "queued", import_status: "queued" },
+    { import_id: "validating", import_status: "validating" },
+    { import_id: "ready", import_status: "ready" },
     { import_id: "failed", import_status: "failed" },
+    { import_id: "cancelled", import_status: "cancelled" },
     { import_id: "strange", import_status: "unexpected-state" }
   ];
   const rows = [
     { ...completeRow, record_id: "a", import_id: "complete" },
     { ...completeRow, record_id: "b", import_id: "queued" },
-    { ...completeRow, record_id: "c", import_id: "failed" },
-    { ...completeRow, record_id: "d", import_id: "strange" },
-    { ...completeRow, record_id: "e", import_id: "not-in-registry" },
-    { ...completeRow, record_id: "f", import_id: null }
+    { ...completeRow, record_id: "c", import_id: "validating" },
+    { ...completeRow, record_id: "d", import_id: "ready" },
+    { ...completeRow, record_id: "e", import_id: "failed" },
+    { ...completeRow, record_id: "f", import_id: "cancelled" },
+    { ...completeRow, record_id: "g", import_id: "strange" },
+    { ...completeRow, record_id: "h", import_id: "not-in-registry" },
+    { ...completeRow, record_id: "i", import_id: null }
   ];
   const profile = buildDatasetEvidenceProfile({ rows, importBatches: statuses, metricDefinitions });
 
   assert.equal(profile.import_reconciliation.statuses.completed, 1);
   assert.equal(profile.import_reconciliation.statuses.pending, 1);
+  assert.equal(profile.import_reconciliation.statuses.pending, 3);
   assert.equal(profile.import_reconciliation.statuses.failed, 1);
+  assert.equal(profile.import_reconciliation.statuses.cancelled, 1);
   assert.equal(profile.import_reconciliation.statuses.unknown, 1);
   assert.deepEqual(profile.import_reconciliation.records, {
     linked_to_completed: 1,
-    linked_to_pending: 1,
+    linked_to_pending: 3,
     linked_to_failed: 1,
+    linked_to_cancelled: 1,
     linked_to_unknown: 1,
     missing_import_id: 1,
     missing_import_batch: 1
   });
-  assert.equal(profile.import_reconciliation.unresolved_records, 5);
+  assert.equal(profile.import_reconciliation.unresolved_records, 8);
+  assert.equal(profile.import_reconciliation.unresolved_batches, 6);
   assert.equal(profile.import_reconciliation.reconciled, false);
   assert.equal(profile.review_required, true);
 });
@@ -234,4 +244,71 @@ test("source and public preview use the same evidence-profile engine and UI inte
   assert.match(sourceAgency, /\.eq\("workspace_id",context\.workspaceId\)/);
   assert.match(sourceAgency, /registryComplete,assessedAt/);
   assert.match(sourceAgency, /No partial score has been calculated/);
+});
+
+
+test("expired rights remain a review blocker even when every metadata field is present", () => {
+  const row = { ...completeRow, rights_status: "expired" };
+  const profile = buildDatasetEvidenceProfile({
+    rows: [row],
+    importBatches: completedImports,
+    metricDefinitions,
+    assessedAt: "2026-02-01T00:00:00.000Z"
+  });
+  assert.equal(profile.metadata_coverage_score, 100);
+  assert.equal(profile.quality_signals.expired_rights_rows, 1);
+  assert.equal(profile.review_required, true);
+  assert.equal(profile.status, "review_required");
+});
+
+test("restricted, research-only, unknown rights and missing permitted-use labels are explicit review signals", () => {
+  const rows = [
+    { ...completeRow, record_id: "rights-1", record_fingerprint: "fp-1", rights_status: "restricted" },
+    { ...completeRow, record_id: "rights-2", record_fingerprint: "fp-2", rights_status: "research_only" },
+    { ...completeRow, record_id: "rights-3", record_fingerprint: "fp-3", rights_status: "future-value" },
+    { ...completeRow, record_id: "rights-4", record_fingerprint: "fp-4", rights_status: "customer_owned", permitted_uses: [] }
+  ];
+  const profile = buildDatasetEvidenceProfile({ rows, importBatches: completedImports, metricDefinitions });
+  assert.equal(profile.quality_signals.restricted_rights_rows, 1);
+  assert.equal(profile.quality_signals.research_only_rights_rows, 1);
+  assert.equal(profile.quality_signals.unknown_rights_status_rows, 1);
+  assert.equal(profile.quality_signals.missing_permitted_use_rows, 1);
+  assert.equal(profile.review_required, true);
+});
+
+test("maps every Neon in-progress import state to pending and cancelled to a terminal warning", () => {
+  const profile = buildDatasetEvidenceProfile({
+    rows: [],
+    importBatches: [
+      { import_id: "queued", import_status: "queued" },
+      { import_id: "validating", import_status: "validating" },
+      { import_id: "ready", import_status: "ready" },
+      { import_id: "processing", import_status: "processing" },
+      { import_id: "cancelled", import_status: "cancelled" }
+    ],
+    metricDefinitions
+  });
+  assert.equal(profile.import_reconciliation.statuses.pending, 4);
+  assert.equal(profile.import_reconciliation.statuses.cancelled, 1);
+  assert.equal(profile.import_reconciliation.statuses.unknown, 0);
+  assert.equal(profile.quality_signals.cancelled_import_batches, 1);
+  assert.equal(profile.import_reconciliation.unresolved_batches, 5);
+  assert.equal(profile.review_required, true);
+});
+
+test("flags malformed and duplicate import registry identifiers rather than overwriting a mapping", () => {
+  const profile = buildDatasetEvidenceProfile({
+    rows: [{ ...completeRow, import_id: "duplicate-import" }],
+    importBatches: [
+      { import_id: null, import_status: "completed" },
+      { import_id: "duplicate-import", import_status: "completed" },
+      { import_id: "duplicate-import", import_status: "failed" }
+    ],
+    metricDefinitions
+  });
+  assert.equal(profile.import_reconciliation.registry_integrity.missing_import_id_batches, 1);
+  assert.equal(profile.import_reconciliation.registry_integrity.duplicate_import_id_groups, 1);
+  assert.equal(profile.import_reconciliation.records.linked_to_unknown, 1);
+  assert.equal(profile.import_reconciliation.reconciled, false);
+  assert.equal(profile.review_required, true);
 });
