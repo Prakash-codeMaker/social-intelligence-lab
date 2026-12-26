@@ -2867,7 +2867,8 @@ function renderEvidenceGraphHtml(graph, selectedNodeId="", relatedNodeIds=[]) {
     const reason = node.reason_code ? '<code class="ag-eg-reason">' + esc(node.reason_code) + '</code>' : "";
     const selected = String(node.id)===String(selectedNodeId);
     const nodeClass = selected ? " is-investigation-selected" : selectedNodeId && relatedIds.has(node.id) ? " is-investigation-related" : selectedNodeId ? " is-investigation-dimmed" : "";
-    const investigateButton = '<button class="ag-eg-investigate" type="button" data-action="investigate-evidence-node" data-node-id="' + esc(node.id) + '" aria-pressed="' + (selected?"true":"false") + '">' + (selected?"Investigating this node":"Investigate impact") + '</button>';
+    const investigateLabel = selected ? "Investigating this node" : node.type === "report_finding" ? "Inspect supporting evidence" : "Investigate impact";
+    const investigateButton = '<button class="ag-eg-investigate" type="button" data-action="investigate-evidence-node" data-node-id="' + esc(node.id) + '" aria-pressed="' + (selected?"true":"false") + '">' + investigateLabel + '</button>';
     return '<details class="ag-eg-node' + nodeClass + '" id="' + esc(node.anchor) + '"><summary>' +
       '<span class="ag-eg-node-title">' + esc(node.label) + '</span>' + countBadge +
       '<span class="ag-eg-state state-' + statusClass(node.status) + '">' + esc(stateLabel(node.status)) +
@@ -3030,8 +3031,8 @@ async function prepareFindingReview(nodeId="") {
       ". I inspected the supporting observation rows and lineage limitations above before recording this report-level decision.";
   }
   const contextNote=$("analystFindingReviewContext");
-  if(contextNote)contextNote.textContent="This report-level review will include finding "+finding.id+
-    " and the exact-evidence summary in its append-only audit metadata.";
+  if(contextNote){contextNote.hidden=false;contextNote.textContent="This report-level review will include finding "+finding.id+
+    " and the exact-evidence summary in its append-only audit metadata.";}
   form.scrollIntoView({behavior:"smooth",block:"start"});
   notes.focus({preventScroll:true});
   toast("Finding context linked. Complete the existing checklist and record your report review.");
@@ -3308,6 +3309,7 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
       <div class="ag-section-card"><div class="ag-section-title"><h4>Analyst review</h4><span class="ag-pill ${workflowStatus==="approved"?"":"warn"}">${esc(workflowLabel)}</span></div>
         <div class="ag-preflight-alert ${workflowStatus==="approved"?"info":"review"}"><b>Snapshot-bound approval</b><span>${esc(reviewGuidance)} Approval covers the report configuration and every included normalized record, including its measurement and provenance fields.</span></div>
         <form id="analystReviewForm" class="ag-form">
+          <p class="ag-help" id="analystFindingReviewContext" aria-live="polite" hidden></p>
           ${readinessPanelHtml}
           <input type="hidden" name="report_id" value="${esc(report.report_id)}">
           <label class="ag-field">Decision<select name="decision" class="ag-select" required><option value="changes_requested">Request changes</option><option value="approved" ${readiness.blockers.length?"disabled":""}>Approve for client delivery</option></select></label>
