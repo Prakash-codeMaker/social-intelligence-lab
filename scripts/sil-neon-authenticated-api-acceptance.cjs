@@ -335,7 +335,7 @@ async function ensureDatasetDeletionRequest(tenant) {
       "dataset_id=" + request.target_id,
       "org_id=" + request.org_id,
       "workspace_id=" + request.workspace_id,
-      "client_id=" + request.metadata.schema
+      "client_id=" + expected.clientId
     ].join("; ");
     tenant.deletionRequestError = {
       code: error && error.responseBody && error.responseBody.code || error.code || null,
@@ -375,16 +375,9 @@ async function createTenant(user, label) {
     error.status = orgWrite.status;
     throw error;
   }
-  const [org] = await readRows(user, "organizations", {
-    select: "org_id,name,owner_subject",
-    org_id: "eq." + orgId
-  });
-  assert.ok(org, "Organization INSERT succeeded without RETURNING but owner could not read it back.");
-  assert.equal(org.owner_subject, user.subject);
-  logPass(label + " organization insert/readback", "minimal insert succeeded and owner SELECT policy returned the row");
   const tenantState = {
     user,
-    orgId: org.org_id,
+    orgId,
     workspaceId: null,
     clientId: null,
     datasetId: null,
@@ -392,7 +385,16 @@ async function createTenant(user, label) {
     deletionRequestError: null,
     label
   };
+  // Register known identifiers immediately after the organization write so
+  // failures during read-back still leave a useful sanitized cleanup manifest.
   tenants.push(tenantState);
+  const [org] = await readRows(user, "organizations", {
+    select: "org_id,name,owner_subject",
+    org_id: "eq." + orgId
+  });
+  assert.ok(org, "Organization INSERT succeeded without RETURNING but owner could not read it back.");
+  assert.equal(org.owner_subject, user.subject);
+  logPass(label + " organization insert/readback", "minimal insert succeeded and owner SELECT policy returned the row");
   await insert(user, "organization_members", {
     org_id: org.org_id,
     user_subject: user.subject,
@@ -401,6 +403,7 @@ async function createTenant(user, label) {
   }, "org_id,user_subject,member_role");
 
   const workspaceId = crypto.randomUUID();
+  tenantState.workspaceId = workspaceId;
   const workspacePayload = {
     workspace_id: workspaceId,
     org_id: org.org_id,
@@ -446,7 +449,10 @@ async function createTenant(user, label) {
 }
 async function runDataApiJourney(userA, userB) {
   const { org, workspace, tenantState: tenantA } = await createTenant(userA, "A");
+  const clientId = crypto.randomUUID();
+  tenantA.clientId = clientId;
   const client = await insert(userA, "clients", {
+    client_id: clientId,
     org_id: org.org_id,
     workspace_id: workspace.workspace_id,
     name: "SIL Synthetic Test Brand " + RUN_TAG,
@@ -459,7 +465,10 @@ async function runDataApiJourney(userA, userB) {
   logPass("A created a client", "creator claim reconciles to the verified JWT subject");
 
   const configuredAt = new Date().toISOString();
+  const datasetId = crypto.randomUUID();
+  tenantA.datasetId = datasetId;
   const dataset = await insert(userA, "datasets", {
+    dataset_id: datasetId,
     org_id: org.org_id,
     workspace_id: workspace.workspace_id,
     client_id: client.client_id,
@@ -482,8 +491,9 @@ async function runDataApiJourney(userA, userB) {
     },
     created_by: userA.subject
   }, "dataset_id,client_id,org_id,workspace_id,methodology");
+  assert.equal(dataset.dataset_id, datasetId);
   tenantA.datasetId = dataset.dataset_id;
-  logPass("A created a retention-controlled dataset", "30-day future-import policy persisted");
+  logPass("A created a retention-controlled dataset", "30-day future-import policy persisted with a pre-registered ID");
 
   const csv = [
     "platform,entity_type,entity_name,entity_key,topic_key,metric_key,metric_value,metric_unit,period_start,period_end,observed_at,sample_size,data_scope,source_reference",
