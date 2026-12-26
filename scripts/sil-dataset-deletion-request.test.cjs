@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
 const {
   assertDatasetWorkspaceLinkage,
   buildDatasetDeletionRequest,
-  canDeleteMailboxForUser
+  canDeleteMailboxForUser,
+  summarizeAcceptanceCleanup
 } = require("./sil-dataset-deletion-request.cjs");
 
 const scope = {
@@ -134,4 +135,53 @@ test("does not treat a missing tenant inventory as proof of cleanup for an ident
     deletionRequestRecorded: false
   }];
   assert.equal(canDeleteMailboxForUser("owner-b", tenants), false);
+});
+
+
+test("reports operator cleanup separately from successful acceptance", () => {
+  const summary = summarizeAcceptanceCleanup([
+    { orgId: "org-a", datasetId: "dataset-a", cleanupDisposition: "operator_action_required_dataset_deletion" },
+    { orgId: "org-b", cleanupDisposition: "operator_action_required_empty_tenant" }
+  ], [
+    { provider: "tempmailkey", cleanupStatus: "deleted" },
+    { provider: "anonibox", cleanupStatus: "deleted" }
+  ]);
+  assert.deepEqual(summary, {
+    cleanup_status: "operator_action_required",
+    requires_operator_action: true,
+    pending_tenant_count: 2,
+    pending_mailbox_count: 0
+  });
+});
+
+test("reports complete cleanup only when every known resource has a completed disposition", () => {
+  const summary = summarizeAcceptanceCleanup([
+    { cleanupDisposition: "not_created" },
+    { cleanupDisposition: "deleted" }
+  ], [
+    { cleanupStatus: "deleted" }
+  ]);
+  assert.deepEqual(summary, {
+    cleanup_status: "complete",
+    requires_operator_action: false,
+    pending_tenant_count: 0,
+    pending_mailbox_count: 0
+  });
+});
+
+test("marks ambiguous or unsafe tenant cleanup as blocked", () => {
+  const summary = summarizeAcceptanceCleanup([
+    { orgId: "org-a", cleanupDisposition: "state_unconfirmed" }
+  ], []);
+  assert.equal(summary.cleanup_status, "blocked");
+  assert.equal(summary.requires_operator_action, true);
+});
+
+test("marks retained or failed mailbox cleanup as blocked", () => {
+  const summary = summarizeAcceptanceCleanup([], [
+    { provider: "tempmailkey", cleanupStatus: "retained_for_identity_safety" },
+    { provider: "anonibox", cleanupStatus: "delete_failed" }
+  ]);
+  assert.equal(summary.cleanup_status, "blocked");
+  assert.equal(summary.pending_mailbox_count, 2);
 });
