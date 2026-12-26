@@ -298,3 +298,24 @@ tr.ag-command-match td{animation:ag-command-pulse 1.4s ease-out}
 .ag-evidence-diff-table td:last-child a{margin:2px 5px 2px 0}
 .comparability-trace{display:block;margin-top:5px;line-height:1.6}
 .comparability-trace a{font-weight:700;font-size:9px;white-space:normal}
+
+/* Evidence Impact: conservative downstream review paths. */
+.ag-evidence-impact{margin:18px 0;padding:18px}
+.ag-ei-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.ag-ei-summary>div{min-width:0;padding:10px 12px;border:1px solid var(--ag-line,#dfe5dc);border-radius:9px;background:rgba(255,255,255,.65)}
+.ag-ei-summary small,.ag-ei-summary b{display:block}
+.ag-ei-summary small{font-size:8px;letter-spacing:.08em;color:var(--ag-muted,#718075)}
+.ag-ei-summary b{margin-top:5px;font-size:15px;font-variant-numeric:tabular-nums}
+.ag-ei-list{display:grid;gap:8px}
+.ag-ei-item{padding:12px;border:1px solid var(--ag-line,#dfe5dc);border-radius:10px;background:#fff}
+.ag-ei-item.status-unknown{border-style:dashed}
+.ag-ei-item-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ag-ei-item-head b{display:block;font-size:11px;overflow-wrap:anywhere}
+.ag-ei-item-head small,.ag-ei-item>small{display:block;margin-top:4px;font-size:9px;color:var(--ag-muted,#718075);line-height:1.5}
+.ag-ei-item>p{margin:8px 0 0;font-size:10px;line-height:1.55;color:var(--ag-text,#344339)}
+.ag-ei-path{display:block;margin-top:7px;padding:7px 9px;border-radius:7px;background:#f6f8f5;overflow-wrap:anywhere}
+.ag-ei-open{display:inline-block;margin-top:8px}
+.ag-ei-unknown{display:inline-block;margin-top:8px;font-size:9px;color:var(--ag-muted,#718075)}
+.ag-ei-empty{padding:12px;border:1px dashed var(--ag-line,#dfe5dc);border-radius:9px;font-size:10px;color:var(--ag-muted,#718075)}
+.ag-ei-foot{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--ag-line,#dfe5dc);font-size:9px;line-height:1.5;color:var(--ag-muted,#718075)}
+@media(max-width:720px){.ag-evidence-impact{padding:13px}.ag-ei-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.ag-ei-item-head{align-items:flex-start}}
