@@ -143,13 +143,15 @@ export function buildDatasetEvidenceProfile({
     + importRecordCounts.linked_to_pending
     + importRecordCounts.linked_to_failed
     + importRecordCounts.linked_to_unknown;
+  const unresolvedImportBatches = importStatusCounts.pending + importStatusCounts.unknown;
   const importReconciliation = {
     import_batch_count: importBatches.length,
     statuses: importStatusCounts,
     records: importRecordCounts,
     unresolved_records: unresolvedImportRecords,
+    unresolved_batches: unresolvedImportBatches,
     registry_complete: registryComplete,
-    reconciled: registryComplete && unresolvedImportRecords === 0
+    reconciled: registryComplete && unresolvedImportRecords === 0 && unresolvedImportBatches === 0
   };
 
   const syntheticRows = rows.filter(row =>
@@ -173,15 +175,14 @@ export function buildDatasetEvidenceProfile({
 
   const fullyDescribedRecords = rows.filter(row => WEIGHTED_FIELDS.every(field => checks[field.key](row))).length;
   const coverageGaps = coverage.filter(field => field.coverage_percent < 100).length;
-  const reviewRequired = total > 0 && (
+  const reviewRequired = !importReconciliation.reconciled || importStatusCounts.failed > 0 || (total > 0 && (
     coverageGaps > 0
-    || !importReconciliation.reconciled
     || syntheticRows > 0
     || rawContentRetainedRows > 0
     || expiredRows > 0
     || duplicateRecordIds > 0
     || duplicateFingerprints > 0
-  );
+  ));
 
   return {
     schema_version: DATASET_EVIDENCE_PROFILE_VERSION,
@@ -205,6 +206,6 @@ export function buildDatasetEvidenceProfile({
     },
     independent_source_verification: "not_performed",
     review_required: reviewRequired,
-    status: total === 0 ? "empty" : reviewRequired ? "review_required" : "no_profile_flags"
+    status: total === 0 && !reviewRequired ? "empty" : reviewRequired ? "review_required" : "no_profile_flags"
   };
 }
