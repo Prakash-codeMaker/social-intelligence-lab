@@ -17,11 +17,24 @@ const REQUIRED_EVIDENCE = Object.freeze([
   "staging_database_readback",
   "neon_console_admin_attestation"
 ]);
-
+const MAX_EVIDENCE_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_ADMIN_SESSION_AGE_MS = 15 * 60 * 1000;
 const SECRET_KEY = /(password|secret|token|otp|jwt|cookie|credential|inbox.?key)/i;
+const CASE_REFERENCE = /^SIL-RECOVERY-[A-Z0-9][A-Z0-9-]{5,63}$/;
+const RFC3339_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function nonEmpty(value) {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function normalizeIdentity(value) {
+  return typeof value === "string" ? value.trim().toLocaleLowerCase("en-US") : "";
+}
+
+function parseTimestamp(value) {
+  if (!nonEmpty(value) || !RFC3339_WITH_ZONE.test(value)) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function collectSecretKeys(value, path = "$", found = []) {
@@ -34,9 +47,9 @@ function collectSecretKeys(value, path = "$", found = []) {
   return found;
 }
 
-function evaluateOwnerRecovery(input) {
+function evaluateOwnerRecovery(input, options = {}) {
   const blockers = [];
-  const add = (code) => {
+  const add = code => {
     if (!blockers.includes(code)) blockers.push(code);
   };
 
@@ -44,15 +57,19 @@ function evaluateOwnerRecovery(input) {
     return { eligible: false, blockers: ["recovery_case_invalid"], actions: [] };
   }
 
+  const nowValue = options.now instanceof Date ? options.now.getTime() : Date.now();
+  if (!Number.isFinite(nowValue)) add("preflight_clock_invalid");
   if (collectSecretKeys(input).length) add("recovery_case_contains_secret_material");
 
-  const scope = input.scope || {};
+  const scope = input.scope && typeof input.scope === "object" && !Array.isArray(input.scope)
+    ? input.scope : {};
   for (const key of ["projectId", "branchId", "databaseName", "orgId", "workspaceId", "clientId", "datasetId", "ownerSubject"]) {
     if (scope[key] !== RECOVERY_SCOPE[key]) add("scope_mismatch_" + key);
   }
   if (input.environment !== "staging") add("environment_must_be_staging");
 
-  const tenant = input.tenant || {};
+  const tenant = input.tenant && typeof input.tenant === "object" && !Array.isArray(input.tenant)
+    ? input.tenant : {};
   if (tenant.authUserId !== RECOVERY_SCOPE.ownerSubject
       || tenant.organizationOwnerSubject !== RECOVERY_SCOPE.ownerSubject) {
     add("original_owner_identity_not_proven");
@@ -75,38 +92,81 @@ function evaluateOwnerRecovery(input) {
     add("sole_workspace_admin_membership_not_confirmed");
   }
 
-  const admin = input.adminSession || {};
+  const admin = input.adminSession && typeof input.adminSession === "object" && !Array.isArray(input.adminSession)
+    ? input.adminSession : {};
   if (admin.authenticated !== true || admin.role !== "admin"
       || admin.projectId !== RECOVERY_SCOPE.projectId
       || admin.branchId !== RECOVERY_SCOPE.branchId
       || admin.emailVerified !== true || admin.banned !== false
-      || !nonEmpty(admin.userId) || admin.userId === RECOVERY_SCOPE.ownerSubject) {
+      || admin.sameOrigin !== true
+      || !nonEmpty(admin.userId) || normalizeIdentity(admin.userId) === normalizeIdentity(RECOVERY_SCOPE.ownerSubject)) {
     add("separate_authenticated_neon_auth_admin_required");
   }
+  const adminCheckedAt = parseTimestamp(admin.checkedAt);
+  if (adminCheckedAt === null || adminCheckedAt > nowValue
+      || nowValue - adminCheckedAt > MAX_ADMIN_SESSION_AGE_MS) {
+    add("recovery_admin_session_attestation_stale");
+  }
 
-  const approval = input.approval || {};
-  if (!nonEmpty(approval.caseReference)) add("recovery_case_reference_required");
-  if (!nonEmpty(approval.requestedBy) || !nonEmpty(approval.approvedBy)
-      || approval.requestedBy === approval.approvedBy) {
+  const approval = input.approval && typeof input.approval === "object" && !Array.isArray(input.approval)
+    ? input.approval : {};
+  const caseReference = typeof approval.caseReference === "string" ? approval.caseReference.trim() : "";
+  if (!CASE_REFERENCE.test(caseReference)) add("recovery_case_reference_invalid");
+  const requester = normalizeIdentity(approval.requestedBy);
+  const approver = normalizeIdentity(approval.approvedBy);
+  if (!requester || !approver || requester === approver) {
     add("independent_second_approver_required");
   }
   if (approval.deliveryChannel !== "verified_secure_out_of_band") {
     add("secure_out_of_band_password_handoff_required");
   }
 
+  const requestedAt = parseTimestamp(approval.requestedAt);
+  const approvedAt = parseTimestamp(approval.approvedAt);
+  if (requestedAt === null || approvedAt === null || requestedAt > approvedAt
+      || approvedAt > nowValue || nowValue - approvedAt > MAX_EVIDENCE_AGE_MS) {
+    add("recovery_approval_missing_invalid_or_stale");
+  }
+
   const evidence = Array.isArray(input.evidence) ? input.evidence : [];
   const evidenceTypes = new Set();
+  const evidenceReferences = new Set();
   for (const item of evidence) {
-    if (!item || !nonEmpty(item.type) || !nonEmpty(item.reference)
-        || !nonEmpty(item.verifiedBy)) continue;
-    evidenceTypes.add(item.type);
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      add("evidence_record_invalid");
+      continue;
+    }
+    const type = typeof item.type === "string" ? item.type.trim() : "";
+    if (!REQUIRED_EVIDENCE.includes(type)) {
+      add("unsupported_evidence_type");
+      continue;
+    }
+    if (evidenceTypes.has(type)) add("duplicate_evidence_type_" + type);
+    evidenceTypes.add(type);
+
+    const reference = typeof item.reference === "string" ? item.reference.trim() : "";
+    if (!reference || evidenceReferences.has(reference)) add("evidence_reference_missing_or_duplicated");
+    if (reference) evidenceReferences.add(reference);
+
+    if (item.caseReference !== caseReference) add("evidence_case_reference_mismatch");
+    if (typeof item.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(item.sha256)) {
+      add("evidence_sha256_invalid_" + type);
+    }
+    if (normalizeIdentity(item.verifiedBy) !== approver || !approver) {
+      add("evidence_verifier_must_match_approver");
+    }
+
+    const observedAt = parseTimestamp(item.observedAt);
+    const verifiedAt = parseTimestamp(item.verifiedAt);
+    if (observedAt === null || verifiedAt === null || verifiedAt < observedAt
+        || verifiedAt > nowValue || observedAt > nowValue
+        || nowValue - observedAt > MAX_EVIDENCE_AGE_MS
+        || (approvedAt !== null && verifiedAt > approvedAt)) {
+      add("evidence_timestamp_invalid_or_stale_" + type);
+    }
   }
   for (const type of REQUIRED_EVIDENCE) {
     if (!evidenceTypes.has(type)) add("missing_evidence_" + type);
-  }
-  if (evidence.some(item => item && item.verifiedBy
-      && item.verifiedBy !== approval.approvedBy)) {
-    add("evidence_verifier_must_match_approver");
   }
 
   const eligible = blockers.length === 0;
@@ -135,6 +195,11 @@ function runCli(argv = process.argv) {
 
   try {
     const fs = require("node:fs");
+    const stat = fs.statSync(inputPath);
+    if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) {
+      process.stderr.write("Recovery case file permissions are too broad; restrict access (for example chmod 600).\n");
+      return 2;
+    }
     const input = JSON.parse(fs.readFileSync(inputPath, "utf8"));
     const result = evaluateOwnerRecovery(input);
     process.stdout.write(JSON.stringify({
@@ -145,7 +210,7 @@ function runCli(argv = process.argv) {
     }, null, 2) + "\n");
     return result.eligible ? 0 : 2;
   } catch (error) {
-    process.stderr.write("Could not evaluate the recovery case: " + String(error.message || error) + "\n");
+    process.stderr.write("Could not evaluate the recovery case. Check the private file path and JSON syntax.\n");
     return 1;
   }
 }
@@ -157,6 +222,8 @@ if (require.main === module) {
 module.exports = {
   RECOVERY_SCOPE,
   REQUIRED_EVIDENCE,
+  MAX_EVIDENCE_AGE_MS,
+  MAX_ADMIN_SESSION_AGE_MS,
   evaluateOwnerRecovery,
   runCli
 };
