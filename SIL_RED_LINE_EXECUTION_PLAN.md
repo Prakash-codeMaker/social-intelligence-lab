@@ -79,6 +79,10 @@ Keep the workflow linear:
 
 ### Customer Value Ledger — implemented on the active feature branch
 
+**Latest cross-layer verification:** customer-journey integration assertions were added to verify the in-product form, validator wiring, tenant-scoped `report.outcome.recorded` metadata and source/preview parity. The corrected run [#52057676169](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057676169) completed successfully. Its unit/synthetic job passed, including the five new ledger validator cases and the new integration assertions; the real Neon acceptance job was skipped because this is a pull-request event. This closes the new CI/test-code red line only; it does not prove live Neon acceptance, preview freshness or pilot value.
+
+
+
 A privacy-minimised optional ledger has now been added to the report outcome workflow on `feature/sil-evidence-impact-v1`, reusing the existing append-only `report.outcome.recorded` audit event rather than adding a second persistence system or database table. It includes pure validation, bounded fields, five new test cases, an Agency Desk form, outcome-history rendering and byte-identical mirroring into `agency-preview/`. The pilot measurement protocol now describes its boundaries.
 
 The implementation records:
