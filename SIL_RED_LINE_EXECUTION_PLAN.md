@@ -73,9 +73,11 @@ Keep the workflow linear:
 5. **Approve / publish** — reviewer approves the exact snapshot; client gets a readable brief and verifiable Passport/version receipt.
 6. **Measure** — capture what the client actually did and which first-party KPI moved, with confounders and limitations.
 
-### Add a Customer Value Ledger
+### Customer Value Ledger — implemented on the active feature branch
 
-The next customer-value feature should be a privacy-minimised ledger attached to a report version, not another generic dashboard. Capture:
+A privacy-minimised optional ledger has now been added to the report outcome workflow on `feature/sil-evidence-impact-v1`, reusing the existing append-only `report.outcome.recorded` audit event rather than adding a second persistence system or database table. It includes pure validation, bounded fields, five new test cases, an Agency Desk form, outcome-history rendering and byte-identical mirroring into `agency-preview/`. The pilot measurement protocol now describes its boundaries.
+
+The implementation records:
 
 - Baseline report-preparation time in the customer's existing process.
 - SIL-assisted preparation time, analyst review time and number of revision cycles.
@@ -84,6 +86,11 @@ The next customer-value feature should be a privacy-minimised ledger attached to
 - Which action/experiment was taken, the first-party KPI and measurement window, and known confounders.
 - Client feedback: useful / partly useful / not useful, with optional written comments and a request-changes path.
 - Whether the buyer wants to repeat the workflow and the actual commercial next step.
+
+
+**Verification:** the unit-test step and the subsequent browser/syntax/synthetic/JWT/deletion/recovery checks passed in CI run [#52057096350](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057096350) on the code-bearing commit `ec044ba6c3b483886c0dce616dd1d61f7aafc3b0`. That run's separate real Neon Auth/Data API acceptance job was skipped by pull-request policy. A later docs-only protocol update is queued in run [#52057177731](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057177731). This is feature-branch implementation evidence, not a verified customer pilot.
+
+**Remaining customer-value work:** the ledger records direct client feedback when a team member has actually obtained it; it does not yet automatically email/invite a client or collect feedback through an externally accessible client portal. Do not treat analyst entry as direct customer feedback. Add a neutral feedback-request flow only after approved client-contact channels, consent, identity/access scope and data handling are designed and tested. The complete private pilot scorecard remains required.
 
 Do not invent numerical success thresholds before measuring the baseline. The pilot succeeds only when the agency can compare before/after workflow time and errors, confirm at least one useful client decision, and state whether it will repeat or pay for the workflow.
 
