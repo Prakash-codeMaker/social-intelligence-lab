@@ -74,6 +74,10 @@ jobs:
       - name: Install Research API dependencies
         working-directory: research-api/src
         run: npm ci --no-audit --no-fund
+      - name: Resolve frontend package lockfile (Node 22)
+        if: success() && matrix.node-version == '22'
+        working-directory: src
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Verify private schedule handler module
         working-directory: research-api/src
         run: node -e "import('./api/staging-feed-refresh.js').then(() => console.log('private schedule handler loaded'))"
@@ -134,6 +138,15 @@ jobs:
           node --check agency-preview/demo-data.js
           node --check demo-preview/demo.js
           node --check demo-preview/demo-data.js
+      - name: Upload frontend package lockfile candidate (Node 22)
+        if: success() && matrix.node-version == '22'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sil-frontend-lockfile-node22
+          path: src/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
