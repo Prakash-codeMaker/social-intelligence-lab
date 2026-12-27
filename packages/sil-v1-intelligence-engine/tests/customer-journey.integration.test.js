@@ -366,12 +366,12 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(reviewBlock, /action:"report\.analyst\.reviewed",target_type:"saved_report",target_id:reportId/);
 
   const outcomeStart = agency.indexOf("async function recordOutcome(");
-  const outcomeEnd = agency.indexOf("\\nasync function ", outcomeStart + 1);
+  const outcomeEnd = agency.indexOf("\nasync function ", outcomeStart + 1);
   const outcomeBlock = agency.slice(outcomeStart, outcomeEnd);
   assert.match(outcomeBlock, /customerValue=validateCustomerValueRecord/);
-  assert.match(outcomeBlock, /customer_value_schema:"sil\\/customer-value-ledger\\/v1"/);
-  assert.match(outcomeBlock, /action:"report\\.outcome\\.recorded",target_type:"saved_report",target_id:reportId/);
-  assert.match(outcomeBlock, /org_id:context\\.orgId,workspace_id:context\\.workspaceId,actor_subject:context\\.userId/);
+  assert.match(outcomeBlock, /customer_value_schema:"sil\/customer-value-ledger\/v1"/);
+  assert.match(outcomeBlock, /action:"report\.outcome\.recorded",target_type:"saved_report",target_id:reportId/);
+  assert.match(outcomeBlock, /org_id:context\.orgId,workspace_id:context\.workspaceId,actor_subject:context\.userId/);
   const generationStart = agency.indexOf("async function generateReport(");
   const generationEnd = agency.indexOf("\nasync function persistReportVersion(", generationStart);
   const generationBlock = agency.slice(generationStart, generationEnd);
