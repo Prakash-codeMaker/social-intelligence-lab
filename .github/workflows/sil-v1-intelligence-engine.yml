@@ -134,6 +134,18 @@ jobs:
           node --check agency-preview/demo-data.js
           node --check demo-preview/demo.js
           node --check demo-preview/demo-data.js
+      - name: Upload resolved package lockfile candidates (Node 22)
+        if: success() && matrix.node-version == '22'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sil-generated-lockfiles-node22
+          path: |
+            packages/sil-v1-intelligence-engine/package-lock.json
+            monitoring-runner/package-lock.json
+            research-api/src/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Run synthetic demo
         working-directory: packages/sil-v1-intelligence-engine
         run: npm run demo
