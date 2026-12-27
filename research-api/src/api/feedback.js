@@ -156,6 +156,9 @@ export function createFeedbackHandler({
 
     // Quietly absorb common bot submissions without storing them.
     if (text(input.website, 200)) return res.status(202).json({ ok: true });
+    if (Buffer.byteLength(JSON.stringify(input), "utf8") > MAX_BODY_BYTES) {
+      return res.status(413).json({ error: "Submission is too large." });
+    }
 
     const validation = validateFeedbackPayload(input);
     if (!validation.ok) return res.status(400).json({ error: validation.error });
@@ -212,7 +215,11 @@ export function createFeedbackHandler({
 
       // Expired keyed digests are removed as traffic arrives. Raw IP addresses
       // are never stored or logged.
-      await sql`DELETE FROM sil_feedback.rate_limits WHERE expires_at < NOW()`;
+      try {
+        await sql`DELETE FROM sil_feedback.rate_limits WHERE expires_at < NOW()`;
+      } catch {
+        console.warn("sil_feedback_rate_limit_cleanup_failed");
+      }
 
       return res.status(201).json({
         ok: true,
