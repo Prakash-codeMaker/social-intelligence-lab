@@ -117,6 +117,8 @@ jobs:
       - name: Run Research API tests
         working-directory: research-api/src
         run: npm test
+      - name: Check SIL feedback page parity and safety
+        run: node scripts/sil-feedback-page-check.mjs
       - name: Run standalone runner integration tests
         working-directory: monitoring-runner
         run: npm test
