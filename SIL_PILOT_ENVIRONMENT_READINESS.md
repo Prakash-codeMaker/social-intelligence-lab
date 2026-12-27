@@ -1,6 +1,6 @@
 # SIL pilot environment readiness
 
-Last reviewed: 2026-12-27 04:05 UTC  
+Last reviewed: 2026-12-27 04:29 UTC  
 Status: **latest feature PR unit/synthetic checks pass; real Neon job skipped on PR; release is NO-GO pending red-line reconciliation**
 
 This is the current release-gate record for Social Intelligence Lab (SIL). For product strategy and the execution decision, see [PROJECT_STATE.md](./PROJECT_STATE.md). Older readiness statements in historical sections are superseded by this current record.
@@ -224,3 +224,12 @@ This section supersedes older status snapshots above where they conflict. The co
 - The positive customer path remains pending: customer-authorized aggregate import, analyst approval, Passport/version receipt, report delivery, client feedback and first-party outcome.
 
 **Release status: NO-GO.** A passing PR CI run, an earlier synthetic authenticated API run, or the existence of a stable preview alias does not individually satisfy production or customer-pilot readiness.
+
+
+## Vercel project verification — 2026-12-27 04:29 UTC
+
+Read-only Vercel inspection confirmed the live deployment separation documented in [SIL_RED_LINE_EXECUTION_PLAN.md](./SIL_RED_LINE_EXECUTION_PLAN.md): `social-intelligence-lab` is the public production project, while `sil-agency-ui-preview`, `social-intelligence-lab-staging-api` and `sil-monitoring-staging-runner` deploy separately from the feature branch. The production deployment commit is four commits behind the current `main` SHA, but both resolve to the same Git tree hash; no production source-tree drift was found. The current UI/API/runner previews were READY on the feature branch. Staging UI and API have Vercel SSO protection enabled; the runner uses a private scheduled handler and a separate JWT/workspace-membership-checked bridge, but project-level SSO is off and route-level protections must remain covered by tests.
+
+The Vercel project read response did not expose active root directory/build/install/output settings, so those remain unverified rather than assumed. Vercel Node versions reported 26.x for the production/API/runner projects and 22.x for the UI, while CI uses Node 20; add actual runtime coverage or standardise deliberately. Vercel Web Analytics was disabled on all four projects. No settings, environment variables, domains or deployments were changed.
+
+**Release status remains NO-GO** pending root-directory verification, runtime compatibility proof, clean database bootstrap, guarded staging fixture reconciliation and the complete positive customer workflow.
