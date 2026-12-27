@@ -5,6 +5,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright");
+const {
+  buildAcceptanceReport,
+  redactSensitiveMessage,
+  renderAcceptanceSummary
+} = require("./sil-acceptance-report.cjs");
 
 const APP_URL = (process.env.SIL_STAGING_APP_URL || "https://sil-agency-ui-preview.vercel.app/agency.html").replace(/\/+$/, "");
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -33,19 +38,11 @@ function record(name, detail) {
 function writeSummary(status, failureMessage) {
   const outDir = path.join(process.cwd(), "test-results");
   fs.mkdirSync(outDir, { recursive: true });
-
-  // Keep the artifact unambiguous: a successful run proves only the synthetic
-  // negative-path guard, never a successful customer report or production readiness.
-  const report = {
-    completed_at: new Date().toISOString(),
-    status: status || "PASS_SYNTHETIC_NEGATIVE_PATH_ONLY",
-    scope: "synthetic_negative_path_only",
-    customer_data_used: false,
-    positive_customer_report_delivery_verified: false,
-    production_release_authorized: false,
-    results
-  };
-  if (failureMessage) report.failure = String(failureMessage).slice(0, 1000);
+  const report = buildAcceptanceReport(results, {
+    status,
+    failureMessage,
+    secrets: [BYPASS_SECRET, USER_A_EMAIL, USER_A_PASSWORD, USER_B_EMAIL, USER_B_PASSWORD]
+  });
 
   fs.writeFileSync(
     path.join(outDir, "sil-authenticated-staging-acceptance.json"),
@@ -53,25 +50,12 @@ function writeSummary(status, failureMessage) {
   );
 
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const resultLabel = report.status === "FAILED"
-      ? "FAILED"
-      : "PASS — synthetic negative-path only";
-    const lines = [
-      "## SIL authenticated staging acceptance",
-      "",
-      "**Overall result: " + resultLabel + "**",
-      "",
-      "**Scope:** synthetic fixture only. This run checks that synthetic evidence is blocked from approval and client delivery, and that tenant isolation holds.",
-      "",
-      "**Not established:** successful customer-authorized report generation, Evidence Passport delivery, a customer pilot, or production readiness.",
-      "",
-      ...results.map(item => "- **PASS** " + item.name + (item.detail ? " — " + item.detail : ""))
-    ];
-    if (failureMessage) lines.push("", "**Failure:** " + String(failureMessage).slice(0, 1000));
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+    fs.appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      renderAcceptanceSummary(report)
+    );
   }
 }
-
 function jwtSubject(authorizationHeader) {
   assert.ok(authorizationHeader && authorizationHeader.startsWith("Bearer "), "A Neon Data API bearer token was not observed.");
   const token = authorizationHeader.slice("Bearer ".length);
@@ -498,12 +482,9 @@ async function main() {
 }
 
 main().catch(error => {
-  let message = error && error.message ? error.message : String(error);
-  // Do not persist credentials or session tokens in artifacts or job summaries.
-  for (const secret of [BYPASS_SECRET, USER_A_EMAIL, USER_A_PASSWORD, USER_B_EMAIL, USER_B_PASSWORD]) {
-    if (secret) message = message.split(secret).join("[redacted]");
-  }
-  message = message.replace(/Bearer\s+[A-Za-z0-9._~-]+/g, "Bearer [redacted]").slice(0, 1000);
+  const message = redactSensitiveMessage(error, [
+    BYPASS_SECRET, USER_A_EMAIL, USER_A_PASSWORD, USER_B_EMAIL, USER_B_PASSWORD
+  ]);
   console.error("SIL authenticated staging acceptance failed: " + message);
   try { writeSummary("FAILED", message); } catch {}
   process.exitCode = 1;
