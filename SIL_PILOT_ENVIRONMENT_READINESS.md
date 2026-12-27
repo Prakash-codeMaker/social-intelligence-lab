@@ -178,3 +178,26 @@ This is direct database RLS evidence; it is not an actual Neon Auth login. Test 
 
 
 **Scope note:** the exact committed SQL probe file was executed successfully through Neon on 2026-12-25; all 12 statements completed and final persisted probe counts were zero. The probe seeded the organization/workspace fixture as the staging owner, then evaluated client-level insert/read and tenant-isolation policies under the authenticated role. A separate organization-insert attempt using the manually injected subject was rejected; because that subject was not a signed Neon Auth session, the application’s real organization-creation path remains unverified rather than marked failed or passed.
+
+## Read-only staging security recheck — 2026-12-27
+
+Target: Neon project `social-intelligence-lab-staging`, branch `sil-data-engine-v1` (`br-still-waterfall-biv3fw02`), database `social_intelligence`.
+
+A fresh read-only PostgreSQL catalog and privilege inspection confirmed:
+
+- All **14/14** application tables in schema `sil` have row-level security enabled and forced.
+- The tables expose **44 RLS policies** in total.
+- The `anonymous` role has no SELECT, INSERT, UPDATE or DELETE table privileges on any of the 14 tables.
+- The `sil.api_keys` table has RLS enabled and forced, no RLS policies, and no table privileges for either `anonymous` or `authenticated`. API-key issuance/use is therefore not an available capability on this branch; do not grant access as a shortcut.
+- The `authenticated` role has table privileges only on the other application tables; those operations remain subject to their RLS policies and database triggers.
+
+A fresh Neon Auth settings readback confirmed:
+
+- Better Auth is enabled for this branch.
+- Email/password sign-up is enabled, email verification on sign-up is required, verification method is OTP, and verified users can be signed in automatically after verification.
+- The only trusted origin is `https://sil-agency-ui-preview.vercel.app`.
+- Localhost is not allowed as an Auth origin.
+
+This was a read-only recheck. No grants, policies, triggers, Auth configuration, trusted origins, customer data, or production settings were changed.
+
+**Interpretation:** this reinforces the database and Auth boundary checks. It does not prove the protected browser journey, successful customer-authorized report delivery, or production readiness. The separate disposable-branch signed-JWT tenant-isolation test is documented in [GitHub Issue #31](https://github.com/Prakash-codeMaker/social-intelligence-lab/issues/31#issuecomment-8121215625); the positive customer-report workflow remains a separate acceptance gate.
