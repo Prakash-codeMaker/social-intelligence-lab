@@ -10,6 +10,9 @@
     "pg": "^8.16.3",
     "@vercel/schedules": "^0.0.3"
   },
+  "overrides": {
+    "@vercel/cli-config": "0.3.6"
+  },
   "scripts": {
     "test": "node --test tests/*.test.js"
   }
