@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+<defs>
+  <style>
+    .serif{font-family:Georgia,'Times New Roman',serif}
+    .sans{font-family:Arial,Helvetica,sans-serif}
+    .ink{fill:#182820}.muted{fill:#647368}.green{fill:#14271f}.lime{fill:#d8e96a}
+  </style>
+</defs>
+<rect width="1080" height="1350" fill="#f4f3ec"/>
+<rect x="56" y="54" width="54" height="54" rx="14" fill="#14271f"/>
+<rect x="71" y="73" width="7" height="20" rx="3" fill="#d8e96a"/>
+<rect x="84" y="66" width="7" height="27" rx="3" fill="#d8e96a"/>
+<rect x="97" y="59" width="7" height="34" rx="3" fill="#d8e96a"/>
+<text x="130" y="78" class="sans ink" font-size="25" font-weight="700" letter-spacing="-.5">Social Intelligence Lab</text>
+<text x="130" y="105" class="sans muted" font-size="15" letter-spacing="1.7">EVIDENCE BEFORE INFERENCE</text>
+<line x1="56" y1="137" x2="1024" y2="137" stroke="#dce1d7" stroke-width="2"/>
+<rect x="56" y="177" width="214" height="40" rx="20" fill="#e5e9de"/>
+<text x="163" y="203" class="sans green" text-anchor="middle" font-size="15" font-weight="700" letter-spacing="1.5">A BETTER WAY TO READ SIGNAL</text>
+<text x="56" y="313" class="serif ink" font-size="77" letter-spacing="-2.2">A number is only</text>
+<text x="56" y="397" class="serif ink" font-size="77" letter-spacing="-2.2">useful when its</text>
+<text x="56" y="481" class="serif ink" font-size="77" letter-spacing="-2.2">context comes with it.</text>
+<text x="60" y="548" class="sans muted" font-size="25">Turn customer-authorized social exports into</text>
+<text x="60" y="583" class="sans muted" font-size="25">structured, comparable evidence.</text>
+<rect x="56" y="642" width="968" height="400" rx="26" fill="#14271f"/>
+<text x="96" y="708" class="sans lime" font-size="16" font-weight="700" letter-spacing="2">THE EVIDENCE PASSPORT</text>
+<text x="96" y="772" class="serif" fill="#fffefa" font-size="43">Make the trail visible.</text>
+<g class="sans" font-size="22" fill="#fffefa">
+  <circle cx="111" cy="840" r="15" fill="#d8e96a"/><path d="M103 840l6 6 11-14" stroke="#14271f" stroke-width="3.5" fill="none"/>
+  <text x="150" y="848">Source and import metadata</text>
+  <circle cx="111" cy="899" r="15" fill="#d8e96a"/><path d="M103 899l6 6 11-14" stroke="#14271f" stroke-width="3.5" fill="none"/>
+  <text x="150" y="907">A reproducible manifest hash</text>
+  <circle cx="111" cy="958" r="15" fill="#d8e96a"/><path d="M103 958l6 6 11-14" stroke="#14271f" stroke-width="3.5" fill="none"/>
+  <text x="150" y="966">Clear limits on what the evidence proves</text>
+</g>
+<line x1="96" y1="1000" x2="984" y2="1000" stroke="#466052" stroke-width="2"/>
+<text x="96" y="1027" class="sans" fill="#cad5c9" font-size="14">Integrity checks support traceability—not independent source authentication.</text>
+<text x="56" y="1121" class="serif ink" font-size="34">Build decisions on evidence, not isolated metrics.</text>
+<text x="56" y="1173" class="sans green" font-size="20" font-weight="700">social-intelligence-lab.vercel.app</text>
+<text x="56" y="1235" class="sans muted" font-size="15">Customer-authorized aggregate CSVs only · Native social connections are not live</text>
+<text x="56" y="1263" class="sans muted" font-size="15">Sample values are fictional · No benchmark or performance claim is implied</text>
+<line x1="56" y1="1298" x2="1024" y2="1298" stroke="#dce1d7" stroke-width="2"/>
+<text x="56" y="1326" class="sans muted" font-size="13" letter-spacing="1.5">SOCIAL INTELLIGENCE LAB  /  EVIDENCE BEFORE INFERENCE</text>
+</svg>
