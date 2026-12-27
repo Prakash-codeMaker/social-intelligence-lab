@@ -2394,6 +2394,11 @@ function buildReportHtml(report,dataset,client,rows,truncated,passport,competito
   const observedPeriodStart=minDate||"—";
   const observedPeriodEnd=maxDate||"—";
   const evidencePassportSection=buildEvidencePassportSection(passport);
+  const reportFeedbackLink = report.report_id && passport.report_version?.version_number !== undefined
+    ? '<p class="section note">Have feedback on this report? <a rel="noopener" href="https://sil-agency-ui-preview.vercel.app/feedback.html?type=report_feedback&report='
+      + encodeURIComponent(String(report.report_id)) + '&version=' + encodeURIComponent(String(passport.report_version.version_number))
+      + '">Share private feedback for this report version</a>. Useful, partly useful and not useful responses are all welcome.</p>'
+    : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${h(report.report_name)} · Social Intelligence Lab</title>
@@ -2445,7 +2450,7 @@ ${competitorHtml}
 ${evidencePassportSection}
 <section class="section"><h2>Methodology and interpretation</h2>${comparabilityReportHtml}${syntheticDemoRows?'<div class="callout"><b>SYNTHETIC DEMO DATA — NOT REAL PERFORMANCE.</b> '+syntheticDemoRows.toLocaleString("en-IN")+' included rows are fabricated solely to test the import and reporting workflow. They are not observed platform data, benchmarks, estimates or recommendations.</div>':""}<div class="callout"><b>Evidence limitation.</b> These observations were supplied by the customer and are marked customer-owned. The source claims and collection coverage have not been independently verified by Social Intelligence Lab. A sampled social metric is not equivalent to total platform activity, market size, demand or purchase intent.</div><p>Metrics are kept separate by platform, metric key, unit, data scope and collection method. Mean values are unweighted and descriptive only. The report does not infer causation, sentiment, audience representativeness or willingness to pay.</p></section>
 <section class="section detail" id="observationRegister"><h2>Observation register and lineage</h2><p id="traceStatus">Showing all ${rows.length.toLocaleString("en-IN")} normalized observation rows. Raw post text, captions and comments are not included.</p><button class="trace-action trace-control" id="clearTraceFilter" type="button">Clear group filter</button><div class="table-wrap"><table><thead><tr><th>Record ID</th><th>Fingerprint</th><th>Import batch ID</th><th>Source connection ID</th><th>Period</th><th>Platform</th><th>Entity</th><th>Metric</th><th>Value</th><th>Sample size</th><th>Scope</th><th>Collection method</th><th>Observed at</th><th>Collected at</th><th>Rights</th><th>Permitted uses</th><th>Source reference</th><th>Quality flags</th></tr></thead><tbody id="observationRows">${detailRows||'<tr><td colspan="18">No observation records.</td></tr>'}</tbody></table></div></section>
-<footer class="section note">Social Intelligence Lab · Generated from customer workspace data · Generated ${h(generated)} · This report preserves the supplied record values and does not certify the underlying source.</footer>
+${reportFeedbackLink}<footer class="section note">Social Intelligence Lab · Generated from customer workspace data · Generated ${h(generated)} · This report preserves the supplied record values and does not certify the underlying source.</footer>
 </main><script>(function(){
 const rows=Array.from(document.querySelectorAll("#observationRows tr[data-group-index]"));
 const status=document.getElementById("traceStatus"),clear=document.getElementById("clearTraceFilter");
