@@ -132,3 +132,24 @@ test("consent is required", () => {
   const result = validateFeedbackPayload(validPayload({ consent: false }));
   assert.equal(result.ok, false);
 });
+
+test("oversized JSON is rejected even when Content-Length is absent", async () => {
+  const mock = sqlMock();
+  const handler = createFeedbackHandler({
+    neonClient: mock.neonClient,
+    env: {
+      VERCEL_ENV: "preview",
+      SIL_FEEDBACK_DATABASE_URL: "postgresql://preview.invalid/db",
+      SIL_FEEDBACK_RATE_LIMIT_SECRET: "test-only-secret",
+    },
+    getAddress: () => "203.0.113.8",
+  });
+  const res = response();
+  await handler({
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: { ...validPayload(), unexpected: "x".repeat(9_000) },
+  }, res);
+  assert.equal(res.statusCode, 413);
+  assert.equal(mock.calls.length, 0);
+});
