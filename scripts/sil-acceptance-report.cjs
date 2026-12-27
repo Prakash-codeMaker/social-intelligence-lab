@@ -5,8 +5,8 @@ function redactSensitiveMessage(error, secrets = []) {
   for (const secret of secrets) {
     if (secret) message = message.split(String(secret)).join("[redacted]");
   }
-  message = message.replace(/Bearer\\s+[A-Za-z0-9._~-]+/g, "Bearer [redacted]");
-  message = message.replace(/\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b/g, "[JWT redacted]");
+  message = message.replace(/Bearer\s+[A-Za-z0-9._~-]+/g, "Bearer [redacted]");
+  message = message.replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[JWT redacted]");
   return message.slice(0, 1000);
 }
 
@@ -45,7 +45,7 @@ function renderAcceptanceSummary(report) {
   ];
 
   if (report.failure) lines.push("", "**Failure:** " + report.failure);
-  return lines.join("\\n") + "\\n";
+  return lines.join("\n") + "\n";
 }
 
 module.exports = {
