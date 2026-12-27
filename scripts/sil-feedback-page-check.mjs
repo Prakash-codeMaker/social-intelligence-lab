@@ -37,7 +37,8 @@ assert.match(page, /value="useful"/);
 assert.match(page, /report_reference/);
 assert.match(page, /report_version/);
 assert.match(client, /credentials:\s*"omit"/);
-assert.match(client, /params\.get\("type"\)/);\nassert.match(client, /"report_feedback"/);
+assert.match(client, /params\.get\("type"\)/);
+assert.match(client, /"report_feedback"/);
 assert.doesNotMatch(client, /SIL_FEEDBACK_DATABASE_URL|SIL_FEEDBACK_RATE_LIMIT_SECRET/);
 
 assert.match(agency, /reportFeedbackLink/);
