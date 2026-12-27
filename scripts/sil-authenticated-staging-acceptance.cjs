@@ -503,7 +503,7 @@ main().catch(error => {
   for (const secret of [BYPASS_SECRET, USER_A_EMAIL, USER_A_PASSWORD, USER_B_EMAIL, USER_B_PASSWORD]) {
     if (secret) message = message.split(secret).join("[redacted]");
   }
-  message = message.replace(/Bearer\\s+[A-Za-z0-9._~-]+/g, "Bearer [redacted]").slice(0, 1000);
+  message = message.replace(/Bearer\s+[A-Za-z0-9._~-]+/g, "Bearer [redacted]").slice(0, 1000);
   console.error("SIL authenticated staging acceptance failed: " + message);
   try { writeSummary("FAILED", message); } catch {}
   process.exitCode = 1;
