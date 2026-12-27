@@ -1,7 +1,7 @@
 # SIL pilot environment readiness
 
-Last reviewed: 2026-12-25 17:21 UTC  
-Status: **integrated to feature branch; staging aliases verified; real authenticated browser acceptance pending**
+Last reviewed: 2026-12-27 04:05 UTC  
+Status: **latest feature PR unit/synthetic checks pass; real Neon job skipped on PR; release is NO-GO pending red-line reconciliation**
 
 This is the current release-gate record for Social Intelligence Lab (SIL). For product strategy and the execution decision, see [PROJECT_STATE.md](./PROJECT_STATE.md). Older readiness statements in historical sections are superseded by this current record.
 
@@ -210,3 +210,17 @@ A no-browser alternative has been added in scripts/sil-neon-authenticated-api-ac
 The run verified: Identity A and B email verification/sign-in; JWT signature/key/issuer/expiry and database-role validation; organization/workspace/client/dataset setup; one atomic synthetic CSV import with database-generated retention expiry; report brief persistence; denial of B's cross-tenant read and write; and A's policy-compliant dataset deletion request using the real signed session. The final run's dataset/import/record, two organizations and two disposable Neon Auth users were subsequently removed through the staging operator deletion protocol.
 
 **Legacy staging fixtures:** earlier debugging runs predated the authenticated deletion-request step. The staging branch still contains 16 synthetic acceptance organizations, 7 synthetic datasets with 7 records and 7 import rows, and 24 disposable Neon Auth test users as of this inventory. No customer data is involved. Those older datasets do not yet have valid authenticated deletion-request events; their existing deletion guards were left intact rather than bypassed. Do not interpret the successful final run as proof that these older fixtures were also removed.
+
+
+## Fresh red-line recheck — 2026-12-27 04:05 UTC
+
+This section supersedes older status snapshots above where they conflict. The complete execution sequence is in [SIL_RED_LINE_EXECUTION_PLAN.md](./SIL_RED_LINE_EXECUTION_PLAN.md).
+
+- Active feature PR #30 is open/draft, head `ed1f456f8ca2a628f3b58c4e49c3eb56984679c9`, base `feature/sil-evidence-navigation-v1`. It is part of a multi-PR stack, not a main-branch release candidate.
+- Production/main remained at `1a42e458a5cea9995d3ae0414c69469e5484bdff` during this check. No production deployment or main-branch change was performed.
+- Latest feature CI run [#52053950751](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52053950751) passed its unit/synthetic/browser job. The real Neon Auth/Data API job was skipped because the event was a pull request; this is not live Neon end-to-end acceptance.
+- Four Vercel config locations exist in the feature tree: root, src/, research-api/ and research-api/src/. They do not yet constitute a proven project/root-directory map. The two Research API configs use different function path conventions. Confirm Vercel project settings and active config before any deployment.
+- A 2026-12-26 read-only staging inventory found older synthetic fixtures and pending dataset-deletion requests that conflict with earlier prose stating all staging branches were empty. Use the operator deletion lifecycle only; do not bypass guards.
+- The positive customer path remains pending: customer-authorized aggregate import, analyst approval, Passport/version receipt, report delivery, client feedback and first-party outcome.
+
+**Release status: NO-GO.** A passing PR CI run, an earlier synthetic authenticated API run, or the existence of a stable preview alias does not individually satisfy production or customer-pilot readiness.
