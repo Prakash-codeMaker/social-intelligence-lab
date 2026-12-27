@@ -126,6 +126,15 @@ Read-only 30-day analytics for 2026-11-27 through 2026-12-27 returned:
 
 The current analytics baseline is too small/incomplete to claim meaningful reach or product traction. First validate each connected account's insights in the native platform, then compare again through Metricool.
 
+### Current publishing window — checked 2026-12-27 (Asia/Calcutta)
+
+Metricool's planner returned **no scheduled posts** for 2026-12-27 through 2027-01-03. Its best-time model returned these candidate slots in the next 48 hours:
+
+- Instagram: Monday, 2026-12-28 at 10:00 IST.
+- YouTube: Monday, 2026-12-28 at 16:00 IST.
+
+Treat these as Metricool's suggested slots, not guaranteed reach. The account is currently too small for confident performance inference. Instagram requires an image or carousel for a feed post; YouTube requires a video and an audience setting/title. No usable campaign image/video was yet created, and no post has been scheduled. Any first post still needs final text, asset, destination and schedule shown to the user, followed by explicit approval.
+
 ### Promotion engine
 
 Use Metricool for an honest, repeatable publishing and measurement loop:
