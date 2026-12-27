@@ -1,6 +1,6 @@
 # SIL Red-Line Execution and Customer Value Plan
 
-**Last verified:** 2026-12-27 04:00–04:29 UTC  
+**Last rechecked:** 2026-12-27 (latest CI and Metricool checks)  
 **Repository:** Prakash-codeMaker/social-intelligence-lab  
 **Working branch:** feature/sil-evidence-impact-v1  
 **Feature PR:** [#30 — Evidence Impact and Guided Investigation](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/30)  
@@ -79,7 +79,7 @@ Keep the workflow linear:
 
 ### Customer Value Ledger — implemented on the active feature branch
 
-**Latest cross-layer verification:** customer-journey integration assertions were added to verify the in-product form, validator wiring, tenant-scoped `report.outcome.recorded` metadata and source/preview parity. The corrected run [#52057676169](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057676169) completed successfully. Its unit/synthetic job passed, including the five new ledger validator cases and the new integration assertions; the real Neon acceptance job was skipped because this is a pull-request event. This closes the new CI/test-code red line only; it does not prove live Neon acceptance, preview freshness or pilot value.
+**Latest cross-layer verification:** customer-journey integration assertions were added to verify the in-product form, validator wiring, tenant-scoped `report.outcome.recorded` metadata and source/preview parity. The corrected run [#52057676169](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057676169) completed successfully. The refreshed readiness/documentation update also passed CI in [#52057819185](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057819185). The real Neon acceptance job was skipped on PR events. This closes the new CI/test-code red line only; it does not prove live Neon acceptance, preview freshness or pilot value.
 
 
 
@@ -230,7 +230,7 @@ Metricool currently provides post publishing and analytics for the connected Ins
 
 ### Preview freshness and quota — 2026-12-27
 
-The Customer Value Ledger source and test changes are committed to the feature branch and the code-bearing CI run passed. GitHub Actions run [#52057096350](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057096350) completed with its unit-test, standalone runner, public-preview browser, guided-investigation browser, syntax, synthetic demo, JWT verifier, deletion-safeguard and recovery-preflight steps all successful. The real Neon Auth/Data API job was skipped by PR policy. The docs-only follow-up run [#52057227324](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057227324) also completed both CI job handling and is reported below as the current branch test reference; verify exact check status before release.
+The Customer Value Ledger source and test changes are committed to the feature branch and the code-bearing CI run passed. GitHub Actions run [#52057096350](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057096350) completed with its unit-test, standalone runner, public-preview browser, guided-investigation browser, syntax, synthetic demo, JWT verifier, deletion-safeguard and recovery-preflight steps all successful. The real Neon Auth/Data API job was skipped by PR policy. The refreshed readiness/documentation commit also passed CI in run [#52057819185](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057819185). The real Neon acceptance job was skipped for the pull-request event.
 
 Read-only Vercel deployment listings still show the latest Agency UI preview at commit `19a832327406b21b4ffc06a703e680407539fbe1`, not the new feature head. Attempting a preview-only deployment for the exact current feature commit was refused by Vercel with HTTP 402 `api-deployments-free-per-day`. The error stated the daily deployment API allowance had been exceeded and requested a 24-hour retry window. The runtime has no Vercel CLI executable for the suggested fallback and no local source checkout. No manual build/deployment workaround was taken, no project settings were changed, no API/runner deployment was created, and production aliases were untouched.
 
