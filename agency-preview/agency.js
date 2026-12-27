@@ -2563,17 +2563,20 @@ function renderEvidenceDiffPanel(previousMetadata,currentMetadata,evidenceGraph=
       '</section>';
   }
   const rows=diff.changes.map(change=>{
-    const stages=evidenceGraph?evidenceGraphStagesForDiff(change.key):[];
-    const stageTargets=stages.map(stage=>'<a class="ag-eg-jump" href="#sil-eg-stage-'+esc(stage)+'">'+esc({
-      sources:"Source context",imports:"Import batches",observations:"Observation groups",
-      series:"Measurement series",findings:"Report findings",reviews:"Reviews and versions",
-      outcomes:"Actions and outcomes"
-    }[stage]||stage)+'</a>');
     const graphDimensionFields={
       platforms:"platform",metric_keys:"metric_key",units:"metric_unit",
       data_scopes:"data_scope",collection_methods:"collection_method"
     };
     const graphDimension=graphDimensionFields[change.key];
+    // Dimension changes link only to exact current metric-series nodes. Removed
+    // historical values are not present in graph_values and no broad stage link
+    // is offered when the current graph has no exact value match.
+    const stageTargets=graphDimension?[]:(evidenceGraph?evidenceGraphStagesForDiff(change.key):[]).map(stage=>
+      '<a class="ag-eg-jump" href="#sil-eg-stage-'+esc(stage)+'">'+esc({
+        sources:"Source context",imports:"Import batches",observations:"Observation groups",
+        series:"Measurement series",findings:"Report findings",reviews:"Reviews and versions",
+        outcomes:"Actions and outcomes"
+      }[stage]||stage)+'</a>');
     const currentValues=Array.isArray(change.graph_values)?change.graph_values:[];
     if(evidenceGraph&&graphDimension&&currentValues.length){
       const nodeTargets=findEvidenceGraphSeriesTargets(evidenceGraph,{
@@ -2584,7 +2587,8 @@ function renderEvidenceDiffPanel(previousMetadata,currentMetadata,evidenceGraph=
       }
     }
     const targets=[...new Set(stageTargets)].join(" · ");
-    return '<tr><td><b>'+esc(change.label)+'</b><small>'+esc(change.detail||"")+'</small></td><td>'+esc(change.before)+'</td><td>'+esc(change.after)+'</td><td><span class="ag-pill '+(change.severity==="blocker"?"warn":change.severity==="review"?"muted":"")+'">'+esc(change.severity)+'</span></td><td>'+(targets||'<span class="ag-eg-no-target">No matching node or stage</span>')+'</td></tr>';
+    const noTargetLabel=graphDimension?"No exact current series node":"No matching node or stage";
+    return '<tr><td><b>'+esc(change.label)+'</b><small>'+esc(change.detail||"")+'</small></td><td>'+esc(change.before)+'</td><td>'+esc(change.after)+'</td><td><span class="ag-pill '+(change.severity==="blocker"?"warn":change.severity==="review"?"muted":"")+'">'+esc(change.severity)+'</span></td><td>'+(targets||'<span class="ag-eg-no-target">'+noTargetLabel+'</span>')+'</td></tr>';
   }).join("");
   const status=diff.changed?"CHANGES DETECTED":"NO CHANGES";
   const intro=diff.changed

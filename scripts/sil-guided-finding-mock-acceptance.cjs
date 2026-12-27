@@ -594,6 +594,42 @@ async function main() {
     assert.equal((await historyFindingPanel.innerText()).includes("synthetic.invalid"), false,
       "Historical inspection must not expose raw source URLs.");
 
+    // A valid summary can name a current dimension value that is not represented
+    // by any current Evidence Graph series. The diff must not offer a guessed
+    // stage-level or historical-value jump in that case.
+    await page.evaluate(() => {
+      const version = window.__SIL_TEST_FIXTURE__.tables.audit_events.find(event =>
+        event.audit_event_id === "sil-mock-version-2");
+      version.metadata.evidence_summary.dimensions.platforms = ["SIL-No-Current-Series-Target"];
+    });
+    await page.locator('.ag-nav-item[data-tab="reports"]').click();
+    reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
+    await reportRow.locator('[data-action="view-report-history"]').click();
+    await historyPanel.locator('[aria-label="Evidence difference between report versions"]').waitFor({ state: "visible" });
+    const noTargetPlatformRow = historyPanel.locator('[aria-label="Evidence difference between report versions"] tbody tr').filter({
+      hasText: "Platforms"
+    });
+    assert.equal(await noTargetPlatformRow.locator("a").count(), 0,
+      "A dimension diff without an exact current series node must not expose a guessed graph jump.");
+    assert.match(await noTargetPlatformRow.innerText(), /No exact current series node/);
+
+    // A v1 envelope with missing required fields is not a safe basis for a
+    // field-level comparison; the UI must say NOT AVAILABLE instead of showing
+    // missing dimensions as removals.
+    await page.evaluate(() => {
+      const version = window.__SIL_TEST_FIXTURE__.tables.audit_events.find(event =>
+        event.audit_event_id === "sil-mock-version-2");
+      delete version.metadata.evidence_summary.dimensions.platforms;
+    });
+    await page.locator('.ag-nav-item[data-tab="reports"]').click();
+    reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
+    await reportRow.locator('[data-action="view-report-history"]').click();
+    const unavailableDiff = historyPanel.locator(".ag-evidence-diff-card");
+    await unavailableDiff.getByText("NOT AVAILABLE").waitFor({ state: "visible", timeout: 15000 });
+    assert.match(await unavailableDiff.innerText(), /incomplete evidence summary/i);
+    assert.equal(await unavailableDiff.locator("tbody tr").count(), 0,
+      "No field-level changes may be shown for an incomplete summary.");
+
     const finalWrites = await page.evaluate(() => window.__SIL_TEST_WRITES__);
     assert.equal(finalWrites.length, 1,
       "History browsing and graph selection must not create additional audit writes.");
@@ -605,6 +641,8 @@ async function main() {
     console.log("PASS: no-version Report Version History exposes finding investigation and exact observations");
     console.log("PASS: two synthetic version receipts render an Evidence Diff and remain linked to stale historical review metadata");
     console.log("PASS: finding investigation remains available from populated Version History and uses the current exact observation snapshot");
+    console.log("PASS: unmatched current dimension values do not create guessed Evidence Graph navigation");
+    console.log("PASS: incomplete v1 evidence summaries render an explicit NOT AVAILABLE state");
     console.log("PASS: normalized rows produce one report finding in the interactive Evidence Graph");
     console.log("PASS: finding investigation displays the two exact supporting observations without raw source URLs");
     console.log("PASS: Use this finding in analyst review links the finding to the existing review form");

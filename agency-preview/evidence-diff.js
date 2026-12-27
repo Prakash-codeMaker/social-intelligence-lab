@@ -151,21 +151,79 @@ function addChange(changes, key, label, before, after, detail = "", severity = "
   });
 }
 
+
+function evidenceSummaryProblem(summary) {
+  if (!summary || typeof summary !== "object" || Array.isArray(summary)) return "missing";
+  if (summary.schema !== SUMMARY_SCHEMA) return "unsupported";
+  const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  const nonNegativeInteger = value => Number.isInteger(value) && value >= 0;
+  const nullableText = value => value === null || typeof value === "string";
+
+  if (!nonNegativeInteger(summary.record_count) || typeof summary.partial !== "boolean" ||
+      !nonNegativeInteger(summary.series_count) || !nonNegativeInteger(summary.import_count)) {
+    return "incomplete";
+  }
+  if (!summary.reporting_window || typeof summary.reporting_window !== "object" ||
+      Array.isArray(summary.reporting_window) ||
+      !["start", "end", "observed_start", "observed_end"].every(key =>
+        own(summary.reporting_window, key) && nullableText(summary.reporting_window[key]))) {
+    return "incomplete";
+  }
+  if (!summary.dimensions || typeof summary.dimensions !== "object" || Array.isArray(summary.dimensions) ||
+      !DIMENSIONS.every(([key]) => Array.isArray(summary.dimensions[key]) &&
+        summary.dimensions[key].every(value => typeof value === "string" && value.trim()))) {
+    return "incomplete";
+  }
+  if (!summary.import_counts || typeof summary.import_counts !== "object" ||
+      Array.isArray(summary.import_counts)) {
+    return "incomplete";
+  }
+  const importCountFields = ["total", "completed", "failed", "pending", "unknown", "excluded_rows", "orphan_rows"];
+  if (!importCountFields.every(key => nonNegativeInteger(summary.import_counts[key])) ||
+      typeof summary.import_counts.registry_truncated !== "boolean") {
+    return "incomplete";
+  }
+  if (!own(summary, "import_registry_sha256") || !nullableText(summary.import_registry_sha256) ||
+      !own(summary, "manifest_sha256") || !nullableText(summary.manifest_sha256)) {
+    return "incomplete";
+  }
+  if (!summary.coverage || typeof summary.coverage !== "object" || Array.isArray(summary.coverage)) {
+    return "incomplete";
+  }
+  for (const field of COVERAGE_FIELDS) {
+    const item = summary.coverage[field];
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        !nonNegativeInteger(item.present) || !nonNegativeInteger(item.total) ||
+        item.total !== summary.record_count || item.present > item.total ||
+        typeof item.percent !== "number" || !Number.isFinite(item.percent) ||
+        item.percent < 0 || item.percent > 100) {
+      return "incomplete";
+    }
+  }
+  return "";
+}
+
 /**
- * Compares two persisted version metadata objects. Legacy versions remain valid;
- * when either side lacks the v1 evidence summary, the caller receives an explicit
- * unavailable result rather than a guessed diff.
+ * Compares two persisted version metadata objects. Legacy and incomplete summaries
+ * remain readable, but a detailed diff is shown only when both v1 summaries contain
+ * the complete metadata shape written by this version of the engine.
  */
 export function buildEvidenceVersionDiff(previousMetadata, currentMetadata) {
   const previous = previousMetadata && typeof previousMetadata === "object" ? previousMetadata : {};
   const current = currentMetadata && typeof currentMetadata === "object" ? currentMetadata : {};
   const before = previous.evidence_summary;
   const after = current.evidence_summary;
+  const beforeProblem = evidenceSummaryProblem(before);
+  const afterProblem = evidenceSummaryProblem(after);
 
-  if (before?.schema !== SUMMARY_SCHEMA || after?.schema !== SUMMARY_SCHEMA) {
+  if (beforeProblem || afterProblem) {
+    const hasLegacySummary = beforeProblem === "missing" || beforeProblem === "unsupported" ||
+      afterProblem === "missing" || afterProblem === "unsupported";
     return {
       available: false,
-      reason: "A previous or current version predates the evidence-summary format. Existing hashes and version receipts remain available, but a detailed field-level diff cannot be reconstructed.",
+      reason: hasLegacySummary
+        ? "A previous or current version predates the evidence-summary format. Existing hashes and version receipts remain available, but a detailed field-level diff cannot be reconstructed."
+        : "A previous or current version contains an incomplete evidence summary. Existing hashes and version receipts remain available, but a detailed field-level diff cannot be reconstructed safely.",
       previous_version: previous.version_number ?? null,
       current_version: current.version_number ?? null,
       changes: []
