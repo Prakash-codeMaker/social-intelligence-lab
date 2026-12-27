@@ -68,15 +68,9 @@ jobs:
       - name: Install engine dependencies
         working-directory: packages/sil-v1-intelligence-engine
         run: npm ci --no-audit --no-fund
-      - name: Regenerate monitoring runner lockfile for security overrides
-        working-directory: monitoring-runner
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install standalone runner dependencies
         working-directory: monitoring-runner
         run: npm ci --no-audit --no-fund
-      - name: Regenerate Research API lockfile for security overrides
-        working-directory: research-api/src
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Install Research API dependencies
         working-directory: research-api/src
         run: npm ci --no-audit --no-fund
@@ -99,16 +93,6 @@ jobs:
         if: success() && matrix.node-version == '22'
         working-directory: src
         run: npm audit --audit-level=high --omit=dev
-      - name: Upload patched dependency lockfiles (Node 22)
-        if: success() && matrix.node-version == '22'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sil-patched-dependency-lockfiles
-          path: |
-            monitoring-runner/package-lock.json
-            research-api/src/package-lock.json
-          if-no-files-found: error
-          retention-days: 1
       - name: Verify private schedule handler module
         working-directory: research-api/src
         run: node -e "import('./api/staging-feed-refresh.js').then(() => console.log('private schedule handler loaded'))"
