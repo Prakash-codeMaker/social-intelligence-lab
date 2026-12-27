@@ -67,8 +67,38 @@ export function buildReportInsights({
   const syntheticDemoRows = data.filter(row => row.data_scope === "synthetic_demo_only" || String(row.source_reference || "").startsWith("SYNTHETIC-DEMO-NOT-REAL")).length;
   const rawContentRetainedRows = data.filter(row => row.raw_content_retained === true).length;
 
+  // Report review pages often start with normalized rows rather than pre-built
+  // report HTML month buckets. Derive the exact same monthly grouping here so
+  // findings are available in the interactive Evidence Graph as well.
+  const effectiveMonthBuckets = Array.isArray(monthBuckets) && monthBuckets.length
+    ? monthBuckets
+    : (() => {
+      const grouped = new Map();
+      for (const row of data) {
+        const month = String(row?.period_start || "").slice(0, 7);
+        const valuePresent = present(row?.metric_value);
+        const value = Number(row?.metric_value);
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !valuePresent || !Number.isFinite(value)) continue;
+        const entityType = row.entity_type || "other";
+        const entityKey = row.entity_key || row.entity_name || "unknown";
+        const entityName = row.entity_name || row.entity_key || "Unknown entity";
+        const key = [row.platform, row.metric_key, row.metric_unit, row.data_scope,
+          row.collection_method, entityType, entityKey, month]
+          .map(item => String(item ?? "")).join("|");
+        if (!grouped.has(key)) grouped.set(key, {
+          platform: row.platform, metric: row.metric_key, unit: row.metric_unit,
+          scope: row.data_scope, method: row.collection_method,
+          entityType, entityKey, entityName, month, count: 0, sum: 0
+        });
+        const bucket = grouped.get(key);
+        bucket.count++;
+        bucket.sum += value;
+      }
+      return Array.from(grouped.values());
+    })();
+
   const series = new Map();
-  for (const bucket of monthBuckets) {
+  for (const bucket of effectiveMonthBuckets) {
     if (!/^\d{4}-\d{2}$/.test(String(bucket.month || ""))) continue;
     const key = [bucket.platform, bucket.metric, bucket.unit, bucket.scope, bucket.method, bucket.entityType, bucket.entityKey].map(v => String(v ?? "")).join("|");
     if (!series.has(key)) series.set(key, []);

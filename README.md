@@ -6,7 +6,7 @@ Production site: https://social-intelligence-lab.vercel.app/
 
 ## Current project direction
 
-The current product strategy, verified engineering status and next release gates are maintained in [PROJECT_STATE.md](./PROJECT_STATE.md). The chosen near-term path is a narrow, evidence-first agency pilot using customer-authorized aggregate data—not a broad social-listening connector build.
+The current product strategy, verified engineering status and next release gates are maintained in [PROJECT_STATE.md](./PROJECT_STATE.md). The current operational red lines, deployment-directory reconciliation, customer-value priorities and distribution baseline are in [SIL_RED_LINE_EXECUTION_PLAN.md](./SIL_RED_LINE_EXECUTION_PLAN.md). The chosen near-term path is a narrow, evidence-first agency pilot using customer-authorized aggregate data—not a broad social-listening connector build.
 
 ## Repository recovery
 

@@ -12,6 +12,7 @@ import {
   reportDeliveryStatus,
   buildAgencyOnboardingProgress,
   validateOutcomeRecord,
+  validateCustomerValueRecord,
   validateGrowthPlan,
   assessGrowthOutcome,
   validateReportPeriod
@@ -227,6 +228,83 @@ test("validates and normalizes outcome evidence", () => {
   assert.throws(() => validateOutcomeRecord({
     outcome: "achieved", metric: "Leads", baseline: 1, current: 2, measuredOn: "2026-02-30"
   }), /valid measurement date/);
+});
+
+
+test("customer value ledger records measured workflow time, rework and direct client response", () => {
+  const value = validateCustomerValueRecord({
+    baselineActiveMinutes: "120",
+    silActiveMinutes: "85",
+    silReviewMinutes: "15",
+    measurementMethod: "stopwatch",
+    revisionCycles: "2",
+    reconciliationCorrections: "4",
+    clientUsefulnessSource: "client_direct",
+    clientUsefulness: "useful",
+    decisionStatus: "experiment_planned",
+    repeatIntent: "wants_repeat",
+    notes: "Same reporting scope; stopwatch timing."
+  });
+  assert.deepEqual(value, {
+    schema: "sil/customer-value-ledger/v1",
+    time: {
+      baselineActiveMinutes: 120,
+      silActiveMinutes: 85,
+      silReviewMinutes: 15,
+      measurementMethod: "stopwatch",
+      minutesSaved: 35,
+      interpretation: "less_or_equal_time"
+    },
+    revisionCycles: 2,
+    reconciliationCorrections: 4,
+    clientFeedback: { source: "client_direct", usefulness: "useful" },
+    decisionStatus: "experiment_planned",
+    repeatIntent: "wants_repeat",
+    notes: "Same reporting scope; stopwatch timing."
+  });
+});
+
+test("customer value ledger preserves negative time results without claiming savings", () => {
+  const value = validateCustomerValueRecord({
+    baselineActiveMinutes: 60,
+    silActiveMinutes: 75,
+    measurementMethod: "time_log"
+  });
+  assert.equal(value.time.minutesSaved, -15);
+  assert.equal(value.time.interpretation, "more_time_with_sil");
+});
+
+test("customer value ledger is optional and empty defaults create no event payload", () => {
+  assert.equal(validateCustomerValueRecord({}), null);
+  assert.equal(validateCustomerValueRecord({
+    clientUsefulnessSource: "not_collected",
+    clientUsefulness: "not_collected",
+    decisionStatus: "not_recorded",
+    repeatIntent: "not_asked"
+  }), null);
+});
+
+test("customer value ledger rejects incomplete timing, invalid review time and unmeasured method", () => {
+  assert.throws(() => validateCustomerValueRecord({
+    baselineActiveMinutes: 60, measurementMethod: "stopwatch"
+  }), /both baseline and SIL active minutes/);
+  assert.throws(() => validateCustomerValueRecord({
+    baselineActiveMinutes: 60, silActiveMinutes: 45
+  }), /Choose how workflow time was measured/);
+  assert.throws(() => validateCustomerValueRecord({
+    baselineActiveMinutes: 60, silActiveMinutes: 45, silReviewMinutes: 50,
+    measurementMethod: "time_log"
+  }), /cannot exceed total SIL active minutes/);
+});
+
+test("customer value ledger rejects inferred client usefulness and invalid counts or enums", () => {
+  assert.throws(() => validateCustomerValueRecord({
+    clientUsefulnessSource: "not_collected", clientUsefulness: "useful"
+  }), /Only direct client feedback/);
+  assert.throws(() => validateCustomerValueRecord({ revisionCycles: 1.5 }), /whole number/);
+  assert.throws(() => validateCustomerValueRecord({ reconciliationCorrections: 10001 }), /between 0 and 10000/);
+  assert.throws(() => validateCustomerValueRecord({ repeatIntent: "yes" }), /valid repeat-use response/);
+  assert.throws(() => validateCustomerValueRecord({ notes: "x".repeat(501) }), /500 characters or fewer/);
 });
 
 test("analyst readiness checklist distinguishes hard blockers from required human review", () => {

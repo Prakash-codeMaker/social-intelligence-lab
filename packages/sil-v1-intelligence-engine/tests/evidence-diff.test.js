@@ -151,7 +151,10 @@ test("maps Evidence Diff fields to relevant Evidence Graph stages", () => {
 test("dimension diffs preserve exact current values for deterministic graph navigation", () => {
   const previous = {
     version_number: 1,
-    evidence_summary: summary([base])
+    evidence_summary: summary([
+      base,
+      { ...base, platform: "Facebook" }
+    ])
   };
   const current = {
     version_number: 2,
@@ -165,4 +168,34 @@ test("dimension diffs preserve exact current values for deterministic graph navi
   const metricChange = diff.changes.find(change => change.key === "metric_keys");
   assert.deepEqual(platformChange.graph_values, ["Instagram", "TikTok"]);
   assert.deepEqual(metricChange.graph_values, ["reach", "video_views"]);
+  assert.equal(platformChange.graph_values.includes("Facebook"), false,
+    "Removed historical values must not be represented as current graph targets.");
+});
+
+test("does not reconstruct a field-level diff from an incomplete v1 evidence summary", () => {
+  const complete = summary([base]);
+  const incomplete = structuredClone(complete);
+  delete incomplete.dimensions.platforms;
+  delete incomplete.coverage.source_reference;
+  const diff = buildEvidenceVersionDiff(
+    { version_number: 7, evidence_summary: complete },
+    { version_number: 8, evidence_summary: incomplete }
+  );
+  assert.equal(diff.available, false);
+  assert.match(diff.reason, /incomplete evidence summary/i);
+  assert.deepEqual(diff.changes, []);
+});
+
+test("does not treat missing summary fields as removed values or unchanged coverage", () => {
+  const complete = summary([base]);
+  const incomplete = structuredClone(complete);
+  delete incomplete.reporting_window;
+  delete incomplete.import_counts;
+  const diff = buildEvidenceVersionDiff(
+    { version_number: 9, evidence_summary: incomplete },
+    { version_number: 10, evidence_summary: complete }
+  );
+  assert.equal(diff.available, false);
+  assert.match(diff.reason, /cannot be reconstructed safely/i);
+  assert.deepEqual(diff.changes, []);
 });

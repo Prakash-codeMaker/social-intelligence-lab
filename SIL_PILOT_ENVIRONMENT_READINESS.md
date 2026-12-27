@@ -1,7 +1,7 @@
 # SIL pilot environment readiness
 
-Last reviewed: 2026-12-25 17:21 UTC  
-Status: **integrated to feature branch; staging aliases verified; real authenticated browser acceptance pending**
+Last reviewed: 2026-12-27 04:29 UTC  
+Status: **latest feature PR unit/synthetic checks pass; real Neon job skipped on PR; release is NO-GO pending red-line reconciliation**
 
 This is the current release-gate record for Social Intelligence Lab (SIL). For product strategy and the execution decision, see [PROJECT_STATE.md](./PROJECT_STATE.md). Older readiness statements in historical sections are superseded by this current record.
 
@@ -210,3 +210,38 @@ A no-browser alternative has been added in scripts/sil-neon-authenticated-api-ac
 The run verified: Identity A and B email verification/sign-in; JWT signature/key/issuer/expiry and database-role validation; organization/workspace/client/dataset setup; one atomic synthetic CSV import with database-generated retention expiry; report brief persistence; denial of B's cross-tenant read and write; and A's policy-compliant dataset deletion request using the real signed session. The final run's dataset/import/record, two organizations and two disposable Neon Auth users were subsequently removed through the staging operator deletion protocol.
 
 **Legacy staging fixtures:** earlier debugging runs predated the authenticated deletion-request step. The staging branch still contains 16 synthetic acceptance organizations, 7 synthetic datasets with 7 records and 7 import rows, and 24 disposable Neon Auth test users as of this inventory. No customer data is involved. Those older datasets do not yet have valid authenticated deletion-request events; their existing deletion guards were left intact rather than bypassed. Do not interpret the successful final run as proof that these older fixtures were also removed.
+
+
+## Fresh red-line recheck — 2026-12-27 04:05 UTC
+
+This section supersedes older status snapshots above where they conflict. The complete execution sequence is in [SIL_RED_LINE_EXECUTION_PLAN.md](./SIL_RED_LINE_EXECUTION_PLAN.md).
+
+- Active feature PR #30 is open/draft, head `ed1f456f8ca2a628f3b58c4e49c3eb56984679c9`, base `feature/sil-evidence-navigation-v1`. It is part of a multi-PR stack, not a main-branch release candidate.
+- Production/main remained at `1a42e458a5cea9995d3ae0414c69469e5484bdff` during this check. No production deployment or main-branch change was performed.
+- Latest feature CI run [#52053950751](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52053950751) passed its unit/synthetic/browser job. The real Neon Auth/Data API job was skipped because the event was a pull request; this is not live Neon end-to-end acceptance.
+- Four Vercel config locations exist in the feature tree: root, src/, research-api/ and research-api/src/. They do not yet constitute a proven project/root-directory map. The two Research API configs use different function path conventions. Confirm Vercel project settings and active config before any deployment.
+- A 2026-12-26 read-only staging inventory found older synthetic fixtures and pending dataset-deletion requests that conflict with earlier prose stating all staging branches were empty. Use the operator deletion lifecycle only; do not bypass guards.
+- The positive customer path remains pending: customer-authorized aggregate import, analyst approval, Passport/version receipt, report delivery, client feedback and first-party outcome.
+
+**Release status: NO-GO.** A passing PR CI run, an earlier synthetic authenticated API run, or the existence of a stable preview alias does not individually satisfy production or customer-pilot readiness.
+
+
+## Vercel project verification — 2026-12-27 04:29 UTC
+
+Read-only Vercel inspection confirmed the live deployment separation documented in [SIL_RED_LINE_EXECUTION_PLAN.md](./SIL_RED_LINE_EXECUTION_PLAN.md): `social-intelligence-lab` is the public production project, while `sil-agency-ui-preview`, `social-intelligence-lab-staging-api` and `sil-monitoring-staging-runner` deploy separately from the feature branch. The production deployment commit is four commits behind the current `main` SHA, but both resolve to the same Git tree hash; no production source-tree drift was found. The current UI/API/runner previews were READY on the feature branch. Staging UI and API have Vercel SSO protection enabled; the runner uses a private scheduled handler and a separate JWT/workspace-membership-checked bridge, but project-level SSO is off and route-level protections must remain covered by tests.
+
+The Vercel project read response did not expose active root directory/build/install/output settings, so those remain unverified rather than assumed. Vercel Node versions reported 26.x for the production/API/runner projects and 22.x for the UI, while CI uses Node 20; add actual runtime coverage or standardise deliberately. Vercel Web Analytics was disabled on all four projects. No settings, environment variables, domains or deployments were changed.
+
+**Release status remains NO-GO** pending root-directory verification, runtime compatibility proof, clean database bootstrap, guarded staging fixture reconciliation and the complete positive customer workflow.
+
+
+## Feature preview freshness — 2026-12-27
+
+The Customer Value Ledger code and tests are committed on `feature/sil-evidence-impact-v1`; CI run [#52057096350](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057096350) passed the unit, runner, browser, syntax and synthetic/security suite. The real Neon acceptance job was skipped by PR policy. The latest observed Vercel Agency UI preview is still built from `19a832327406b21b4ffc06a703e680407539fbe1`, not the tested feature head. A new preview-only deployment attempt was rejected with HTTP 402 because the Vercel daily deployment API cap (`api-deployments-free-per-day`) was exceeded. The documented CLI fallback could not be used because no Vercel CLI binary or local repository checkout is available in this runtime. No project settings, environment variables, domains, API/runner projects or production deployments were changed.
+
+**Status:** feature code is CI-verified but has not yet been redeployed to the protected Agency UI preview. Clear the Vercel quota / use an authorized CLI workspace, then deploy the exact tested SHA to preview and run browser smoke tests. This remains a release blocker.
+
+
+## Customer Value Ledger integration verification — 2026-12-27
+
+The corrected customer-journey integration test on feature head `3d8c61d20eba6668dd4bd1e3f3abf0323d618eec` completed successfully in Actions run [#52057676169](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057676169). The run includes the unit suite, new Customer Value Ledger validation cases, exact report-outcome tenant-scope assertions, source/preview code-parity checks, browser regression and synthetic security checks. The real Neon Auth/Data API acceptance job was skipped because the run was triggered by a pull request. This does not verify live customer data or the complete positive real-Neon browser journey.

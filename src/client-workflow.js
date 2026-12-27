@@ -892,6 +892,112 @@ function optionalGrowthDate(value, label) {
  * Validates the structured growth objective/action record attached to one report brief.
  * This does not certify the supporting evidence, permissions, or expected business impact.
  */
+
+const CUSTOMER_VALUE_TIME_METHODS = new Set(["stopwatch", "time_log", "retrospective_estimate"]);
+const CUSTOMER_VALUE_USEFULNESS = new Set(["not_collected", "useful", "partly_useful", "not_useful"]);
+const CUSTOMER_VALUE_DECISIONS = new Set(["not_recorded", "decision_made", "experiment_planned", "no_action"]);
+const CUSTOMER_VALUE_REPEAT_INTENTS = new Set(["not_asked", "wants_repeat", "unsure", "declines"]);
+
+function optionalCustomerValueNumber(value, label, { max = 1440, integer = false } = {}) {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0 || number > max || (integer && !Number.isSafeInteger(number))) {
+    throw new TypeError(label + (integer
+      ? " must be a whole number between 0 and " + max + "."
+      : " must be between 0 and " + max + "."));
+  }
+  return number;
+}
+
+/**
+ * Validates optional workflow-value evidence for one delivered report.
+ * Times and counts are recorded as reported process measurements, not guaranteed savings or ROI.
+ * Direct client usefulness is kept distinct from analyst-observed workflow feedback.
+ */
+export function validateCustomerValueRecord(input = {}) {
+  const baselineInput = input.baselineActiveMinutes ?? input.baseline_active_minutes;
+  const silInput = input.silActiveMinutes ?? input.sil_active_minutes;
+  const reviewInput = input.silReviewMinutes ?? input.sil_review_minutes;
+  const method = String(input.measurementMethod ?? input.measurement_method ?? "").trim();
+  const timeProvided = [baselineInput, silInput, reviewInput].some(value =>
+    value !== null && value !== undefined && String(value).trim() !== ""
+  );
+  let time = null;
+
+  if (timeProvided) {
+    const baseline = optionalCustomerValueNumber(baselineInput, "Baseline active minutes");
+    const sil = optionalCustomerValueNumber(silInput, "SIL active minutes");
+    const review = optionalCustomerValueNumber(reviewInput, "SIL review minutes");
+    if (baseline === null || sil === null) {
+      throw new TypeError("Record both baseline and SIL active minutes when measuring workflow time.");
+    }
+    if (!CUSTOMER_VALUE_TIME_METHODS.has(method)) {
+      throw new TypeError("Choose how workflow time was measured.");
+    }
+    if (review !== null && review > sil) {
+      throw new RangeError("SIL review minutes cannot exceed total SIL active minutes.");
+    }
+    time = {
+      baselineActiveMinutes: baseline,
+      silActiveMinutes: sil,
+      silReviewMinutes: review,
+      measurementMethod: method,
+      minutesSaved: Number((baseline - sil).toFixed(2)),
+      interpretation: baseline >= sil ? "less_or_equal_time" : "more_time_with_sil"
+    };
+  } else if (method) {
+    throw new TypeError("Enter baseline and SIL active minutes before selecting a timing method.");
+  }
+
+  const revisionCycles = optionalCustomerValueNumber(
+    input.revisionCycles ?? input.revision_cycles, "Revision cycles", { max: 1000, integer: true }
+  );
+  const reconciliationCorrections = optionalCustomerValueNumber(
+    input.reconciliationCorrections ?? input.reconciliation_corrections,
+    "Reconciliation corrections", { max: 10000, integer: true }
+  );
+
+  const feedbackSource = String(input.clientUsefulnessSource ?? input.client_usefulness_source ?? "not_collected").trim();
+  const usefulness = String(input.clientUsefulness ?? input.client_usefulness ?? "not_collected").trim();
+  if (!["not_collected", "client_direct"].includes(feedbackSource)) {
+    throw new TypeError("Choose whether usefulness feedback came directly from the client.");
+  }
+  if (!CUSTOMER_VALUE_USEFULNESS.has(usefulness)) {
+    throw new TypeError("Choose a valid client usefulness response.");
+  }
+  if (feedbackSource !== "client_direct" && usefulness !== "not_collected") {
+    throw new TypeError("Only direct client feedback can be recorded as client usefulness.");
+  }
+
+  const decisionStatus = String(input.decisionStatus ?? input.decision_status ?? "not_recorded").trim();
+  const repeatIntent = String(input.repeatIntent ?? input.repeat_intent ?? "not_asked").trim();
+  if (!CUSTOMER_VALUE_DECISIONS.has(decisionStatus)) {
+    throw new TypeError("Choose a valid follow-up decision status.");
+  }
+  if (!CUSTOMER_VALUE_REPEAT_INTENTS.has(repeatIntent)) {
+    throw new TypeError("Choose a valid repeat-use response.");
+  }
+
+  const notes = String(input.notes ?? "").trim();
+  if (notes.length > 500) throw new TypeError("Customer value notes must be 500 characters or fewer.");
+
+  const hasData = Boolean(time || revisionCycles !== null || reconciliationCorrections !== null
+    || feedbackSource === "client_direct" || decisionStatus !== "not_recorded"
+    || repeatIntent !== "not_asked" || notes);
+  if (!hasData) return null;
+
+  return {
+    schema: "sil/customer-value-ledger/v1",
+    time,
+    revisionCycles,
+    reconciliationCorrections,
+    clientFeedback: { source: feedbackSource, usefulness },
+    decisionStatus,
+    repeatIntent,
+    notes
+  };
+}
+
 export function validateGrowthPlan(input = {}) {
   const objective = String(input.objective ?? "").trim();
   const metric = String(input.metric ?? "").trim();
