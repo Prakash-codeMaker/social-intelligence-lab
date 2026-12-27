@@ -50,7 +50,7 @@ The job writes `test-results/sil-authenticated-staging-acceptance.json` and adds
 - Successful execution uses status `PASS_SYNTHETIC_NEGATIVE_PATH_ONLY` and scope `synthetic_negative_path_only`.
 - Failed execution uses status `FAILED`; results recorded before the failure remain useful diagnostics but do not make the overall run pass.
 - The artifact explicitly records that customer data was not used, positive customer report delivery was not verified, and production release is not authorized.
-- Failure messages are redacted for configured secrets and bearer tokens before being written to the artifact or job summary.
+- Failure messages are redacted for configured secrets and bearer tokens before being written to the artifact or job summary. The report helper has an unconditional Node test in CI covering pass/failure labels, non-readiness flags, and credential/JWT redaction.
 
 A green run is therefore evidence that the **synthetic-data negative path** worked. It must not be interpreted as proof of a successful customer-authorized report, an Evidence Passport delivery, a customer pilot, or production readiness.
 
