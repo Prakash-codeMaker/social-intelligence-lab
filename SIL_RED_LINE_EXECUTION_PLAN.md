@@ -41,6 +41,10 @@ The latest current-head run had a successful unit/synthetic job; all test steps 
 
 Earlier real Neon API acceptance is useful evidence for email-verified identities, signed JWTs, tenant isolation, atomic synthetic import and report-brief persistence. It remains separate from the positive customer-delivery path.
 
+
+
+| RL-10 | P0 | Feature-branch preview is not current | Vercel's Agency UI, staging API and monitoring runner latest observed deployments still point to commit `19a832327406b21b4ffc06a703e680407539fbe1`, while the Customer Value Ledger is on feature head `2b0d52d0be693103ae28e0f1bca9d236025e398f`. A preview-only deployment request for the exact feature head was rejected with HTTP 402 `api-deployments-free-per-day` (Vercel reported more than 100 deployment API calls in the 24-hour window). The mapped local CLI fallback is unavailable in the runtime (`vercel` binary not installed; repository not checked out locally). | After Vercel's daily quota resets or an authorized CLI workspace is available, deploy the exact tested feature SHA to the existing protected Agency UI preview using inherited project settings; confirm READY state, source SHA, SSO protection, API origin and browser smoke tests. Do not change the project root, domains, env vars or production target as a workaround. |
+
 ## 2. Deployment directory map — required before any deployment
 
 Treat the repository as multiple deployable products until Vercel configuration proves otherwise:
@@ -193,6 +197,15 @@ A passing CI run is necessary but not sufficient. A clean staging database is ne
 
 
 ## 8. Live Vercel topology verification — 2026-12-27 04:29 UTC
+
+### Preview freshness and quota — 2026-12-27
+
+The Customer Value Ledger source and test changes are committed to the feature branch and the code-bearing CI run passed. GitHub Actions run [#52057096350](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057096350) completed with its unit-test, standalone runner, public-preview browser, guided-investigation browser, syntax, synthetic demo, JWT verifier, deletion-safeguard and recovery-preflight steps all successful. The real Neon Auth/Data API job was skipped by PR policy. The docs-only follow-up run [#52057227324](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057227324) also completed both CI job handling and is reported below as the current branch test reference; verify exact check status before release.
+
+Read-only Vercel deployment listings still show the latest Agency UI preview at commit `19a832327406b21b4ffc06a703e680407539fbe1`, not the new feature head. Attempting a preview-only deployment for the exact current feature commit was refused by Vercel with HTTP 402 `api-deployments-free-per-day`. The error stated the daily deployment API allowance had been exceeded and requested a 24-hour retry window. The runtime has no Vercel CLI executable for the suggested fallback and no local source checkout. No manual build/deployment workaround was taken, no project settings were changed, no API/runner deployment was created, and production aliases were untouched.
+
+**Result:** feature code is tested on the branch, but not yet running in the protected Agency UI preview. Treat this as a separate P0 release blocker until the exact commit is deployed and smoke-tested.
+
 
 A read-only Vercel connector inspection now confirms four distinct projects linked to this repository. No Vercel project settings, domains, protection policies, environment variables, deployments or production aliases were changed.
 
