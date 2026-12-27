@@ -233,3 +233,10 @@ Read-only Vercel inspection confirmed the live deployment separation documented 
 The Vercel project read response did not expose active root directory/build/install/output settings, so those remain unverified rather than assumed. Vercel Node versions reported 26.x for the production/API/runner projects and 22.x for the UI, while CI uses Node 20; add actual runtime coverage or standardise deliberately. Vercel Web Analytics was disabled on all four projects. No settings, environment variables, domains or deployments were changed.
 
 **Release status remains NO-GO** pending root-directory verification, runtime compatibility proof, clean database bootstrap, guarded staging fixture reconciliation and the complete positive customer workflow.
+
+
+## Feature preview freshness — 2026-12-27
+
+The Customer Value Ledger code and tests are committed on `feature/sil-evidence-impact-v1`; CI run [#52057096350](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52057096350) passed the unit, runner, browser, syntax and synthetic/security suite. The real Neon acceptance job was skipped by PR policy. The latest observed Vercel Agency UI preview is still built from `19a832327406b21b4ffc06a703e680407539fbe1`, not the tested feature head. A new preview-only deployment attempt was rejected with HTTP 402 because the Vercel daily deployment API cap (`api-deployments-free-per-day`) was exceeded. The documented CLI fallback could not be used because no Vercel CLI binary or local repository checkout is available in this runtime. No project settings, environment variables, domains, API/runner projects or production deployments were changed.
+
+**Status:** feature code is CI-verified but has not yet been redeployed to the protected Agency UI preview. Clear the Vercel quota / use an authorized CLI workspace, then deploy the exact tested SHA to preview and run browser smoke tests. This remains a release blocker.
