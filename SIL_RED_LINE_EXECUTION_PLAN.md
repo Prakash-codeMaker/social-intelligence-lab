@@ -198,7 +198,7 @@ A passing CI run is necessary but not sufficient. A clean staging database is ne
 
 
 
-## 9. Verified public social footprint — 2026-12-27
+## 8. Verified public social footprint — 2026-12-27
 
 The connected Instagram handle was matched to its public profile, and the YouTube channel was matched by the exact channel ID. These are current snapshots, not guarantees of persistent platform data.
 
@@ -213,7 +213,7 @@ Metricool currently provides post publishing and analytics for the connected Ins
 
 **Growth implication:** do not pay for promotion or chase generic views yet. Publish a small series of credible SIL walkthroughs and problem explainers with a pilot-request CTA, then track qualified visits, actual agency conversations and report-pilot completion. Views are a distribution diagnostic, not a customer-value outcome.
 
-## 8. Live Vercel topology verification — 2026-12-27 04:29 UTC
+## 9. Live Vercel topology verification — 2026-12-27 04:29 UTC
 
 ### Preview freshness and quota — 2026-12-27
 
