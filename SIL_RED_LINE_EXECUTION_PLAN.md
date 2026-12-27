@@ -196,6 +196,23 @@ A passing CI run is necessary but not sufficient. A clean staging database is ne
 - [NIST Secure Software Development Framework](https://csrc.nist.gov/Projects/ssdf)
 
 
+
+
+## 9. Verified public social footprint — 2026-12-27
+
+The connected Instagram handle was matched to its public profile, and the YouTube channel was matched by the exact channel ID. These are current snapshots, not guarantees of persistent platform data.
+
+| Channel | Verified public result | Interpretation |
+|---|---|---|
+| [Instagram @prak_ashcoder](https://www.instagram.com/prak_ashcoder/) | Public profile title identifies Prakash Chand Jain; profile snapshot displayed 0 followers, 6 following and 2 posts. One first-party post we could identify was dated 2026-11-21 and displayed 0 likes / 1 comment. The comment body was not visible while signed out. | Very early account footprint. No meaningful audience baseline or accessible review/comment corpus yet. |
+| [YouTube channel](https://www.youtube.com/channel/UCFMveEAewgpmu111mWaiQgA) | Exact channel ID resolves to “Prakash Chand Jain”. Metricool reported 2 subscribers and 50 daily video views summed across 17 days with non-null view values in the 30-day window. Public channel-page extraction did not expose the video list or comment corpus. | Small early footprint. Use Metricool as the current view/subscriber source, and verify native Studio metrics before calculating unique reach, watch time or conversions. |
+
+The Instagram search also returned posts by other creators that merely mentioned or tagged the connected handle. They were excluded from this account's content and engagement counts. The profile showed two posts but only one first-party post's public engagement summary could be corroborated from the accessible sample; coverage is therefore incomplete.
+
+Metricool currently provides post publishing and analytics for the connected Instagram and YouTube networks. Its available workflow does **not** retrieve comments or messages in this chat, and no Google Business Profile or public review destination was present in the connected-brand inventory. A public-page sample is not complete comment access. Do not promise automatic review scraping or a comment reply bot where the permissioned capability does not exist.
+
+**Growth implication:** do not pay for promotion or chase generic views yet. Publish a small series of credible SIL walkthroughs and problem explainers with a pilot-request CTA, then track qualified visits, actual agency conversations and report-pilot completion. Views are a distribution diagnostic, not a customer-value outcome.
+
 ## 8. Live Vercel topology verification — 2026-12-27 04:29 UTC
 
 ### Preview freshness and quota — 2026-12-27
