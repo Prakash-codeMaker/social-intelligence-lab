@@ -1,0 +1,20 @@
+.research-start{margin:0 0 13px;padding:20px 20px 16px;background:linear-gradient(135deg,#fffefa 0%,#f7f9f1 100%);border-color:#dfe6d9}
+.research-start-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:15px}
+.research-start-head .eyebrow{margin:0 0 5px}
+.research-start-head h2{margin:0;color:#2a4030;font:400 23px/1.15 Georgia,"Times New Roman",serif;letter-spacing:-.035em}
+.research-start-head p{max-width:590px;margin:5px 0 0;color:#7c897a;font-size:10px;line-height:1.65}
+.research-start-tag{padding:5px 8px;border:1px solid #dbe5d3;border-radius:99px;background:#eff4e9;color:#71865e;font-size:7px;font-weight:850;letter-spacing:.12em;white-space:nowrap}
+.research-start-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.research-start-grid button{display:flex;flex-direction:column;align-items:flex-start;min-width:0;min-height:154px;padding:13px 13px 11px;border:1px solid #e1e7dd;border-radius:11px;background:#fffefa;text-align:left;cursor:pointer;transition:transform .22s,border-color .22s,box-shadow .22s}
+.research-start-grid button:hover{transform:translateY(-2px);border-color:#bdcfae;box-shadow:0 10px 24px #203a140d}
+.research-start-grid button:focus-visible{outline:3px solid #91a86b;outline-offset:2px}
+.research-start-number{color:#8b997e;font-size:7px;font-weight:850;letter-spacing:.12em}
+.research-start-grid strong{margin-top:12px;color:#324a35;font-size:11px;line-height:1.35}
+.research-start-grid small{display:block;margin-top:6px;color:#849184;font-size:9px;line-height:1.55}
+.research-start-grid em{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:auto;padding-top:11px;color:#5b7749;font-size:8px;font-style:normal;font-weight:850}
+.research-start-grid em b{font-size:13px;font-weight:400}
+.research-start-note{margin:13px 0 0;padding-top:11px;border-top:1px solid #e6ebe2;color:#7d897b;font-size:8px;line-height:1.6}
+.api-unavailable .api-unavailable-actions a{display:inline-flex;align-items:center}
+@media(max-width:1120px){.research-start-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.research-start{padding:16px}.research-start-head{display:block}.research-start-tag{display:inline-flex;margin-top:10px}.research-start-grid{grid-template-columns:1fr}.research-start-grid button{min-height:0}.research-start-grid em{margin-top:12px}}
+@media(prefers-reduced-motion:reduce){.research-start-grid button{transition:none}.research-start-grid button:hover{transform:none}}

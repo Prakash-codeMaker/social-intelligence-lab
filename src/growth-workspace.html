@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ec">
+  <meta name="description" content="Turn a marketing objective into an evidence-backed action plan and a measurable outcome review.">
+  <title>Growth Decision Workspace — Social Intelligence Lab</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/growth-workspace.css">
+  <script src="/growth-workspace.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the Growth Decision Workspace</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Social Intelligence Lab home">
+      <span class="brand-mark"><i></i><i></i><i></i></span>
+      <span><strong>SOCIAL INTELLIGENCE LAB</strong><small>GROWTH DECISION WORKSPACE</small></span>
+    </a>
+    <nav aria-label="Workspace navigation">
+      <a href="/demo.html">Product demo</a>
+      <a href="/agency.html">Agency Desk</a>
+    </nav>
+    <span class="local-pill"><i></i> LOCAL PILOT TOOL</span>
+  </header>
+
+  <main id="main" class="shell">
+    <section class="hero">
+      <p class="eyebrow">FROM PERFORMANCE DATA TO THE NEXT BUSINESS MOVE</p>
+      <h1>Know what to change.<br><em>Prove whether it worked.</em></h1>
+      <p class="hero-copy">Structure one client objective, the evidence behind a finding, the action you plan to take and the outcome you will measure. The workspace keeps those pieces connected.</p>
+      <div class="hero-meta">
+        <span><b>01</b> Define the goal</span><span><b>02</b> Record the evidence</span><span><b>03</b> Plan the action</span><span><b>04</b> Measure the outcome</span>
+      </div>
+    </section>
+
+    <section class="boundary" role="note">
+      <span class="boundary-icon">i</span>
+      <p><strong>Prototype boundary:</strong> this tool saves to this browser only and exports a local JSON file. It is not connected to your SIL account, customer database, analytics platforms or live collectors. Use fictional or non-confidential test information here. Do not enter raw posts, private messages, credentials or personal data.</p>
+    </section>
+
+    <div class="workspace-grid">
+      <form id="growthForm" autocomplete="off">
+        <section class="step-card" id="goal">
+          <div class="step-heading"><span class="step-number">01</span><div><p class="eyebrow">START WITH THE BUSINESS</p><h2>Define the goal</h2><p>What does this client actually need to improve?</p></div></div>
+          <div class="field-grid">
+            <label class="field span-two"><span>Client or brand label</span><input name="client" maxlength="100" placeholder="e.g. Northstar Foods" required></label>
+            <label class="field span-two"><span>Business objective</span><select name="objective" required>
+              <option value="">Choose the primary objective</option>
+              <option value="increase_qualified_leads">Increase qualified leads</option>
+              <option value="improve_conversion">Improve conversion rate</option>
+              <option value="increase_orders">Increase orders or purchases</option>
+              <option value="reduce_acquisition_cost">Reduce acquisition cost</option>
+              <option value="improve_retention">Improve customer retention</option>
+              <option value="improve_discovery">Improve relevant brand discovery</option>
+              <option value="other">Other / exploratory</option>
+            </select></label>
+            <label class="field"><span>Primary KPI</span><input name="metric" maxlength="80" placeholder="e.g. Qualified leads" required></label>
+            <label class="field"><span>Unit</span><select name="unit"><option value="count">Count</option><option value="percent">Percent (%)</option><option value="currency">INR (₹)</option></select></label>
+            <label class="field"><span>Baseline value</span><input name="baseline" type="number" step="any" min="0" placeholder="e.g. 120" required></label>
+            <label class="field"><span>Target value</span><input name="target" type="number" step="any" min="0" placeholder="e.g. 150"></label>
+            <label class="field"><span>Baseline period start</span><input name="periodStart" type="date"></label>
+            <label class="field"><span>Baseline period end</span><input name="periodEnd" type="date"></label>
+          </div>
+          <p class="helper">Set the KPI and baseline before evaluating a recommendation. Choose a measure that the client can actually observe.</p>
+        </section>
+
+        <section class="step-card" id="evidence">
+          <div class="step-heading"><span class="step-number">02</span><div><p class="eyebrow">SHOW THE RECEIPTS</p><h2>Record the evidence</h2><p>Describe what changed and where the evidence came from.</p></div></div>
+          <div class="field-grid">
+            <label class="field span-two"><span>Evidence source</span><select name="source">
+              <option value="">Select a source</option>
+              <option>Customer-authorized aggregate social export</option>
+              <option>Google Analytics 4 export</option>
+              <option>CRM aggregate report</option>
+              <option>E-commerce aggregate report</option>
+              <option>Advertising platform report</option>
+              <option>Customer-provided business report</option>
+              <option>Other / not yet verified</option>
+            </select></label>
+            <label class="field span-two"><span>Evidence period</span><input name="evidencePeriod" maxlength="100" placeholder="e.g. 1–30 November 2026"></label>
+            <label class="field span-two"><span>What did you observe?</span><textarea name="observation" rows="3" maxlength="1200" placeholder="State the measured change, the metric and the relevant scope. Avoid conclusions the data cannot support."></textarea></label>
+            <label class="field span-two"><span>What could this mean for the business?</span><textarea name="interpretation" rows="3" maxlength="1000" placeholder="Explain why the observation may matter. Separate evidence from your interpretation."></textarea></label>
+            <label class="field span-two"><span>Limitations or alternative explanations</span><textarea name="limitations" rows="2" maxlength="1000" placeholder="Missing periods, small sample, tracking changes, seasonality, campaign changes or anything else that limits interpretation."></textarea></label>
+          </div>
+          <p class="helper">A source label and written observation do not independently verify the original data, rights or representativeness. Keep those checks explicit.</p>
+        </section>
+
+        <section class="step-card" id="action">
+          <div class="step-heading"><span class="step-number">03</span><div><p class="eyebrow">MOVE FROM INSIGHT TO WORK</p><h2>Plan the next action</h2><p>Make the recommendation specific enough to execute and evaluate.</p></div></div>
+          <div class="field-grid">
+            <label class="field span-two"><span>Recommended action</span><textarea name="action" rows="3" maxlength="1000" placeholder="What exactly will the team change or test?"></textarea></label>
+            <label class="field span-two"><span>Hypothesis</span><textarea name="hypothesis" rows="2" maxlength="1000" placeholder="We believe this change will move the chosen KPI because…"></textarea></label>
+            <label class="field"><span>Owner role or team</span><input name="owner" maxlength="100" placeholder="e.g. Paid media team"></label>
+            <label class="field"><span>Action status</span><select name="actionStatus"><option value="proposed">Proposed</option><option value="approved">Approved by team</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="not_run">Not run</option></select></label>
+            <label class="field"><span>Action due date</span><input name="dueDate" type="date"></label>
+            <label class="field"><span>Outcome review date</span><input name="reviewDate" type="date"></label>
+          </div>
+          <p class="helper">This is a planning record, not an instruction to publish content, alter campaigns or spend money. Keep execution under the team's normal approval process.</p>
+        </section>
+
+        <section class="step-card" id="outcome">
+          <div class="step-heading"><span class="step-number">04</span><div><p class="eyebrow">CLOSE THE LOOP</p><h2>Measure the outcome</h2><p>Record the KPI after the agreed measurement window.</p></div></div>
+          <div class="field-grid">
+            <label class="field"><span>Observed KPI value</span><input name="actual" type="number" step="any" min="0" placeholder="Enter result when measured"></label>
+            <label class="field"><span>Measurement date</span><input name="measuredAt" type="date"></label>
+            <label class="field span-two"><span>What else changed during this period?</span><textarea name="confounders" rows="2" maxlength="1000" placeholder="Record other campaigns, pricing, seasonality, product changes, tracking changes or external factors."></textarea></label>
+            <label class="field span-two"><span>Outcome notes</span><textarea name="outcomeNotes" rows="3" maxlength="1200" placeholder="What happened? Was the target reached? What should the team learn or test next?"></textarea></label>
+          </div>
+          <div class="outcome-readout" id="outcomeReadout" aria-live="polite"><span>Outcome not recorded</span><strong>Add an observed KPI value to calculate the descriptive change.</strong></div>
+          <p class="helper">A before/after difference is descriptive. It does not, by itself, prove that the action caused the change or generated incremental revenue.</p>
+        </section>
+
+        <div class="form-actions">
+          <button class="button primary" type="button" id="exportButton">Export decision record <span>↓</span></button>
+          <button class="button secondary" type="button" id="printButton">Print / save PDF</button>
+          <button class="text-button" type="button" id="resetButton">Clear this browser's plan</button>
+          <span class="save-state" id="saveState" role="status">Not saved yet</span>
+        </div>
+      </form>
+
+      <aside class="summary-panel" aria-label="Decision record preview">
+        <div class="summary-top"><span class="eyebrow">LIVE DECISION RECORD</span><span class="preview-tag">LOCAL PREVIEW</span></div>
+        <p class="summary-client" id="previewClient">Your client / brand</p>
+        <h2 id="previewGoal">Define the business goal</h2>
+        <div class="summary-kpi"><span id="previewMetric">Primary KPI</span><strong id="previewBaseline">Baseline —</strong><small id="previewTarget">Target not set</small></div>
+        <div class="progress-block"><div class="progress-label"><span>WORKFLOW COMPLETENESS</span><b id="completionText">0 / 4</b></div><div class="progress-track"><span id="completionBar"></span></div></div>
+        <div class="summary-list">
+          <div><span class="summary-index">01</span><section><b>Evidence</b><p id="previewEvidence">No observation recorded yet.</p></section></div>
+          <div><span class="summary-index">02</span><section><b>Recommended action</b><p id="previewAction">No action planned yet.</p></section></div>
+          <div><span class="summary-index">03</span><section><b>Owner and review</b><p id="previewOwner">No owner or review date set.</p></section></div>
+          <div><span class="summary-index">04</span><section><b>Outcome</b><p id="previewOutcome">Not measured yet.</p></section></div>
+        </div>
+        <div class="summary-callout"><b>Interpretation guardrail</b><p id="previewGuardrail">Keep the observation, interpretation and outcome separate. An apparent KPI movement is not automatically caused by the recommended action.</p></div>
+        <div class="summary-footer"><span>Social Intelligence Lab</span><span id="savedAt">Browser-only draft</span></div>
+      </aside>
+    </div>
+
+    <section class="bottom-note">
+      <div><p class="eyebrow">WHAT THIS PROTOTYPE TESTS</p><h2>One connected workflow, not another dashboard.</h2></div>
+      <p>This first slice is designed to test whether an agency can connect a business goal, evidence, a concrete action and an outcome in one place. The next step after validating the workflow is to connect it to authenticated SIL client records, approved data sources and the existing report-review process.</p>
+    </section>
+  </main>
+  <footer class="site-footer"><a href="/">Social Intelligence Lab</a><span>Evidence before inference.</span><a href="/demo.html">Explore the product demo ↗</a></footer>
+</body>
+</html>

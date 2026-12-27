@@ -1,0 +1,31 @@
+# Complete dataset portability
+
+The Agency Desk Data Studio offers a customer-controlled export of the normalized evidence stored in a selected dataset. This is intended to reduce lock-in: an agency can retain and inspect its own normalized records outside SIL without using a SIL API or platform connector.
+
+## Files produced
+
+A single export action downloads two files:
+
+- **CSV:** all normalized observation records, including stable record IDs, source/import references, metric dimensions, periods, values, scope, collection method, quality flags, rights labels, permitted uses and retention metadata. Nested fields are serialized as JSON inside CSV cells using RFC 4180-style quoting. Text values that begin—after leading whitespace—with `=`, `+`, `-` or `@` are prefixed with an apostrophe to reduce spreadsheet formula-injection risk. This intentionally changes those CSV text cells; the JSON archive preserves the exact normalized record values.
+- **Checksummed JSON:** schema `sil/dataset-portability/1.0`, organization/workspace/dataset metadata, optional client metadata, every normalized record, linked import-batch metadata, linked source-connection metadata, and matched metric definitions. The records are ordered by `record_id`.
+
+The package excludes credentials, passwords, session material, API keys and access tokens. Original uploaded CSV contents are not stored in the package; import file hashes and safe validation metadata are included where available.
+
+## Completeness and isolation
+
+- Records are read in stable pages of 500.
+- Each record query is explicitly restricted to the active organization, workspace and selected dataset, in addition to the database's row-level security policies.
+- Import-batch metadata is fetched for the same organization, workspace and dataset. Source-connection metadata is fetched only for source IDs referenced by included records.
+- The reader checks for another row after reaching its cap. It never describes a partial export as complete.
+- The self-serve limit is 50,000 records and 100 MB for the JSON archive. Larger datasets or archives fail with an actionable message and must be split into smaller datasets before exporting.
+- The export is assembled and downloaded in the browser. The files are not uploaded to a separate service.
+
+## Independent integrity check
+
+The JSON archive contains a SHA-256 digest over the compact JSON representation of every package field before the `integrity` object is appended. The Evidence Passport verifier at `/verify.html` recognizes both Evidence Passports and portable dataset archives. The dataset verifier recomputes the digest locally and checks schema, dataset identity, record count and duplicate record IDs.
+
+An integrity match means the file is internally consistent with its embedded digest. It does not prove source authenticity, original-file identity, permission, accuracy, representativeness or issuer identity. The archive is not digitally signed; a person who can edit the package can also calculate a new digest.
+
+## Release and support boundary
+
+This export is a portability aid, not a backup/restore service or a data-deletion workflow. It does not export private workspace audit history, billing records, account membership, raw source files, or unrelated datasets. Customer deletion requests, retention enforcement, backup/restore and incident-response evidence remain separate operational controls that must be verified before a broader paid or enterprise launch.

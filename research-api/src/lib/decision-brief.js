@@ -1,3 +1,5 @@
+import { generateInsights } from "./intelligence-engine.js";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function median(values) {
@@ -102,7 +104,8 @@ export function buildBriefSignals(observations, now = new Date()) {
 
 export function buildDecisionBrief({ sources = [], runs = [], observations = [], now = new Date() }) {
   const signals = buildBriefSignals(observations, now);
-  const activeSources = sources.filter((source) => source.enabled && source.policy_acknowledged && source.policy_reviewed_on);
+  const insights = generateInsights(observations, {}, now);
+  const activeSources = sources.filter((source) => source.enabled === true && source.policy_acknowledged === true && source.policy_reviewed_on && source.policy_status === "reviewed_public_api_aggregate_only");
   const latestObservation = observations.reduce((latest, row) => {
     if (!latest || String(row.observed_at) > String(latest.observed_at)) return row;
     return latest;
@@ -122,9 +125,11 @@ export function buildDecisionBrief({ sources = [], runs = [], observations = [],
   let state = "building_baseline";
   let headline = "Your intelligence baseline is being built.";
   let summary = "No decision-grade change is available yet. The system needs repeated observations before it can distinguish a meaningful movement from a one-day fluctuation.";
-  if (signals.length) {
+  if (signals.length || insights.length) {
     state = "signals_available";
-    headline = `${signals.length} evidence-backed movement${signals.length === 1 ? "" : "s"} detected in the observed sample.`;
+    headline = insights.length
+      ? `${insights.length} evidence-linked intelligence insight${insights.length === 1 ? "" : "s"} available in the observed source samples.`
+      : `${signals.length} evidence-backed movement${signals.length === 1 ? "" : "s"} detected in the observed sample.`;
     summary = "These are source-specific changes against recent same-source baselines. They are leads for investigation, not proof of market-wide demand or causation.";
   } else if (observations.length) {
     state = "no_material_shift";
@@ -144,6 +149,7 @@ export function buildDecisionBrief({ sources = [], runs = [], observations = [],
     active_source_count: activeSources.length,
     latest_observation_at: latestObservation?.observed_at || null,
     signals,
+    insights,
     sources: sourceHealth,
     recent_runs: runs,
     methodology: {
@@ -153,6 +159,7 @@ export function buildDecisionBrief({ sources = [], runs = [], observations = [],
       freshness: "Latest observation must be no older than 48 hours.",
       comparability: "No pooling across platforms, sources, metrics, units, segments or data scopes.",
       confidence: "Exploratory or suggestive evidence grades; not calibrated probabilities.",
+      v1_intelligence_engine: "Evidence-linked insight cards use at least four distinct periods and a 20% movement threshold against the median of up to three prior periods. Moderate confidence requires a reported sample size of at least 30 and no quality flags; this is not calibrated probability or market-wide proof.",
     },
     limitations: [
       "Public search and tag-trend samples are not representative of all platform activity or the general population.",

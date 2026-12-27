@@ -1,0 +1,43 @@
+{
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/ingest",
+      "schedule": "30 3 * * *"
+    }
+  ],
+  "schedules": {
+    "staging-feed-refresh": {
+      "schedule": "0 */6 * * *",
+      "timezone": "Asia/Kolkata",
+      "function": "api/staging-feed-refresh"
+    }
+  },
+  "functions": {
+    "api/staging-feed-refresh.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  }
+}
