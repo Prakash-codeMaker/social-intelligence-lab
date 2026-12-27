@@ -485,7 +485,16 @@ async function main() {
           registry_truncated: false
         },
         import_registry_sha256: "synthetic-registry-v" + version,
-        coverage: {},
+        coverage: Object.fromEntries([
+          "source_reference",
+          "source_connection",
+          "sample_size",
+          "observed_at",
+          "collected_at",
+          "rights_status",
+          "permitted_uses",
+          "license_reference"
+        ].map(field => [field, { present: 2, total: 2, percent: 100 }])),
         manifest_sha256: manifest
       });
       events.push({
@@ -605,6 +614,7 @@ async function main() {
     await page.locator('.ag-nav-item[data-tab="reports"]').click();
     reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
     await reportRow.locator('[data-action="view-report-history"]').click();
+    await historyPanel.getByText("SIL-No-Current-Series-Target").waitFor({ state: "visible", timeout: 15000 });
     await historyPanel.locator('[aria-label="Evidence difference between report versions"]').waitFor({ state: "visible" });
     const noTargetPlatformRow = historyPanel.locator('[aria-label="Evidence difference between report versions"] tbody tr').filter({
       hasText: "Platforms"
