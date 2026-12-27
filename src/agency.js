@@ -17,6 +17,7 @@ import {
   reviewStatusForSnapshot,
   buildAgencyOnboardingProgress,
   validateOutcomeRecord,
+  validateCustomerValueRecord,
   validateGrowthPlan,
   assessGrowthOutcome,
   validateReportPeriod,
@@ -3246,7 +3247,21 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
     const change=meta.percent_change===null||meta.percent_change===undefined?"Not calculated":(Number(meta.percent_change)>0?"+":"")+workflowNumber(meta.percent_change)+"% relative";
     const unit=meta.metric_unit==="percent"?" · "+workflowNumber(meta.absolute_change)+" percentage points":meta.metric_unit==="currency"?" · INR":"";
     const target=meta.target_reached===true?" · target reached":meta.target_reached===false?" · target not reached":"";
-    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+esc(unit)+esc(target)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small>'+(meta.confounders?'<small>Other changes: '+esc(meta.confounders)+'</small>':"")+'</div><span class="ag-pill muted">Client-reported</span></div>';
+    const customerValue=meta.customer_value?.schema==="sil/customer-value-ledger/v1"?meta.customer_value:null;
+    const valueParts=[];
+    if(customerValue?.time){
+      const saved=Number(customerValue.time.minutesSaved||0);
+      valueParts.push(saved>=0?workflowNumber(saved)+" min less active time":workflowNumber(Math.abs(saved))+" min more active time");
+      valueParts.push("timing: "+String(customerValue.time.measurementMethod||"unknown").replaceAll("_"," "));
+      if(customerValue.time.silReviewMinutes!==null&&customerValue.time.silReviewMinutes!==undefined)valueParts.push(workflowNumber(customerValue.time.silReviewMinutes)+" min SIL review");
+    }
+    if(customerValue?.revisionCycles!==null&&customerValue?.revisionCycles!==undefined)valueParts.push(workflowNumber(customerValue.revisionCycles)+" revision cycles");
+    if(customerValue?.reconciliationCorrections!==null&&customerValue?.reconciliationCorrections!==undefined)valueParts.push(workflowNumber(customerValue.reconciliationCorrections)+" reconciliation corrections");
+    if(customerValue?.clientFeedback?.source==="client_direct"&&customerValue.clientFeedback.usefulness!=="not_collected")valueParts.push("client usefulness: "+String(customerValue.clientFeedback.usefulness).replaceAll("_"," "));
+    if(customerValue?.decisionStatus&&customerValue.decisionStatus!=="not_recorded")valueParts.push("decision: "+String(customerValue.decisionStatus).replaceAll("_"," "));
+    if(customerValue?.repeatIntent&&customerValue.repeatIntent!=="not_asked")valueParts.push("repeat use: "+String(customerValue.repeatIntent).replaceAll("_"," "));
+    const customerValueSummary=valueParts.length?'<small>Customer value · '+esc(valueParts.join(" · "))+'</small>'+(customerValue.notes?'<small>'+esc(customerValue.notes)+'</small>':""):"";
+    return '<div class="ag-activity-row"><div class="ag-activity-main"><strong>'+esc(meta.metric||"Outcome metric")+' · '+esc(String(meta.outcome||"").replaceAll("_"," "))+'</strong><small>'+esc(meta.baseline)+' → '+esc(meta.current)+' · '+esc(meta.measured_on)+' · '+esc(change)+esc(unit)+esc(target)+'</small><small>'+esc(meta.notes||"No outcome note")+'</small>'+(meta.confounders?'<small>Other changes: '+esc(meta.confounders)+'</small>':"")+customerValueSummary+'</div><span class="ag-pill muted">Client-reported</span></div>';
   }).join("");
   const outcomeFormHtml='<div class="ag-section-card"><div class="ag-section-title"><h4>Track business outcome</h4><span class="ag-pill muted">'+(growthPlan&&growthPlanCurrent?"Linked to growth plan":"Post-delivery")+'</span></div>'
     +(growthPlan&&!growthPlanCurrent?'<div class="ag-preflight-alert review"><b>Outcome recording paused</b><span>Re-save the growth plan against the current evidence snapshot before recording a linked outcome.</span></div>':"")
@@ -3260,6 +3275,13 @@ function renderClientWorkflow(report, dataset, client, records, comparisons, com
     +'<label class="ag-field">Measurement date<input name="measured_on" type="date" required value="'+new Date().toISOString().slice(0,10)+'"></label>'
     +'<label class="ag-field">Other changes during the period<textarea name="confounders" rows="2" maxlength="1200" placeholder="Other campaigns, pricing, seasonality, product changes, tracking or external events."></textarea></label>'
     +'<label class="ag-field">Outcome notes<textarea name="notes" maxlength="2000" placeholder="Source of measurement, what happened and what the team learned."></textarea></label>'
+    +'<div class="ag-section-card ag-customer-value"><div class="ag-section-title"><h4>Customer value ledger</h4><span class="ag-pill muted">Optional</span></div><p class="ag-help">Record the workflow economics and the client response for this report. Use the same task scope for baseline and SIL time. Enter only observed or directly reported values; a negative time result is valid evidence.</p>'
+    +'<div class="ag-form-row"><label class="ag-field">Baseline workflow active minutes<input name="baseline_active_minutes" type="number" min="0" max="1440" step="1" placeholder="e.g. 120"></label><label class="ag-field">SIL workflow active minutes<input name="sil_active_minutes" type="number" min="0" max="1440" step="1" placeholder="e.g. 85"></label></div>'
+    +'<div class="ag-form-row"><label class="ag-field">SIL review minutes (included above)<input name="sil_review_minutes" type="number" min="0" max="1440" step="1" placeholder="Optional"></label><label class="ag-field">Timing method<select name="measurement_method" class="ag-select"><option value="">Not measured</option><option value="stopwatch">Stopwatch</option><option value="time_log">Time log</option><option value="retrospective_estimate">Retrospective estimate</option></select></label></div>'
+    +'<div class="ag-form-row"><label class="ag-field">Revision cycles<input name="revision_cycles" type="number" min="0" max="1000" step="1" placeholder="Optional"></label><label class="ag-field">Reconciliation corrections<input name="reconciliation_corrections" type="number" min="0" max="10000" step="1" placeholder="Optional"></label></div>'
+    +'<div class="ag-form-row"><label class="ag-field">Client usefulness feedback<select name="client_usefulness_source" class="ag-select"><option value="not_collected">Not collected</option><option value="client_direct">Direct from client</option></select></label><label class="ag-field">Client response<select name="client_usefulness" class="ag-select"><option value="not_collected">Not collected</option><option value="useful">Useful</option><option value="partly_useful">Partly useful</option><option value="not_useful">Not useful</option></select></label></div>'
+    +'<div class="ag-form-row"><label class="ag-field">Did this report lead to a decision?<select name="decision_status" class="ag-select"><option value="not_recorded">Not recorded</option><option value="decision_made">Decision made</option><option value="experiment_planned">Experiment planned</option><option value="no_action">No action</option></select></label><label class="ag-field">Would the client repeat this workflow?<select name="repeat_intent" class="ag-select"><option value="not_asked">Not asked</option><option value="wants_repeat">Wants to repeat</option><option value="unsure">Unsure</option><option value="declines">Declines</option></select></label></div>'
+    +'<label class="ag-field">Customer value notes<textarea name="customer_value_notes" maxlength="500" placeholder="Short, non-sensitive measurement context."></textarea></label></div>'
     +'<div class="ag-form-actions"><span class="ag-help">Before/after movement is descriptive; it does not establish causation or incremental revenue.</span><button class="ag-button ag-button-primary" type="submit" '+(growthPlan&&!growthPlanCurrent?"disabled":"")+'>Record outcome →</button></div></form>'
     +'<div class="ag-activity">'+(outcomeHistory||empty("No outcome tracked yet","Record a first-party KPI after the client acts on the report. Keep attribution claims conservative."))+'</div></div>';
   const reportContextHtml='<div class="ag-report-context-strip">'
@@ -3542,6 +3564,19 @@ async function recordOutcome(form) {
   });
   const confounders=String(fd.get("confounders")||"").trim();
   if(confounders.length>1200)throw new Error("Other-change notes must be 1,200 characters or fewer.");
+  const customerValue=validateCustomerValueRecord({
+    baselineActiveMinutes:fd.get("baseline_active_minutes"),
+    silActiveMinutes:fd.get("sil_active_minutes"),
+    silReviewMinutes:fd.get("sil_review_minutes"),
+    measurementMethod:fd.get("measurement_method"),
+    revisionCycles:fd.get("revision_cycles"),
+    reconciliationCorrections:fd.get("reconciliation_corrections"),
+    clientUsefulnessSource:fd.get("client_usefulness_source"),
+    clientUsefulness:fd.get("client_usefulness"),
+    decisionStatus:fd.get("decision_status"),
+    repeatIntent:fd.get("repeat_intent"),
+    notes:fd.get("customer_value_notes")
+  });
   const planEventId=String(fd.get("growth_plan_event_id")||"").trim();
   let linkedPlan=null,linkedPlanEvent=null,assessment=null;
   let metricUnit=String(fd.get("unit")||"count");
@@ -3599,6 +3634,7 @@ async function recordOutcome(form) {
         percentage_point_change:metricUnit==="percent"?difference:null
       }:{}),
       confounders,
+      ...(customerValue?{customer_value_schema:"sil/customer-value-ledger/v1",customer_value:customerValue}:{}),
       evidence_type:"client_reported_first_party_kpi",
       attribution_note:"This is a reported before/after measurement. It does not establish that the report or action caused the change."
     }
