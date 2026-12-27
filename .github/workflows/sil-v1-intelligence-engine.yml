@@ -38,10 +38,17 @@ on:
 permissions:
   contents: read
 
+# The authenticated acceptance reuses a stable staging tenant. Serialize runs
+# on the same ref so two browser sessions cannot race while creating fixtures.
+concurrency:
+  group: sil-v1-intelligence-engine-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     name: Unit tests and synthetic demo
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
