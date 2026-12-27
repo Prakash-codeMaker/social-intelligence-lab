@@ -20,7 +20,7 @@ a{color:inherit}
 .preview-warning{display:grid;gap:4px;margin-bottom:22px;padding:12px 14px;border:1px solid #e7d9b9;border-radius:10px;background:#faf4e9}.preview-warning b{font-size:10px;color:#896a39}.preview-warning span{font-size:10px;line-height:1.6;color:#83755e}
 .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
 .field{display:grid;gap:7px;min-width:0;color:#5b6b5e;font-size:10px;font-weight:750}.field>span{line-height:1.4}.field.full{margin-bottom:15px}
-.field input,.field select,.field textarea{width:100%;min-width:0;border:1px solid #d9e1d6;border-radius:9px;background:#fbfcf7;color:#23392b;font:500 12px/1.5 inherit;outline:none;padding:11px 12px;transition:border-color .2s,box-shadow .2s}
+.field input,.field select,.field textarea{width:100%;min-width:0;border:1px solid #d9e1d6;border-radius:9px;background:#fbfcf7;color:#23392b;font:inherit;font-size:12px;font-weight:500;line-height:1.5;outline:none;padding:11px 12px;transition:border-color .2s,box-shadow .2s}
 .field textarea{resize:vertical;min-height:116px}.field input::placeholder,.field textarea::placeholder{color:#9aa59a;font-weight:400}
 .field input:focus,.field select:focus,.field textarea:focus{border-color:#91a972;box-shadow:0 0 0 3px #91a97222;background:#fff}
 .field select{appearance:auto}.field small{font-size:9px;font-weight:450;color:#889389}
