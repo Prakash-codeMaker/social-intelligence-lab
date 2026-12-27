@@ -8,7 +8,7 @@ This workflow replaces the paid browser-agent requirement with repository-native
 - Neon branch: `sil-data-engine-v1`
 - Repository branch: `feature/sil-v1-intelligence-engine`
 
-It does not change Vercel protection, modify Neon Auth configuration, or use a database-owner credential. The acceptance steps are embedded at the end of the existing `.github/workflows/sil-v1-intelligence-engine.yml` test job, reusing the Playwright/Chromium installation already performed by that workflow. The accepted path is gated to a `push` event on `feature/sil-v1-intelligence-engine`; it is skipped on pull requests and does not run on `main`.
+It does not change Vercel protection, modify Neon Auth configuration, or use a database-owner credential. The acceptance steps are embedded at the end of the existing `.github/workflows/sil-v1-intelligence-engine.yml` test job, reusing the Playwright/Chromium installation already performed by that workflow. The accepted path is gated to a `push` event on `feature/sil-v1-intelligence-engine`; it is skipped on pull requests and does not run on `main`. The shared workflow serializes runs per Git ref and has a 30-minute job timeout so concurrent pushes cannot race on the same persistent CI tenant.
 
 ## One-time account setup
 
@@ -42,6 +42,17 @@ In GitHub, open **Settings → Secrets and variables → Actions → New reposit
 | `SIL_STAGING_TEST_USER_B_PASSWORD` | Password for identity B |
 
 The existing SIL CI workflow runs on the feature branch and pull requests. The authenticated acceptance step is gated to feature-branch pushes only. Adding GitHub secrets alone does not create a workflow event. After the secrets are configured, a new push that matches the existing SIL workflow's path filters will run the acceptance step. When any required secret is absent, the credential-check step lists only the missing secret names in the Actions job summary, records `configured=false`, and skips browser sign-in; the rest of CI continues. The acceptance script syntax check runs on every CI job even when credentials are absent. No separate authenticated-workflow YAML file is used.
+
+## Result artifact and interpretation
+
+The job writes `test-results/sil-authenticated-staging-acceptance.json` and adds a scope statement to the GitHub Actions step summary.
+
+- Successful execution uses status `PASS_SYNTHETIC_NEGATIVE_PATH_ONLY` and scope `synthetic_negative_path_only`.
+- Failed execution uses status `FAILED`; results recorded before the failure remain useful diagnostics but do not make the overall run pass.
+- The artifact explicitly records that customer data was not used, positive customer report delivery was not verified, and production release is not authorized.
+- Failure messages are redacted for configured secrets and bearer tokens before being written to the artifact or job summary.
+
+A green run is therefore evidence that the **synthetic-data negative path** worked. It must not be interpreted as proof of a successful customer-authorized report, an Evidence Passport delivery, a customer pilot, or production readiness.
 
 ## What the Playwright job verifies
 
