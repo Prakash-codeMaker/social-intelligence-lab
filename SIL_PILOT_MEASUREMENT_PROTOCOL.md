@@ -53,6 +53,18 @@ Record the following separately for each workflow:
 
 For each timing measure, record start/end timestamps and the person recording them. Do not infer time saved from a partial workflow.
 
+### In-product Customer Value Ledger
+
+The Agency Desk report outcome form includes a compact, optional Customer Value Ledger. Use it only after the report has been reviewed and the first-party KPI outcome is being recorded. It stores, in the same append-only report audit event:
+
+- Baseline and SIL active minutes for the same agreed task scope, plus timing method; SIL review minutes are a subset of SIL active minutes, not additional time.
+- Revision-cycle and reconciliation-correction counts.
+- Client usefulness only when the source is explicitly recorded as direct client feedback. Leave it as not collected when the response was not obtained; do not turn analyst opinion into client feedback.
+- Whether the report led to a decision and whether the client wants to repeat the workflow.
+- Optional short, non-sensitive measurement context.
+
+The ledger is optional and does not replace this full pilot scorecard. It does not capture elapsed time, unattended waiting, export-cleanup time, operator interventions, defect counts, independent reconciliation, stakeholder rating scale, or detailed commercial conditions; those remain in the private pilot scorecard. The form reports negative time deltas honestly and never converts workflow minutes into ROI or causal business impact. Keep identifiable customer feedback, quotes and row-level customer data in the customer-approved private pilot record, not in public source control.
+
 ## Independent correctness check
 
 Before the session, define the expected calculations and comparison rules in a separate worksheet or script controlled by the evaluator. Independently calculate:
