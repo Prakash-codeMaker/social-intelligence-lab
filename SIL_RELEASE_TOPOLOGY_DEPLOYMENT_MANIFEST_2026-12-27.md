@@ -80,6 +80,27 @@ All four project names and IDs were read from the connected Vercel team `Im Prak
 - The feedback API database and rate-limit environment variable names were previously verified as Preview-only and branch-scoped to `feature/sil-anonymous-feedback`. Secret values are intentionally not recorded here.
 - Do not turn off staging protection or copy staging credentials into the production project to work around deployment access.
 
+
+### Alternate preview lane: Render (verified 2026-12-27)
+
+A separate Render path is available for static UI verification while Vercel's deployment API quota is exhausted. It is a **frontend-only smoke-test route**, not a substitute for the protected Vercel API or customer acceptance.
+
+| Render service | Type / URL | Git source | Root directory | Deploy behavior | Observed state |
+|---|---|---|---|---|---|
+| `sil-agency-impact-preview` | Static site · `https://sil-agency-impact-preview.onrender.com` | `feature/sil-evidence-impact-v1` | `agency-preview` | Auto-deploy on Git updates; no build step; publish path `.` | Live deploy from commit `ec044ba6c3b483886c0dce616dd1d61f7aafc3b0` at 2026-12-27 04:31 UTC |
+| `sil-product-preview-v1` | Static site · `https://sil-product-preview-v1.onrender.com` | `feature/sil-data-engine-v1` | `agency-preview` | Auto-deploy on Git updates; no build step; publish path `.` | Service is not suspended; no new deployment requested |
+| `sil-agency-full-preview` | Static site · `https://sil-agency-full-preview.onrender.com` | `pilot/sil-agency-desk-isolated` | `agency-preview` | Auto-deploy disabled; manual deploy only | Not selected as the active preview lane |
+| `sil-agency-desk-pilot` | Web service · `https://sil-agency-desk-pilot.onrender.com` | `staging/sil-agency-desk-pilot` | `agency-preview` | Auto-deploy disabled; health route `/healthz` | Last successful deploy observed 2026-12-24; an unauthenticated live health fetch returned HTTP 503 on 2026-12-27 |
+| `sil-agency-desk-gated-preview` | Web service | `feature/sil-v1-intelligence-engine` | `agency-preview` | Auto-deploy disabled | Service is suspended |
+
+The active Render static preview was fetched successfully at `/` and `/agency.html`. Its `/feedback.html` path returned HTTP 404. This is expected because the static service tracks the Evidence Impact branch, not the unmerged feedback branch.
+
+The feedback page on `feature/sil-anonymous-feedback` currently posts to `https://social-intelligence-lab-staging-api.vercel.app/api/feedback`. The Vercel deployment inventory still has no deployment for that branch in either the staging API or Agency UI preview project. Therefore, copying or exposing the feedback HTML on the public Render static host would not make the feedback flow operational, and would bypass the private-preview access boundary. **Do not publish the feedback form on the public Render static host.**
+
+**Recommended use while Vercel is quota-blocked:** keep the existing Render static preview for public, fictional-data UI smoke tests only. It can validate page rendering and client-side demo behavior without consuming Vercel deployment API calls. It does not validate protected API routes, Neon writes, signed sessions, customer workspaces or end-to-end report delivery.
+
+The Render pilot web service is not a ready fallback yet: the HTTP 503 observation must be resolved and `/healthz` must return 200 before it is used for any acceptance. Its current configuration uses a Basic-auth gate for static-file requests; do not expose a customer workflow through it until the live service and auth boundary have both been re-tested.
+
 ## 3. Repository deployment configuration inventory
 
 The source tree contains multiple Vercel config roots. Their presence alone does not prove which file a connected project consumes; that depends on the Vercel project's configured Root Directory.
@@ -153,6 +174,8 @@ For each of the four project IDs above, record the following directly from Verce
 - [ ] Resolve fixed-host rewrites and duplicate cron ownership.
 - [ ] Confirm the monitoring runner is protected and non-customer-facing.
 - [ ] Wait until the Vercel daily deployment API quota is available; then deploy one exact reviewed SHA, not a sequence of speculative retries.
+- [ ] While Vercel is quota-blocked, use the existing Render static preview only for public, fictional-data UI smoke tests; do not place private feedback, customer data or protected workflow acceptance there.
+- [ ] Re-test the Render pilot health route and authentication boundary before considering it as a private staging fallback.
 - [ ] Verify the source SHA, protected aliases, API origin, functions and cron state.
 
 ### Gate C — Data and customer acceptance
