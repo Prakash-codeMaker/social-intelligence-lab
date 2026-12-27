@@ -614,7 +614,9 @@ async function main() {
     await page.locator('.ag-nav-item[data-tab="reports"]').click();
     reportRow = page.locator('tr[data-filter-row="report"]').filter({ hasText: "SIL Synthetic Guided Finding Report" });
     await reportRow.locator('[data-action="view-report-history"]').click();
-    await historyPanel.getByText("SIL-No-Current-Series-Target").waitFor({ state: "visible", timeout: 15000 });
+    await historyPanel.getByRole("cell", { name: "SIL-No-Current-Series-Target", exact: true }).waitFor({
+      state: "visible", timeout: 15000
+    });
     await historyPanel.locator('[aria-label="Evidence difference between report versions"]').waitFor({ state: "visible" });
     const noTargetPlatformRow = historyPanel.locator('[aria-label="Evidence difference between report versions"] tbody tr').filter({
       hasText: "Platforms"
