@@ -12,6 +12,8 @@ on:
       - "agency-preview/**"
       - "scripts/public-preview-browser-smoke.cjs"
       - "scripts/sil-authenticated-staging-acceptance.cjs"
+      - "scripts/sil-acceptance-report.cjs"
+      - "scripts/test-sil-acceptance-report.cjs"
       - "research-api/**"
       - "demo-preview/**"
       - ".github/workflows/**"
@@ -27,6 +29,8 @@ on:
       - "agency-preview/**"
       - "scripts/public-preview-browser-smoke.cjs"
       - "scripts/sil-authenticated-staging-acceptance.cjs"
+      - "scripts/sil-acceptance-report.cjs"
+      - "scripts/test-sil-acceptance-report.cjs"
       - "research-api/**"
       - "demo-preview/**"
       - ".github/workflows/**"
@@ -164,6 +168,9 @@ jobs:
 
       - name: Check authenticated acceptance script syntax
         run: node --check scripts/sil-authenticated-staging-acceptance.cjs
+
+      - name: Test acceptance result reporting
+        run: node scripts/test-sil-acceptance-report.cjs
 
       - name: Run authenticated staging acceptance
         if: steps.authenticated_staging_credentials.outputs.configured == 'true'
