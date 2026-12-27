@@ -1,0 +1,185 @@
+# SIL Red-Line Execution and Customer Value Plan
+
+**Last verified:** 2026-12-27 04:00–04:05 UTC  
+**Repository:** Prakash-codeMaker/social-intelligence-lab  
+**Working branch:** feature/sil-evidence-impact-v1  
+**Feature PR:** [#30 — Evidence Impact and Guided Investigation](https://github.com/Prakash-codeMaker/social-intelligence-lab/pull/30)  
+**Feature head at audit:** f7da602c89eefb683cfaa6be5787ce67ff2dece7  
+**Production/main HEAD at audit:** 1a42e458a5cea9995d3ae0414c69469e5484bdff
+
+This document is the current operational addendum. It supersedes older status snapshots where they conflict with the rechecks below. It is not a production-readiness declaration.
+
+## Executive decision
+
+SIL should become the most trustworthy way for a marketing agency to turn imperfect social/marketing exports into an explainable, reviewable, client-ready decision—not another broad social-listening dashboard.
+
+The core customer promise should be:
+
+> **Produce a defensible client report faster, with fewer reconciliation errors, clearer limitations and a measurable next action.**
+
+The product should be judged by that customer outcome, not by the number of modules, graph nodes, integrations, automated collectors or AI features shipped.
+
+**Current release decision: NO-GO for production release and NO-GO for autonomous public promotion.** Continue on the feature branch, clear the red lines in order, prove one complete real-customer workflow, then distribute accurate product demonstrations using the connected social channels.
+
+## 1. Red lines — release blockers
+
+| ID | Severity | Red line | Current evidence | Required exit condition |
+|---|---|---|---|---|
+| RL-01 | P0 | Git/release topology is not consolidated | PR #30 is open/draft and targets PR #28's feature branch. The stack includes #30 → #28 → #27 → #26 → #23 → #22 → #21 → #20 → #19 → #18 → feature base, with PR #1 as the large feature-to-main integration. A prior compare measured the feature history as substantially ahead of and behind main. | Produce a reviewed commit graph, merge-base and diff/range-diff report; identify the canonical integration point; create a clean release candidate from current main; replay or merge only after file-level ownership and tests are reconciled. Never merge the entire stack blindly. |
+| RL-02 | P0 | Deployment roots and routing are ambiguous | Four Vercel configuration locations are present: root vercel.json, src/vercel.json, research-api/vercel.json, and research-api/src/vercel.json. Root config sets outputDirectory to agency-preview/. The nested source config contains API rewrites and a cron. The two research API configs use different function path conventions (src/api/... versus api/...). | Inventory each Vercel project's actual Root Directory, framework, build command, output directory, Git branch/commit, rewrite target, environment scope and cron registration. Select one canonical config per deployed project. Add smoke checks against the exact deployed aliases. |
+| RL-03 | P0 | Production recovery is incomplete | recovery/RECOVERY_STATUS.md still identifies deployment-only production billing source files, opaque/binary assets and the old deployed ingestion handler as not fully recovered. The new ingestion handler is reconstructed and has not been deployed to replace the old production handler. | Recover complete production source or retain the existing deployment unchanged. Diff every recovered file against its deployed artifact. Do not change routing, billing or ingestion until parity and rollback are demonstrated. |
+| RL-04 | P0 | Database bootstrap is not proven from zero | The repository has incremental SQL migrations, but a clean, empty-database bootstrap has not been demonstrated as a reproducible release procedure. | Build a versioned baseline/ordered migration path, provision a fresh isolated database, apply every migration from zero, run schema/grant/RLS/trigger checks, then run the authenticated acceptance suite. |
+| RL-05 | P0 | Staging fixture hygiene is unresolved | A read-only recheck of the non-production sil-data-engine-v1 branch on 2026-12-26 found legacy synthetic acceptance residue and pending dataset-deletion requests. The rows were marked synthetic; no customer data was identified. Older readiness prose claiming the branch was empty is therefore stale. | Re-run an inventory, reconcile every fixture to its authenticated deletion request, execute only the documented staging-owner/operator deletion procedure, and verify rows, imports, observations and audit evidence after cleanup. Never bypass the deletion guard or directly cascade-delete fixtures. |
+| RL-06 | P0 | Full positive customer journey is not proven | Latest PR run [#52053950751](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52053950751) passed the unit/synthetic/browser suite, but the real Neon Auth/Data API job was skipped because the workflow intentionally skips it on pull requests. Earlier real Neon API acceptance passed for authenticated tenant isolation and a synthetic import, but that did not prove a customer-authorized dataset can progress through analyst approval, Passport, client report delivery and outcome capture. | Run a controlled real browser journey on the protected staging origin, then independently reconcile one customer-authorized aggregate export from import through approved report, Passport/version receipt, delivery and outcome. |
+| RL-07 | P1 | Retention is not complete physical erasure | Retention metadata, deletion requests and database guards exist; automatic purge and backup/object-storage erasure verification are not established. | Implement an operator-reviewed deletion worker with idempotent tombstones, dependency ordering, backup/object-store inventory, retry/error states and a signed deletion verification record. Do not describe expired filtering as physical deletion. |
+| RL-08 | P1 | Dependency builds are not locked | CI currently runs npm install in the engine, monitoring runner and Research API projects. The paths reviewed did not show committed lockfiles for the deployed src/ and research-api/src/ package roots. | Add committed package lockfiles for each independently installed package root; switch CI to npm ci; pin Node and browser tooling; add dependency review/audit and reproducible build artifacts. |
+| RL-09 | P1 | Security and operations proof is incomplete | RLS and tenant-isolation tests are substantial, but production-ready rate limits, upload fuzzing, backup/restore drills, incident response, observability, role matrix and a formal control mapping are not evidenced end-to-end. | Map release controls to OWASP ASVS and NIST SSDF; test abuse/rate limits, CSRF/XSS/upload edge cases, least-privilege roles, backup restoration, alerting and incident playbooks. |
+
+### Important CI interpretation
+
+The latest current-head run had a successful unit/synthetic job; all test steps in that job completed successfully, including public-preview browser regression, guided-finding mocked browser acceptance, JavaScript syntax, JWT verifier, deletion safeguards and owner-recovery preflight. The separate real Neon acceptance job was **skipped** on the pull request by workflow design. Do not report this as live Neon acceptance or end-to-end customer approval.
+
+Earlier real Neon API acceptance is useful evidence for email-verified identities, signed JWTs, tenant isolation, atomic synthetic import and report-brief persistence. It remains separate from the positive customer-delivery path.
+
+## 2. Deployment directory map — required before any deployment
+
+Treat the repository as multiple deployable products until Vercel configuration proves otherwise:
+
+| Repository path | Observed purpose/configuration | Required verification |
+|---|---|---|
+| / | Root vercel.json directs output to agency-preview/. No root package manifest was present in the root listing. | Is the Vercel project intentionally a static preview? Confirm its project Root Directory, branch and domain. |
+| src/ | Recovered production front-end files, src/package.json, and src/vercel.json with headers, API rewrites and a daily ingest cron. | Confirm whether this is the actual production UI project root. Confirm all rewrite hosts, function execution and cron ownership. |
+| research-api/ | Separate Research API source tree and a Vercel config whose functions refer to src/api/.... | Confirm project root is research-api/ if this config is intended to be active. |
+| research-api/src/ | Contains another package.json and another Vercel config whose functions refer to api/.... | Resolve whether this directory is the actual API project root; retire duplicate config only after deployment evidence confirms it is unused. |
+| agency-preview/ | Static Agency Desk preview copies that are currently byte-identical to selected src/ modules. | Keep parity automated; do not hand-edit mirrored files independently. |
+| monitoring-runner/ | Separate runner package and API bridge. | Keep disabled until a controlled pilot establishes a need and its job ownership, schedule, credentials and failure handling are tested. |
+
+Create a deployment manifest containing, for every Vercel project: project name/ID, root directory, config file, build/install command, output directory, deployment branch, production/preview domains, rewrites, serverless function paths, scheduled jobs, environment-variable names and scopes (never values), data branch, and rollback deployment.
+
+**Deployment acceptance:** an isolated preview from the intended branch must serve the correct static assets, authenticate only on the protected origin, call only the intended staging API, pass health checks and expose no production credentials. A config file existing in the repository does not prove that Vercel is using it.
+
+## 3. Product focus — increase real customer value
+
+### The one use case to perfect
+
+One agency, one client brand, up to three competitors, one reporting window, one recurring report, and one customer-authorized aggregate export.
+
+Keep the workflow linear:
+
+1. **Import** — customer-authorized export and source context.
+2. **Validate** — duplicates, missing values, invalid rows, dates and provenance.
+3. **Compare** — metric definitions and dimensions must match; blocked comparisons must explain why.
+4. **Investigate** — each finding shows exact evidence, coverage, sample limits, source lineage and what cannot be concluded.
+5. **Approve / publish** — reviewer approves the exact snapshot; client gets a readable brief and verifiable Passport/version receipt.
+6. **Measure** — capture what the client actually did and which first-party KPI moved, with confounders and limitations.
+
+### Add a Customer Value Ledger
+
+The next customer-value feature should be a privacy-minimised ledger attached to a report version, not another generic dashboard. Capture:
+
+- Baseline report-preparation time in the customer's existing process.
+- SIL-assisted preparation time, analyst review time and number of revision cycles.
+- Count of duplicate/rejected rows, blocked non-comparable metrics and reconciliation corrections.
+- Whether the client understood the report and which finding drove a decision.
+- Which action/experiment was taken, the first-party KPI and measurement window, and known confounders.
+- Client feedback: useful / partly useful / not useful, with optional written comments and a request-changes path.
+- Whether the buyer wants to repeat the workflow and the actual commercial next step.
+
+Do not invent numerical success thresholds before measuring the baseline. The pilot succeeds only when the agency can compare before/after workflow time and errors, confirm at least one useful client decision, and state whether it will repeat or pay for the workflow.
+
+### Report quality improvements
+
+Every client-facing finding should answer: **What changed? Compared with what? How much evidence supports it? What is missing? What cannot be concluded? What should the client test next? Which first-party KPI will determine whether the action helped?**
+
+Keep AI limited to a controlled drafting layer over validated outputs. It may explain a finding, summarise limitations or help draft a test plan; it must not invent metrics, override comparability blocks, fill missing values or claim causality. Deterministic calculations, lineage and analyst approval remain authoritative.
+
+## 4. Legitimate promotion, analytics and customer feedback
+
+### Connected distribution account found
+
+Metricool currently exposes one brand, prak_ashcoder, in the Asia/Calcutta timezone, with these connected accounts:
+
+- Instagram: prak_ashcoder
+- YouTube: channel ID UCFMveEAewgpmu111mWaiQgA
+
+Read-only 30-day analytics for 2026-11-27 through 2026-12-27 returned:
+
+- Brand Summary content: zero post rows in the returned period.
+- YouTube: 2 subscribers and 50 summed daily video views across 17 days with non-null view values.
+- Instagram: reach/engagement fields were mostly zero while views and several content fields were missing/null. Treat this as insufficient analytics instrumentation, not proof of a zero audience.
+- No Google Business Profile, LinkedIn, X or other public-review destination appeared in this Metricool brand response.
+
+The current analytics baseline is too small/incomplete to claim meaningful reach or product traction. First validate each connected account's insights in the native platform, then compare again through Metricool.
+
+### Promotion engine
+
+Use Metricool for an honest, repeatable publishing and measurement loop:
+
+1. Publish useful, original product education: evidence quality, why social metrics become incomparable, a short SIL walkthrough, how a report finding is verified, and what a client can decide with it.
+2. Every item should lead to one measurable next step: open the product walkthrough, request a pilot, or book a report review. Use campaign-specific UTM links and a first-party conversion event.
+3. Reuse the core story carefully across Instagram and YouTube, but make the creative native to each format. Instagram needs an image/video for feed/reel formats; YouTube publishing needs a video asset, title and audience setting. A text-only plan is not a publishable video.
+4. Review reach/views, watch time where available, profile/link actions, qualified site visits, pilot requests and real conversions weekly. Distinguish views from unique reach and from qualified demand.
+5. Turn real pilot feedback into case studies only with permission; label synthetic demo data clearly and never present it as customer evidence.
+
+The initial connected account has no demonstrated content archive in the current 30-day Metricool summary. Build a small, consistent publishing baseline before spending on ads or buying distribution.
+
+### Review and feedback integrity
+
+Automate **requests for honest feedback**, not positive reviews or artificial activity. After a real user completes a meaningful workflow, send one neutral request with optional structured feedback. Ask all eligible users consistently; do not gate negative feedback, pay for ratings, script testimonials, use multiple accounts, buy views or generate comments.
+
+Google Maps policy requires reviews to reflect genuine experiences and prohibits paid/incentivised reviews and selective solicitation of positive reviews. Instagram prohibits fake or misleading reviews and artificial engagement. YouTube prohibits automatically inflated views, likes or comments. See the official policies linked below.
+
+A first-party SIL feedback form should record the report/version, role, optional rating, usefulness, action taken, issue category and optional comments, with consent and a clear privacy notice. Public testimonials or case studies require the customer's explicit permission and must preserve the original meaning.
+
+### Publishing approval boundary
+
+The connected Metricool capability can prepare/schedule social posts and read performance, but it does not justify blind or repeated public publishing. Every initial post must have verified product claims, the correct media and link, platform-specific copy and an explicit final approval before scheduling. After a reliable, approved content calendar exists, automate recurring measurement and draft preparation; do not automate fake engagement or testimonials.
+
+## 5. Execution sequence
+
+### Gate A — Stabilise and reconcile (P0)
+
+- Freeze new feature stacking until commit ancestry, PR bases and main integration strategy are documented.
+- Reconcile the four Vercel config locations and actual project Root Directory settings.
+- Recover production-only files and create a deployment-to-source parity inventory.
+- Reconcile staging synthetic residue via the guarded operator lifecycle.
+- Create and test clean database bootstrap migrations.
+- Add per-package lockfiles and deterministic CI installs.
+
+### Gate B — Prove the whole journey (P0)
+
+- Verify the protected preview points to the intended staging API and database branch.
+- Complete a real two-identity browser sign-up/sign-in and workspace/data workflow.
+- Import one customer-authorized aggregate export.
+- Independently reconcile row counts, metric definitions, derived results and evidence lineage.
+- Complete analyst review, Passport/version receipt, report delivery and cross-tenant denial.
+- Verify cleanup and audit records.
+
+### Gate C — Prove customer value (P1)
+
+- Run one agency pilot with a measured baseline.
+- Measure preparation time, reconciliation corrections, revision cycles and decision usefulness.
+- Capture client feedback and first-party KPI outcomes with confounders.
+- Obtain a repeat-use decision and a real willingness-to-pay signal.
+
+### Gate D — Earn distribution (P1/P2)
+
+- Validate Metricool insights against native Instagram and YouTube analytics.
+- Produce original walkthrough assets and schedule a controlled first campaign.
+- Instrument UTM visits and pilot conversion.
+- Add neutral feedback collection after real product use.
+- Scale cadence or paid promotion only when content and landing-page conversion evidence supports it.
+
+## 6. Hard stop conditions
+
+Do not merge the feature stack into main, change production routing, enable ingestion/billing, delete staging records outside the operator guard, collect raw/private social content, accept customer exports into a public repository, claim causal ROI, or publish customer testimonials without documented permission.
+
+A passing CI run is necessary but not sufficient. A clean staging database is necessary but not sufficient. A polished demo is necessary but not sufficient. **The release gate is a reproducible deployment plus a complete, reconciled, customer-valued workflow.**
+
+## 7. External policy references
+
+- [Google Maps — Prohibited and restricted content](https://support.google.com/contributionpolicy/answer/7400114)
+- [Instagram — Community Guidelines](https://help.instagram.com/477434105621119/)
+- [YouTube — Fake engagement policy](https://support.google.com/youtube/answer/3399767)
+- [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/)
+- [NIST Secure Software Development Framework](https://csrc.nist.gov/Projects/ssdf)
