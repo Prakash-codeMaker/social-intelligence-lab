@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f4f3ed">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="strict-origin">
+  <meta name="description" content="Share private, optional product feedback with Social Intelligence Lab.">
+  <title>Share feedback · Social Intelligence Lab</title>
+  <link rel="stylesheet" href="/feedback.css">
+  <script type="module" src="/feedback.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to feedback form</a>
+  <header class="topbar">
+    <a class="brand" href="/agency.html"><span class="mark"><i></i><i></i><i></i></span><span><b>SOCIAL INTELLIGENCE LAB</b><small>PRODUCT FEEDBACK</small></span></a>
+    <a class="back-link" href="/agency.html">← Back to Agency Desk</a>
+  </header>
+
+  <main id="main" class="shell">
+    <section class="intro">
+      <p class="eyebrow">A BETTER DECISION STARTS WITH BETTER EVIDENCE</p>
+      <h1>Tell us what<br><em>worked — and what didn't.</em></h1>
+      <p>Share a problem, suggest an improvement, request an agency pilot or evaluate a specific report. Critical feedback is just as welcome as positive feedback.</p>
+      <div class="promise"><span>01</span><div><b>Private by default</b><small>Submissions are for the SIL team. They are not public reviews or testimonials.</small></div></div>
+      <div class="promise"><span>02</span><div><b>No account required for feedback</b><small>Contact details are optional, except when you ask the team to follow up about a pilot.</small></div></div>
+      <div class="promise"><span>03</span><div><b>Report feedback stays contextual</b><small>Report reference and version are saved with your response; this form does not grant access to report data.</small></div></div>
+    </section>
+
+    <section class="form-card" aria-labelledby="form-title">
+      <div class="form-head">
+        <div><p class="eyebrow">YOUR EXPERIENCE MATTERS</p><h2 id="form-title">Share feedback</h2></div>
+        <span class="private-pill"><i></i> PRIVATE SUBMISSION</span>
+      </div>
+
+      <div class="preview-warning" role="note">
+        <b>Protected preview</b>
+        <span>This preview writes only to an isolated test database. Do not include real client data, credentials, private social content or sensitive personal information.</span>
+      </div>
+
+      <form id="feedbackForm" novalidate>
+        <div class="field-grid">
+          <label class="field full">
+            <span>What would you like to share?</span>
+            <select name="feedback_type" id="feedbackType" required>
+              <option value="bug">Report a problem</option>
+              <option value="report_feedback">Evaluate a report</option>
+              <option value="feature_request">Suggest an improvement</option>
+              <option value="pilot_request">Request an agency pilot</option>
+              <option value="other">Something else</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Your role</span>
+            <select name="respondent_role" required>
+              <option value="">Choose one</option>
+              <option value="agency_owner">Agency owner / decision-maker</option>
+              <option value="account_manager">Account manager</option>
+              <option value="analyst">Research / insights analyst</option>
+              <option value="client_stakeholder">Client stakeholder</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Issue category</span>
+            <select name="issue_category" id="issueCategory" required>
+              <option value="other">Other / general</option>
+              <option value="accuracy">Accuracy or calculation</option>
+              <option value="missing_context">Missing context</option>
+              <option value="comparison">Metric comparison</option>
+              <option value="source_provenance">Source / provenance</option>
+              <option value="report_export">Report or export</option>
+              <option value="usability">Usability</option>
+              <option value="performance">Performance</option>
+              <option value="security_privacy">Security or privacy</option>
+              <option value="pilot_interest">Pilot interest</option>
+            </select>
+          </label>
+        </div>
+
+        <section id="reportFields" class="conditional" hidden aria-label="Report details">
+          <div class="section-heading"><span>REPORT CONTEXT</span><small>Tell us which report version you reviewed.</small></div>
+          <div class="field-grid">
+            <label class="field"><span>Report reference</span><input name="report_reference" id="reportReference" maxlength="120" placeholder="Open this form from your report link"></label>
+            <label class="field"><span>Report version</span><input name="report_version" id="reportVersion" maxlength="40" placeholder="e.g. 2"></label>
+            <label class="field">
+              <span>How useful was this report?</span>
+              <select name="usefulness" id="usefulness">
+                <option value="">Choose one</option>
+                <option value="useful">Useful</option>
+                <option value="partly_useful">Partly useful</option>
+                <option value="not_useful">Not useful</option>
+                <option value="not_assessed">Too early to tell</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>What happened after reviewing it?</span>
+              <select name="action_taken" id="actionTaken">
+                <option value="">Choose one</option>
+                <option value="no_action_yet">No action yet</option>
+                <option value="investigated">Investigated the finding</option>
+                <option value="changed_client_action">Changed a client action</option>
+                <option value="shared_with_team">Shared it with my team</option>
+                <option value="other">Something else</option>
+              </select>
+            </label>
+            <label class="field"><span>Optional rating (1–5)</span>
+              <select name="rating" id="rating">
+                <option value="">Skip rating</option>
+                <option value="1">1 — Not helpful</option>
+                <option value="2">2</option>
+                <option value="3">3 — Mixed</option>
+                <option value="4">4</option>
+                <option value="5">5 — Very helpful</option>
+              </select>
+            </label>
+          </div>
+          <p class="field-hint">A report reference is a routing label, not an access token. Report details are not retrieved or shown by this form.</p>
+        </section>
+
+        <section id="pilotFields" class="conditional" hidden aria-label="Pilot request details">
+          <div class="section-heading"><span>AGENCY PILOT</span><small>We need a reply address to follow up.</small></div>
+          <div class="field-grid">
+            <label class="field"><span>Work email</span><input name="contact_email" id="contactEmail" type="email" maxlength="254" autocomplete="email" placeholder="you@agency.com"></label>
+            <label class="field"><span>Agency / company (optional)</span><input name="company" id="company" maxlength="120" autocomplete="organization" placeholder="Your organisation"></label>
+          </div>
+        </section>
+
+        <label class="field full message-field">
+          <span id="messageLabel">Describe the problem</span>
+          <textarea name="message" id="message" rows="5" maxlength="3000" minlength="20" placeholder="What happened, what did you expect, and what should we improve?" required></textarea>
+          <small id="messageHelp">Please include enough detail for the team to understand the issue (20–3,000 characters).</small>
+        </label>
+
+        <label class="field honeypot" aria-hidden="true">Leave this field empty<input name="website" tabindex="-1" autocomplete="off"></label>
+
+        <div class="privacy-note">
+          <b>Privacy and use</b>
+          <p>We use this submission to review product quality and, when you provide contact details, respond to your request. Do not submit personal or confidential client information. Your submission is not displayed publicly. It is not permission to publish a quote, logo, testimonial or case study; those require separate explicit permission.</p>
+        </div>
+
+        <label class="consent">
+          <input type="checkbox" name="consent" id="consent" required>
+          <span>I agree that SIL may process this submission for the purposes described above. I understand that public use of my feedback requires separate permission.</span>
+        </label>
+
+        <div class="submit-row">
+          <p id="formStatus" class="status" role="status" aria-live="polite"></p>
+          <button id="submitButton" type="submit">Send private feedback <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+
+      <section id="successPanel" class="success-panel" hidden aria-live="polite">
+        <span class="success-icon">✓</span>
+        <h3>Thank you. Your feedback was saved.</h3>
+        <p>Your reference is <code id="submissionReference"></code>. This submission is private and does not create a public review or testimonial.</p>
+        <a href="/agency.html">Return to Agency Desk →</a>
+      </section>
+      <p class="footnote">Social Intelligence Lab · Feedback is optional. Negative responses are never hidden or filtered out.</p>
+    </section>
+  </main>
+</body>
+</html>
