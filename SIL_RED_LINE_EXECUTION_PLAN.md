@@ -183,3 +183,29 @@ A passing CI run is necessary but not sufficient. A clean staging database is ne
 - [YouTube — Fake engagement policy](https://support.google.com/youtube/answer/3399767)
 - [OWASP Application Security Verification Standard](https://owasp.org/www-project-application-security-verification-standard/)
 - [NIST Secure Software Development Framework](https://csrc.nist.gov/Projects/ssdf)
+
+
+## 8. Live Vercel topology verification — 2026-12-27 04:29 UTC
+
+A read-only Vercel connector inspection now confirms four distinct projects linked to this repository. No Vercel project settings, domains, protection policies, environment variables, deployments or production aliases were changed.
+
+| Project | Domain / purpose | Latest inspected deployment | Protection / measurement |
+|---|---|---|---|
+| `social-intelligence-lab` | Public production site: `social-intelligence-lab.vercel.app` | READY, target `production`, branch `main`, deployment commit `0141cbdea76182ee78645c369d835716f82dd519` | SSO/password protection off (public site); Vercel Web Analytics not enabled |
+| `sil-agency-ui-preview` | Protected Agency Desk staging UI: `sil-agency-ui-preview.vercel.app` | READY, feature branch `feature/sil-evidence-impact-v1`, deployment commit `19a832327406b21b4ffc06a703e680407539fbe1` | SSO protection enabled; Web Analytics not enabled |
+| `social-intelligence-lab-staging-api` | Staging API: `social-intelligence-lab-staging-api.vercel.app` | READY, feature branch `feature/sil-evidence-impact-v1`, deployment commit `19a832327406b21b4ffc06a703e680407539fbe1` | SSO protection enabled; Web Analytics not enabled |
+| `sil-monitoring-staging-runner` | Isolated staging monitoring runner | READY, feature branch `feature/sil-evidence-impact-v1`, deployment commit `19a832327406b21b4ffc06a703e680407539fbe1` | Project SSO protection is off; scheduled handler uses Vercel's private schedule handler, while the separate bridge source checks signed Neon JWT, workspace membership/role, staging mode, request size and allowed origins. Keep it staging-only and retain application-level authorization tests. Web Analytics not enabled |
+
+### Production code-tree parity
+
+The Vercel production deployment is built from commit `0141cbdea76182ee78645c369d835716f82dd519`; current GitHub `main` is `1a42e458a5cea9995d3ae0414c69469e5484bdff`. GitHub compare reports `main` ahead by four commits, no commits behind, and no changed files. Direct commit metadata shows both commits resolve to the same tree hash (`cb410f6ae37ea522ce44ff19700452eb8d8188c4`). Therefore this check found **no source-tree drift** between the current production deployment and current `main`, despite the older deployment commit ID. Do not force a production redeploy merely to refresh the SHA; that would add risk without a demonstrated code change.
+
+### Remaining configuration and runtime gaps
+
+- The Vercel read endpoint used here returned project names, domains, deployments, Node version and protection state, but did not expose the active `rootDirectory`, `buildCommand`, `installCommand` or `outputDirectory`. Therefore those project settings remain **unverified**. Do not infer them solely from repository config files or deployment aliases. Confirm the Vercel dashboard/project settings and record an export/screenshot or machine-readable readback before changing anything.
+- Current Vercel project Node versions are heterogeneous: the production/API/runner projects report Node 26.x and the Agency UI project reports Node 22.x, whereas GitHub Actions tests on Node 20. The source package declares `engines.node >=20`. Add CI matrix coverage for the actual deployed runtime versions or deliberately standardize all projects on a version supported and tested by the repo. Do not assume passing Node 20 CI covers Node 26 production execution.
+- Vercel Web Analytics is disabled on all four inspected projects. Product-site views and conversions are therefore not being measured through Vercel Web Analytics at these projects. Add campaign UTM capture and a first-party pilot-request conversion event; enable an analytics collector only after reviewing the privacy notice, consent requirements and data minimisation.
+- The staging runner's Vercel project SSO protection is off. The schedule handler is implemented with Vercel's private schedule wrapper, and the separate bridge code requires a signed authenticated Neon JWT and verifies workspace membership and role. Keep route-level negative tests and do not expose runner database credentials or broaden the runner's database role.
+- The latest staging UI/API/runner deployment inspected was commit `19a832327406b21b4ffc06a703e680407539fbe1`; subsequent feature-branch commits in this run were documentation/status updates. Their Vercel redeployment was not yet confirmed at this verification point.
+
+**Deployment decision remains NO-GO for production feature rollout.** The live Vercel project separation and production tree parity are useful positive findings, but root-directory settings, runtime alignment, fresh-database bootstrap, fixture cleanup and positive customer acceptance still block release.
