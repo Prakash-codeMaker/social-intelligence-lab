@@ -114,6 +114,11 @@ jobs:
       - name: Verify private schedule handler module
         working-directory: research-api/src
         run: node -e "import('./api/staging-feed-refresh.js').then(() => console.log('private schedule handler loaded'))"
+      - name: Run Research API tests
+        working-directory: research-api/src
+        run: npm test
+      - name: Check SIL feedback page parity and safety
+        run: node scripts/sil-feedback-page-check.mjs
       - name: Run standalone runner integration tests
         working-directory: monitoring-runner
         run: npm test
@@ -152,6 +157,7 @@ jobs:
           node --check src/growth-workspace.js
           node --check agency-preview/growth-workspace.js
           node --check research-api/src/api/data.js
+          node --check research-api/src/api/feedback.js
           node --check research-api/src/api/ingest.js
           node --check research-api/src/api/feeds-status.js
           node --check research-api/src/api/decision-brief.js
