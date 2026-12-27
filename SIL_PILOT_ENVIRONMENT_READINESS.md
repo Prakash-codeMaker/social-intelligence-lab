@@ -201,3 +201,21 @@ A fresh Neon Auth settings readback confirmed:
 This was a read-only recheck. No grants, policies, triggers, Auth configuration, trusted origins, customer data, or production settings were changed.
 
 **Interpretation:** this reinforces the database and Auth boundary checks. It does not prove the protected browser journey, successful customer-authorized report delivery, or production readiness. The separate disposable-branch signed-JWT tenant-isolation test is documented in [GitHub Issue #31](https://github.com/Prakash-codeMaker/social-intelligence-lab/issues/31#issuecomment-8121215625); the positive customer-report workflow remains a separate acceptance gate.
+
+## CI reliability and dependency security hardening — 2026-12-27
+
+Feature branch: `feature/sil-v1-intelligence-engine`  
+Verified commit: `95d7e3dc4260e09f5fc5f81ae4296ae20e100e9b`  
+GitHub Actions: [run #1403](https://github.com/Prakash-codeMaker/social-intelligence-lab/actions/runs/52118438222) — **success**.
+
+Changes verified on this commit:
+
+- Four independent package roots now have committed npm lockfiles and use `npm ci`: `src/`, `packages/sil-v1-intelligence-engine/`, `monitoring-runner/`, and `research-api/src/`.
+- The workflow tests on Node.js 22 and 26, aligned with the currently deployed Agency UI and API runtime families. Both matrix jobs passed.
+- Node 22 verification completed 266 engine unit tests and 27 monitoring-runner integration tests, with zero failures or skipped tests. The synthetic demo, JavaScript syntax checks, browser regression, and acceptance-report regression also passed.
+- High-severity production dependency auditing runs on all four package roots. All four scans reported **0 vulnerabilities** after the following targeted fix.
+- A real high-severity transitive Zod advisory was found under the Vercel OIDC dependency chain. Rather than suppressing the audit or changing the Schedules/OIDC major version, the monitoring runner and Research API now override `@vercel/cli-config` to Vercel's `0.3.6` security-patched release. Their lockfiles resolve Zod `4.6.7`. The official Vercel changelog for `cli-config` 0.3.6 records the Zod security update.
+- GitHub Actions checkout, setup-node, and upload-artifact actions are pinned to verified commit SHAs with Node 24-compatible action releases.
+- Staging acceptance runs are serialized per Git ref, with a 30-minute job timeout. The acceptance report now fails closed: partial results are not labelled a successful overall run, configured credentials and bearer/JWT tokens are redacted, and a green result is explicitly labelled synthetic-negative-path-only.
+
+**Remaining limitations:** the credentialed browser acceptance job still requires the five missing repository Actions secrets. The direct Neon-issued signed-JWT tenant-isolation test has separately passed, but the full positive customer workflow—customer-authorized import through reviewer approval, Evidence Passport/version receipt, report delivery and outcome capture—has not yet been demonstrated. This CI hardening does not approve or authorize production release. No production code, deployment, routing, secrets, Auth settings, RLS policies or staging data were changed by this CI hardening.
