@@ -318,6 +318,12 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(agency, /verifyEvidenceReviewPack\(originalJson\)/);
   assert.match(agency, /assertWorkspaceContext\(activeEvidencePackPreflight\.workspaceContext\)/);
   assert.match(agency, /permitted_use_note_is_authorization:false/);
+  assert.match(agency, /validateCustomerValueRecord/);
+  assert.match(workflow, /export function validateCustomerValueRecord/);
+  assert.match(agency, /name="baseline_active_minutes"/);
+  assert.match(agency, /name="sil_active_minutes"/);
+  assert.match(agency, /name="client_usefulness_source"/);
+  assert.match(agency, /name="repeat_intent"/);
   assert.match(agency, /buildAnalystReadinessChecklist/);
   assert.match(agency, /report_period_start/);
   assert.match(agency, /report_period_end/);
@@ -359,6 +365,13 @@ test("live Agency Desk wiring keeps CSV, review, Passport writes tenant-scoped a
   assert.match(reviewBlock, /org_id:context\.orgId,workspace_id:context\.workspaceId,actor_subject:context\.userId/);
   assert.match(reviewBlock, /action:"report\.analyst\.reviewed",target_type:"saved_report",target_id:reportId/);
 
+  const outcomeStart = agency.indexOf("async function recordOutcome(");
+  const outcomeEnd = agency.indexOf("\\nasync function ", outcomeStart + 1);
+  const outcomeBlock = agency.slice(outcomeStart, outcomeEnd);
+  assert.match(outcomeBlock, /customerValue=validateCustomerValueRecord/);
+  assert.match(outcomeBlock, /customer_value_schema:"sil\\/customer-value-ledger\\/v1"/);
+  assert.match(outcomeBlock, /action:"report\\.outcome\\.recorded",target_type:"saved_report",target_id:reportId/);
+  assert.match(outcomeBlock, /org_id:context\\.orgId,workspace_id:context\\.workspaceId,actor_subject:context\\.userId/);
   const generationStart = agency.indexOf("async function generateReport(");
   const generationEnd = agency.indexOf("\nasync function persistReportVersion(", generationStart);
   const generationBlock = agency.slice(generationStart, generationEnd);
