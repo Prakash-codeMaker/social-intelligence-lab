@@ -50,16 +50,21 @@ concurrency:
 
 jobs:
   test:
-    name: Unit tests and synthetic demo
+    name: Unit tests and synthetic demo (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # Match the currently deployed Agency UI/API runtime families.
+      matrix:
+        node-version: [22, 26]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version: ${{ matrix.node-version }}
       - name: Install engine dependencies
         working-directory: packages/sil-v1-intelligence-engine
         run: npm install --no-audit --no-fund
@@ -135,7 +140,7 @@ jobs:
 
       - name: Check authenticated staging test credentials
         id: authenticated_staging_credentials
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/sil-v1-intelligence-engine'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/sil-v1-intelligence-engine' && matrix.node-version == '26'
         shell: bash
         env:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
@@ -185,7 +190,7 @@ jobs:
 
       - name: Upload sanitized authenticated acceptance result
         if: always() && steps.authenticated_staging_credentials.outputs.configured == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sil-authenticated-staging-acceptance
           path: test-results/sil-authenticated-staging-acceptance.json
