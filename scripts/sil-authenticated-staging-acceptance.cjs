@@ -30,21 +30,44 @@ function record(name, detail) {
   console.log("PASS: " + name + (detail ? " — " + detail : ""));
 }
 
-function writeSummary() {
+function writeSummary(status, failureMessage) {
   const outDir = path.join(process.cwd(), "test-results");
   fs.mkdirSync(outDir, { recursive: true });
+
+  // Keep the artifact unambiguous: a successful run proves only the synthetic
+  // negative-path guard, never a successful customer report or production readiness.
+  const report = {
+    completed_at: new Date().toISOString(),
+    status: status || "PASS_SYNTHETIC_NEGATIVE_PATH_ONLY",
+    scope: "synthetic_negative_path_only",
+    customer_data_used: false,
+    positive_customer_report_delivery_verified: false,
+    production_release_authorized: false,
+    results
+  };
+  if (failureMessage) report.failure = String(failureMessage).slice(0, 1000);
+
   fs.writeFileSync(
     path.join(outDir, "sil-authenticated-staging-acceptance.json"),
-    JSON.stringify({ completed_at: new Date().toISOString(), results }, null, 2)
+    JSON.stringify(report, null, 2)
   );
+
   if (process.env.GITHUB_STEP_SUMMARY) {
+    const resultLabel = report.status === "FAILED"
+      ? "FAILED"
+      : "PASS — synthetic negative-path only";
     const lines = [
       "## SIL authenticated staging acceptance",
       "",
-      ...results.map(item => "- **PASS** " + item.name + (item.detail ? " — " + item.detail : "")),
+      "**Overall result: " + resultLabel + "**",
       "",
-      "Synthetic fixtures were explicitly marked and the product delivery blocker was expected."
+      "**Scope:** synthetic fixture only. This run checks that synthetic evidence is blocked from approval and client delivery, and that tenant isolation holds.",
+      "",
+      "**Not established:** successful customer-authorized report generation, Evidence Passport delivery, a customer pilot, or production readiness.",
+      "",
+      ...results.map(item => "- **PASS** " + item.name + (item.detail ? " — " + item.detail : ""))
     ];
+    if (failureMessage) lines.push("", "**Failure:** " + String(failureMessage).slice(0, 1000));
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
   }
 }
@@ -466,7 +489,7 @@ async function main() {
 
     assert.deepEqual(pageErrors, [], "A browser page raised an uncaught JavaScript error.");
     record("Browser runtime", "no uncaught JavaScript page errors");
-    writeSummary();
+    writeSummary("PASS_SYNTHETIC_NEGATIVE_PATH_ONLY");
   } finally {
     if (contextB) await contextB.close().catch(() => {});
     if (contextA) await contextA.close().catch(() => {});
@@ -475,7 +498,13 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error("SIL authenticated staging acceptance failed: " + (error.message || String(error)));
-  try { writeSummary(); } catch {}
+  let message = error && error.message ? error.message : String(error);
+  // Do not persist credentials or session tokens in artifacts or job summaries.
+  for (const secret of [BYPASS_SECRET, USER_A_EMAIL, USER_A_PASSWORD, USER_B_EMAIL, USER_B_PASSWORD]) {
+    if (secret) message = message.split(secret).join("[redacted]");
+  }
+  message = message.replace(/Bearer\\s+[A-Za-z0-9._~-]+/g, "Bearer [redacted]").slice(0, 1000);
+  console.error("SIL authenticated staging acceptance failed: " + message);
+  try { writeSummary("FAILED", message); } catch {}
   process.exitCode = 1;
 });
